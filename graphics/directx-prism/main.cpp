@@ -433,8 +433,23 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       ImGui::End();
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-start",iFrames+1));
-      adecc::graphics::UpdateGpuCaption(aApp.Window(),
-         "DirectX Prism / Living Geometry",theDriver,aScene.GpuMilliseconds());
+      if(bBenchmark && !vecGpuSamples.empty()) {
+         std::vector<double> vecSorted=vecGpuSamples;
+         std::ranges::sort(vecSorted);
+         std::size_t const uCount=vecSorted.size();
+         double const flMedian=vecSorted[uCount/2];
+         double const flP95=vecSorted[static_cast<std::size_t>(
+            (uCount-1)*.95)];
+         std::string const strCaption=std::format(
+            "DirectX Prism | {} | GPU median {:.3f} ms | P95 {:.3f} ms | {} samples",
+            theDriver==MesaDriver::d3d12?"D3D12":"Softpipe",
+            flMedian,flP95,uCount);
+         SDL_SetWindowTitle(aApp.Window(),strCaption.c_str());
+      }
+      else {
+         adecc::graphics::UpdateGpuCaption(aApp.Window(),
+            "DirectX Prism / Living Geometry",theDriver,aScene.GpuMilliseconds());
+      }
       aApp.EndFrame(bTraceFrame ? +[](std::string_view const svStage) {
          RecordDiagnostic(svStage);
       } : nullptr);
