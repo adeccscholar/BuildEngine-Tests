@@ -47,3 +47,55 @@ After rebuilding the managed packages, run `navigation-reactor.exe --verify` to 
 ## Runtime closure correction (20 November 2026)
 
 The previous `buildengine-stage-navigation-reactor` target copied the Mesa WGL DLL pair in a separate `POST_BUILD` command after PE scanning. A subsequent incremental build saw the copied `libgallium_wgl.dll` in the target directory and correctly refused it as an unmanaged PE import. The shared `adecc_test_install(... RUNTIME_CLOSURE DYNAMIC_DLLS ...)` contract now controls the Mesa DLL pair inside the same integrity-checked PE closure. `DYNAMIC_DLLS` is a list of explicit managed DLL basenames, never an instruction to scan or copy an arbitrary SDK directory. CMake regeneration is required to remove the previous build-rule invocation. **[not verified]** Native BCC64X staging and runtime tests must be executed on the Windows host.
+
+## Async navigation and interactive Softpipe acceptance (28 November 2026)
+
+The updated Navigation Reactor uses managed **oneTBB 2023.2.0** in both
+its Recast/Detour CPU build scheduler and its separately owned shared
+SDL/WGL Softpipe terrain renderer. The numerical task coalesces rapid
+sliders into the newest pending revision; only immutable completed
+heightfield and path snapshots reach the rendering interface.
+A second GL context prepares at most a **320 x 180** software image
+using two separate native terrain framebuffers; no fake route or
+generated screenshot is substituted for the real Detour path.
+
+The normal CTest is **headless**. It verifies Recast geometry,
+native Detour routing, corridor detail triangles and sampled heights,
+and now also submits rapid, changing rebuild requests to the
+oneTBB worker, requiring the final revision's complete real route.
+
+From the tests repository root after synchronizing `main`:
+
+~~~bat
+cmake -S graphics/navigation-reactor -B ../build/Test/navigation-reactor/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/navigation-reactor/Release
+cmake --build ../build/Test/navigation-reactor/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/navigation-reactor/Release/cmake --output-on-failure
+cmake --install ../build/Test/navigation-reactor/Release/cmake
+..\build\Test\navigation-reactor\Release\navigation-reactor.exe --mesa-backend=softpipe
+~~~
+
+The GPU CTest is now intentionally **opt-in**, to keep headless and
+reduced production environments from requiring a native graphics
+desktop. Enable it only on the workstation:
+
+~~~bat
+cmake -S graphics/navigation-reactor -B ../build/Test/navigation-reactor/Release/cmake -DNAVIGATION_REACTOR_ENABLE_GL_CTEST=ON
+cmake --build ../build/Test/navigation-reactor/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/navigation-reactor/Release/cmake -R NavigationReactorMesaOpenGL --output-on-failure
+~~~
+
+For visual acceptance verify: initial UI appears before the first
+Recast/Detour result; adjusting slope, relief and obstacle displays
+`updating` while the old valid route remains displayed; the
+completed current revision updates the native voxel and route
+geometry; both 2D overlays and native 3D terrain preserve path
+meaning; Softpipe first displays a preparation message and then a
+genuine completed image; camera, F1, F11, backend restart and close
+remain usable while a worker is active. The actual GL renderer and
+rolling 64-sample GPU-pass average must be shown rather than
+inferred from selected backend labels.
+
+**[not verified]** BCC64X compilation, new headless oneTBB test,
+SDL/WGL cross-context sharing, correct first 3D texture and sustained
+UI responsiveness are pending Windows acceptance. The new code does
+not establish any GPU-compute acceleration of Recast or Detour.
