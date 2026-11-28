@@ -563,6 +563,37 @@ void DrawUi(GLuint const uProgram, UiBuffer const& aBuffer,
    glEnable(GL_DEPTH_TEST);
    }
 
+/**
+\brief Draws the top-right three-stroke menu using the existing GL UI.
+\param uProgram Native GLSL user-interface program.
+\param aBuffer Dynamic vertex buffer.
+\param iWindowWidth Logical window width.
+\param iWindowHeight Logical window height.
+\returns Nothing.
+\throw std::bad_alloc If the vertex vector cannot allocate.
+*/
+void DrawMenu(GLuint const uProgram,UiBuffer const& aBuffer,
+   int const iWindowWidth,int const iWindowHeight) {
+   if(iWindowWidth<=0 || iWindowHeight<=0)return;
+   std::vector<UiVertex> vecVertices;
+   float const flX=static_cast<float>(iWindowWidth-58);
+   AddUiRectangle(vecVertices,{flX,10.0F,46.0F,38.0F},
+      .07F,.18F,.29F,.96F);
+   for(int iLine=0;iLine<3;++iLine)
+      AddUiRectangle(vecVertices,{flX+11.0F,19.0F+iLine*8.0F,24.0F,3.0F},
+         .91F,.97F,1.0F,1.0F);
+   glDisable(GL_DEPTH_TEST);
+   glDisable(GL_CULL_FACE);
+   glUseProgram(uProgram);
+   glUniform2f(glGetUniformLocation(uProgram,"uViewportSize"),
+      static_cast<float>(iWindowWidth),static_cast<float>(iWindowHeight));
+   UploadUiVertices(aBuffer,std::span<UiVertex const>{vecVertices});
+   glDrawArrays(GL_TRIANGLES,0,static_cast<GLsizei>(vecVertices.size()));
+   glBindVertexArray(0);
+   glEnable(GL_CULL_FACE);
+   glEnable(GL_DEPTH_TEST);
+}
+
 } // namespace
 
 /**
@@ -619,6 +650,8 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
    adecc::graphics::NativeMesaSelector aBackendSelector(
       pWindow.get(),aSelection.theDriver,aSelection.theAdapter);
    adecc::graphics::GpuPassTimer aGpuTimer;
+   aBackendSelector.SetTopOffset(52);
+   bool bSettingsOpen=true;
 
    if (!aUiProgram || !CreateUiBuffer(aUiBuffer)) {
       DebugPrint("Die OpenGL Ressourcen fuer die Benutzeroberflaeche konnten nicht erzeugt werden.");
@@ -674,40 +707,48 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
             }
          else if ((aEvent.type == SDL_MOUSEBUTTONDOWN)
             && (aEvent.button.button == SDL_BUTTON_LEFT)) {
-            if (IsInside(aLogoButton, aEvent.button.x, aEvent.button.y)) {
-               aMode = DemoMode::Logo;
-               DebugPrint("Logo ausgewaehlt.");
-               }
-            else if (IsInside(aEarthDayButton, aEvent.button.x, aEvent.button.y)) {
-               if (fEarthInitialized || aEarthScene.Initialize()) {
-                  fEarthInitialized = true;
+            int iMenuW {},iMenuH {};
+            SDL_GetWindowSize(pWindow.get(),&iMenuW,&iMenuH);
+            if(IsInside({static_cast<float>(iMenuW-58),10.0F,46.0F,38.0F},
+               aEvent.button.x,aEvent.button.y)) {
+               bSettingsOpen=!bSettingsOpen;
+               aBackendSelector.SetVisible(bSettingsOpen);
+               continue;
+            }
+            if(!bSettingsOpen)
+               continue;
+            if(IsInside(aLogoButton,aEvent.button.x,aEvent.button.y))
+               aMode=DemoMode::Logo;
+            else if(IsInside(aEarthDayButton,aEvent.button.x,aEvent.button.y)) {
+               if(fEarthInitialized || aEarthScene.Initialize()) {
+                  fEarthInitialized=true;
                   aEarthScene.SetMode(EarthTextureMode::Day);
-                  aMode = DemoMode::EarthDay;
-                  DebugPrint("Earth Day ausgewaehlt.");
-                  }
-               else {
-                  DebugPrint("Earth Szene konnte nicht initialisiert werden.");
-                  }
+                  aMode=DemoMode::EarthDay;
                }
-            else if (IsInside(aEarthNightButton, aEvent.button.x, aEvent.button.y)) {
-               if (fEarthInitialized || aEarthScene.Initialize()) {
-                  fEarthInitialized = true;
+            }
+            else if(IsInside(aEarthNightButton,aEvent.button.x,aEvent.button.y)) {
+               if(fEarthInitialized || aEarthScene.Initialize()) {
+                  fEarthInitialized=true;
                   aEarthScene.SetMode(EarthTextureMode::Night);
-                  aMode = DemoMode::EarthNight;
-                  DebugPrint("Earth Night ausgewaehlt.");
-                  }
-               else {
-                  DebugPrint("Earth Szene konnte nicht initialisiert werden.");
-                  }
+                  aMode=DemoMode::EarthNight;
                }
             }
+            continue;
+         }
 
-         if (aMode == DemoMode::Logo) {
+         if(aEvent.type==SDL_MOUSEWHEEL) {
+            int iX {},iY {},iW {},iH {};
+            SDL_GetMouseState(&iX,&iY);
+            SDL_GetWindowSize(pWindow.get(),&iW,&iH);
+            if((iX>=iW-70 && iY<56) ||
+               (bSettingsOpen && iX>=18 && iX<=668 && iY>=18 && iY<=164) ||
+               (bSettingsOpen && iX>=iW-315 && iY<=150))
+               continue;
+         }
+         if(aMode==DemoMode::Logo)
             aLogoScene.ProcessEvent(aEvent);
-            }
-         else {
+         else
             aEarthScene.ProcessEvent(aEvent);
-            }
          }
 
       Uint64 const uCurrentCounter = SDL_GetPerformanceCounter();
@@ -748,7 +789,9 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
          aEarthScene.Render(iDrawableWidth, iDrawableHeight);
          }
 
-      DrawUi(aUiProgram.Get(), aUiBuffer, iWindowWidth, iWindowHeight, aMode);
+      if(bSettingsOpen)
+         DrawUi(aUiProgram.Get(),aUiBuffer,iWindowWidth,iWindowHeight,aMode);
+      DrawMenu(aUiProgram.Get(),aUiBuffer,iWindowWidth,iWindowHeight);
       if(bTimed)
          aGpuTimer.End();
       adecc::graphics::UpdateGpuCaption(pWindow.get(),
