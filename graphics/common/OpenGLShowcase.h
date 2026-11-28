@@ -170,7 +170,8 @@ public:
    \returns Nothing.
    \throw Nothing intentionally.
    */
-   void EndFrame() {
+   void EndFrame(void (*pTrace)(std::string_view) = nullptr) {
+      if(pTrace) pTrace("END_FRAME|popup-start");
       if(bAboutRequested) {
          ImGui::OpenPopup("About this showcase");
          bAboutRequested = false;
@@ -198,15 +199,23 @@ public:
             ImGui::CloseCurrentPopup();
          ImGui::EndPopup();
       }
+      if(pTrace) pTrace("END_FRAME|imgui-render-start");
       ImGui::Render();
+      if(pTrace) pTrace("END_FRAME|imgui-render-complete");
       int iWidth {}, iHeight {};
       SDL_GL_GetDrawableSize(pWindow, &iWidth, &iHeight);
+      if(pTrace) pTrace("END_FRAME|backbuffer-prepare-start");
       glBindFramebuffer(GL_FRAMEBUFFER, 0);
       glViewport(0, 0, iWidth, iHeight);
       glClearColor(0.025F, 0.045F, 0.09F, 1.0F);
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      if(pTrace) pTrace("END_FRAME|backbuffer-prepare-complete");
+      if(pTrace) pTrace("END_FRAME|imgui-gpu-draw-start");
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+      if(pTrace) pTrace("END_FRAME|imgui-gpu-draw-complete");
+      if(pTrace) pTrace("END_FRAME|wgl-swap-start");
       SDL_GL_SwapWindow(pWindow);
+      if(pTrace) pTrace("END_FRAME|wgl-swap-complete");
    }
 
    /**
