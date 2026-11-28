@@ -82,6 +82,7 @@ void ApplyPreset(int const iPreset,Configuration& theConfiguration,
 \throw std::exception If native packages or GL resources fail.
 */
 void Interactive(adecc::graphics::MesaSelection const& theSelection) {
+   SDL_SetMainReady();
    OpenGLShowcase aApp {
       "BuildEngine | OpenMP Galaxy / Living Cosmos",
       ADECC_MESA_OPENGL_DLL,1540,920
@@ -124,13 +125,13 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
    double flSimulationAccumulator {};
    double flLastCpuMs {};
    double flEnergy {};
-   std::uint64_t uLastRevision {};
    std::uint64_t uTotalSteps {};
    bool bSettingsOpen=true;
    bool bPaused=false;
    bool bAnimation=true;
    bool bResetTrails=false;
    bool bRefresh=true;
+   bool bForceReset=true;
    bool bRunning=true;
    std::string strFailure;
    std::shared_ptr<FrameSnapshot const> pDisplayed;
@@ -147,13 +148,13 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
             flLastCpuMs=pNew->flSimulationMs;
             flEnergy=pNew->flEnergy;
             uTotalSteps=pNew->uSteps;
-            uLastRevision=pNew->uRevision;
             pDisplayed=std::move(pNew);
             strFailure.clear();
          }
       }
-      theVisual.flTime=std::chrono::duration<float>(
-         std::chrono::steady_clock::now()-theStart).count();
+      theVisual.flTime=bAnimation?
+         std::chrono::duration<float>(
+            std::chrono::steady_clock::now()-theStart).count():0.0F;
       float const flWidth=std::max(1.0F,theIO.DisplaySize.x);
       float const flHeight=std::max(1.0F,theIO.DisplaySize.y);
       constexpr float flToolbar=54.0F;
@@ -277,6 +278,7 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
             ApplyPreset(iPreset,theConfiguration,theVisual);
             iStars=static_cast<int>(theConfiguration.count);
             bRefresh=true;
+            bForceReset=true;
             bResetTrails=true;
          }
          if(ImGui::SliderInt("Star population",&iStars,5000,150000)) {
@@ -309,6 +311,7 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
          ImGui::SameLine();
          if(ImGui::Button("Reset seeded stars")) {
             bRefresh=true;
+            bForceReset=true;
             bResetTrails=true;
          }
 
@@ -353,8 +356,6 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
          theRenderer.ResetTrails();
          bResetTrails=false;
       }
-      if(!bAnimation)
-         theVisual.flTime=0.0F;
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
          std::format("OpenMP Galaxy | {} stars | {} | {} threads",
             theConfiguration.count,
@@ -370,10 +371,11 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
          static_cast<int>(flSimulationAccumulator/theConfiguration.dt),0,4);
       if(iSteps>0 || bRefresh || !pDisplayed) {
          if(theWorker.Queue(theConfiguration,
-               static_cast<Schedule>(iSchedule),iThreads,iSteps,bRefresh)) {
+               static_cast<Schedule>(iSchedule),iThreads,iSteps,bForceReset)) {
             flSimulationAccumulator-=iSteps*theConfiguration.dt;
             if(bPaused)flSimulationAccumulator=0;
             bRefresh=false;
+            bForceReset=false;
          }
       }
    }
