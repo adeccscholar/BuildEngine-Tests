@@ -68,8 +68,8 @@ else()
       PACKAGE_ROOTS "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}"
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
       EXCLUDE_DLLS opengl32.dll)
-   install(CODE "if(EXISTS \"\\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
-      file(REMOVE \"\\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
+   install(CODE "if(EXISTS \"\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
+      file(REMOVE \"\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
    endif()")
 endif()
 
