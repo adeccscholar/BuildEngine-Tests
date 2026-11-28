@@ -121,7 +121,6 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
    float flPanX {};
    float flPanY {};
    float flSpeed=1.0F;
-   float flSimTime {};
    double flSimulationAccumulator {};
    double flLastCpuMs {};
    double flEnergy {};
@@ -234,9 +233,13 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
                std::min({1.0F,320.0F/aExtent.x,180.0F/aExtent.y}))):
             std::clamp(static_cast<int>(std::ceil(aExtent.y*
                std::max(1.0F,aDpi.y)*flScale)),1,4096);
+         GalaxyVisual theRenderVisual=theVisual;
+         if(!bSoftpipe)
+            theRenderVisual.flPointSize*=
+               static_cast<float>(iWidth)/std::max(aExtent.x,1.0F);
          bool const bTimed=theGpuTimer.Begin();
          GLuint const uTexture=theRenderer.Render(
-            iWidth,iHeight,theVisual,flTilt,flSpin,flDistance,flPanX,flPanY);
+            iWidth,iHeight,theRenderVisual,flTilt,flSpin,flDistance,flPanX,flPanY);
          if(bTimed)theGpuTimer.End();
          pDraw->AddImage(static_cast<ImTextureID>(uTexture),
             aOrigin,aEnd,{0.0F,1.0F},{1.0F,0.0F});
@@ -352,17 +355,22 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection) {
          ImGui::End();
       }
 
+      if(bRefresh)
+         bResetTrails=true;
       if(bResetTrails) {
          theRenderer.ResetTrails();
          bResetTrails=false;
       }
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
-         std::format("OpenMP Galaxy | {} stars | {} | {} threads",
+         std::format("OpenMP Galaxy | {} stars | {} | {} threads | {:.1f} FPS | CPU {:.2f} ms/batch",
             theConfiguration.count,
             bPaused?"paused":arrSchedules[static_cast<std::size_t>(iSchedule)],
-            iThreads),theSelection.theDriver,theGpuTimer);
+            iThreads,theIO.Framerate,flLastCpuMs),
+         theSelection.theDriver,theGpuTimer);
       aApp.EndFrame();
 
+      if(bPaused)
+         flSimulationAccumulator=0;
       flSimulationAccumulator+=std::clamp(theIO.DeltaTime,0.0F,.05F)*
          static_cast<double>(flSpeed);
       flSimulationAccumulator=std::min(flSimulationAccumulator,
