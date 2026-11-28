@@ -241,7 +241,7 @@ public:
       [&](benchmark::State& aState) {
          for(auto const _ : aState) {
             auto const theStarted=std::chrono::steady_clock::now();
-            GLuint const uTexture=aScene.Render(640,360,0.0F,0.65F,0.55F);
+            GLuint uTexture=aScene.Render(640,360,0.0F,0.65F,0.55F);
             benchmark::DoNotOptimize(uTexture);
             glFinish();
             auto const theFinished=std::chrono::steady_clock::now();
