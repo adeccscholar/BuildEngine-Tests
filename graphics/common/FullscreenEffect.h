@@ -27,6 +27,7 @@ class FullscreenEffect final {
    int iHeight {};
    double flLastGpuMs {};
    bool bPendingQuery {};
+   bool const bEnableTimerQueries;
    std::uint64_t uCompletedSamples {};
 
    static GLuint Compile(GLenum const eType, char const* const szSource) {
@@ -67,9 +68,11 @@ public:
    \brief Initializes the actual OpenGL renderer with a supplied GLSL program.
    \details No generated concept image is used as rendered output.
    \param svFragment Source of an original OpenGL 3.3 fragment program.
+   \param bEnableQueries Enables GL_TIME_ELAPSED timing; false for isolation probes.
    \throw std::runtime_error On shader, program or framebuffer failure.
    */
-   explicit FullscreenEffect(std::string_view const svFragment) {
+   explicit FullscreenEffect(std::string_view const svFragment,
+      bool const bEnableQueries = true) : bEnableTimerQueries(bEnableQueries) {
       static constexpr char szVertex[] = R"(#version 330 core
          out vec2 vUV;
          void main() {
@@ -100,7 +103,8 @@ public:
       glBindTexture(GL_TEXTURE_2D, uColor);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
       glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-      glGenQueries(1, &uQuery);
+      if(bEnableTimerQueries)
+         glGenQueries(1, &uQuery);
    }
 
    FullscreenEffect(FullscreenEffect const&) = delete;
@@ -130,7 +134,7 @@ public:
       int const iRequestedHeight, float const flTime,
       float const flComplexity, float const flOrbit) {
       Resize(iRequestedWidth, iRequestedHeight);
-      if(bPendingQuery) {
+      if(bEnableTimerQueries && bPendingQuery) {
          GLuint iAvailable {};
          glGetQueryObjectuiv(uQuery, GL_QUERY_RESULT_AVAILABLE, &iAvailable);
          if(iAvailable) {
@@ -152,9 +156,10 @@ public:
       glUniform1f(glGetUniformLocation(uProgram, "uComplexity"), flComplexity);
       glUniform1f(glGetUniformLocation(uProgram, "uOrbit"), flOrbit);
       glBindVertexArray(uVertexArray);
-      if(!bPendingQuery) glBeginQuery(GL_TIME_ELAPSED, uQuery);
+      if(bEnableTimerQueries && !bPendingQuery)
+         glBeginQuery(GL_TIME_ELAPSED, uQuery);
       glDrawArrays(GL_TRIANGLES, 0, 3);
-      if(!bPendingQuery) {
+      if(bEnableTimerQueries && !bPendingQuery) {
          glEndQuery(GL_TIME_ELAPSED);
          bPendingQuery = true;
       }
