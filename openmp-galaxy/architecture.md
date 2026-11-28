@@ -1,234 +1,166 @@
-# OpenMP Galaxy — Architecture, mathematics and BuildEngine integration
+# OpenMP Galaxy — architecture, math and managed graphics
 
-> **Status:** Phase 1 implementation. A dynamic, visually rich **spiral-galaxy model**, not yet a self-gravitating N-body solver. Performance and numerical results must be verified on BCC64X.  
-> **Platform:** C++23, native BCC64X/Clang, LLVM OpenMP shared runtime, SDL2, GLEW, hardware OpenGL 3.3.
+> **Status:** Interactive native C++23 source implemented; BCC64X desktop
+> validation of the new version is **[not verified]**. The numerical
+> benchmark and GUI have distinct acceptance gates.
+>
+> **Important:** the simulation is an analytic softened central potential,
+> **not** direct gravitational interactions between all stars.
 
-## 1. Project goals
+## 1. Single source of truth
 
-1. Render a three-dimensional stellar disk with a luminous central bulge, spiral structure, depth, and an interactive orbit camera.
-2. Advance the positions of stars with an actual, reproducible CPU simulation, parallelized with OpenMP.
-3. Compare **serial**, **static**, **dynamic**, and **guided** execution over exactly the same initial state, fixed time step and body count.
-4. Measure simulation cost **separately** from OpenGL frame rendering and presentation.
-5. Use installed **shared** third-party libraries and the BuildEngine XML's active package versions; never copy a Mesa `opengl32.dll` into the application.
-6. Make this Markdown document an integration specimen for **Mermaid**, **MathJax**, GitHub-flavored Markdown tables and **syntax highlighting**.
+The BuildEngine test consumes only the active packages from the catalog.
+The compiler is BCC64X/Clang 20.1.7, targeting dynamically linked
+native Windows 64-bit code with managed Mesa OpenGL 26.2.1.
+Both user-facing targets share the same native Galaxy.cpp numerical
+implementation; the GUI adds no separate gravitational algorithm.
 
-The initial scene uses a **prescribed, spatially varying gravitational potential**. Each particle evolves over time. **It is not direct gravitational interaction between every star.** The distinction is intentional and visible in both documentation and benchmark results. Phase 2 can introduce direct N-body and Barnes–Hut approximations.
+| Component | Target/source | Responsibility |
+| --- | --- | --- |
+| Physics | Galaxy.cpp / Galaxy.h | Fixed-seed initial conditions and symplectic Euler under the external potential |
+| Parallel numerical kernel | LLVM OpenMP | Serial, static, dynamic, guided scheduling over independent star indices |
+| Scheduler | AsyncGalaxy.h / oneTBB task_group | Enqueue one bounded CPU batch, publish a completed immutable FrameSnapshot |
+| Rendering | GalaxyRenderer.h / Mesa GL3.3 | VBO, point-sprite glow, procedural nebula, double RGBA16F trailing framebuffers |
+| UI | viewer.cpp / OpenGLShowcase.h | SDL2 events, official Dear ImGui platform/render backends, settings, hover-only camera interaction |
+| Backend | ManagedMesaControls.h | Softpipe, D3D12 Intel/NVIDIA or Zink and process-restart selection |
+| Numerical acceptance | benchmark.cpp / async_test.cpp | Equal-seed OpenMP schedule reproducibility and actual TBB snapshot handoff |
 
-## 2. Runtime architecture
+### Runtime data flow
 
-```mermaid
+~~~mermaid
 flowchart TD
-    A[BuildEngine XML: active versions] --> B[CMake BCC64X consumer]
-    B --> C[Galaxy simulation C++23]
-    B --> D[SDL2 + GLEW + Windows OpenGL]
-    C --> E[OpenMP acceleration / integration]
-    E --> F[Position snapshot]
-    F --> G[OpenGL dynamic VBO]
-    D --> G
-    G --> H[Interactive 3D spiral galaxy]
-    E --> I[Deterministic benchmark]
-    I --> J[CSV results / regression checks]
-```
+   UI[SDL2 / Dear ImGui UI] --> Q[OneTBB bounded task request]
+   Q --> PH[LLVM OpenMP physics in Galaxy.cpp]
+   PH --> SNAP[Immutable stellar CPU snapshot]
+   SNAP --> UP[UI-owned dynamic OpenGL VBO]
+   UP --> STAR[GLSL point-sprite galaxy]
+   PREV[Previous RGBA16F FBO] --> MIX[GLSL nebula / trail feedback]
+   MIX --> STAR
+   STAR --> DONE[Completed RGBA16F texture]
+   DONE --> UI
+~~~
 
-**Thread ownership:** SDL and OpenGL calls execute only on the viewer's GUI thread. OpenMP computes the next CPU state, then the main thread uploads a compact position/color buffer. There is no OpenGL call inside an OpenMP parallel region.
+OneTBB calls no OpenGL functions, and OpenMP integration does not touch
+SDL, ImGui or GL resources. The UI thread alone owns the GL context,
+timer queries, FBOs and live parameter widgets. The software
+Softpipe GL pass remains on the UI context but renders at no more than
+320×180. Thus the numerical CPU simulation is asynchronous; we do
+**not** claim a separate offscreen WGL worker for this Galaxy renderer.
 
-## 3. Mathematical model
+The worker alone modifies its Galaxy object. Once a batch has ended,
+it publishes a shared immutable vector of packed star positions,
+colors and brightness together with the physics revision, number of
+completed steps, CPU duration and diagnostic energy. The GUI accepts
+that snapshot without waiting for a running OpenMP job.
 
-### 3.1 State vector and units
+The CPU step time explicitly excludes VBO upload, GL shading and
+SDL swap. The reported GPU pass uses at most 64 completed timer
+queries and excludes CPU integration or end-to-end frame latency.
 
-A star is represented by its position and velocity:
+## 2. Physical mathematics
 
-$$
-\mathbf{s}_i(t) = (\mathbf{x}_i(t),\mathbf{v}_i(t)),
-\qquad \mathbf{x}_i, \mathbf{v}_i \in \mathbb{R}^3.
-$$
+The dimensionaless potential, softened acceleration and seeded
+circular velocity are
 
-We use **dimensionless simulation units**, not kilograms, parsecs or physical seconds. Their values are deliberately tuned for a visible, stable educational spiral galaxy. Color and brightness are rendering attributes, not stellar spectroscopy.
+\[
+\Phi(\mathbf r)=-\frac{\mu}{\sqrt{r^2+\varepsilon^2}},\qquad
+\mathbf a(\mathbf r)=-\frac{\mu\mathbf r}
+{(r^2+\varepsilon^2)^{3/2}},\qquad
+v_c(r)=\sqrt{\frac{\mu r^2}{(r^2+\varepsilon^2)^{3/2}}}.
+\]
 
-### 3.2 Softened external galactic potential
+The integrator updates velocity first and position second:
 
-The initial version uses a softened central potential:
+\[
+\mathbf v_{n+1}=\mathbf v_n+\Delta t\,\mathbf a(\mathbf r_n),
+\quad
+\mathbf r_{n+1}=\mathbf r_n+\Delta t\,\mathbf v_{n+1}.
+\]
 
-$$
-\Phi(\mathbf{x}) = -\frac{\mu}{\sqrt{\lVert\mathbf{x}\rVert^2+\varepsilon^2}}.
-$$
+Because there is no inter-star gravity, each star can be integrated
+independently, and OpenMP avoids shared writable state.
+The deterministic Xorshift initializer selects a tunable number
+of arms, twist, scatter, thickness and bulge fraction. Preset
+parameters and initial-position formulas are recorded in
+[Description.md](Description.md).
 
-The corresponding acceleration is the negative gradient:
+The serial implementation is the numeric reference. Static,
+dynamic and guided OpenMP schedules must reproduce equivalent
+star positions and velocities from the same seed and step count,
+with maximum component deviation at most 1e-6 in the CLI benchmark.
+A future full N-body force has quadratic direct complexity
+\(O(N^2)\), with Barnes–Hut an optional \(O(N\log N)\)
+approximation. Neither is part of the current source.
 
-$$
-\mathbf{a}(\mathbf{x})
-= -\nabla\Phi
-= -\mu\frac{\mathbf{x}}
-{(\lVert\mathbf{x}\rVert^2+\varepsilon^2)^{3/2}}.
-$$
+## 3. Actual GPU workload and effects
 
-Here \(\mu>0\) sets the potential strength, and \(\varepsilon>0\) prevents a singularity at the origin. This is a prescribed field, **not an N-body sum**.
+The GalaxyRenderer GLSL 330 vertex shader rotates every completed
+OpenMP star, projects it according to camera zoom and aspect ratio
+and assigns a point size based on distance and brightness.
+The fragment shader produces an exponential star core and halo,
+a small sparkle term and artistic color-temperature control.
+The backdrop uses time-dependent analytic trigonometric cloud
+patterns and an exponential central glow.
 
-For near-circular initialization in the mid-plane, the approximate circular speed at radius \(r\) is:
+Two alternating GL_RGBA16F framebuffer textures store persistent
+trails without reading and writing one texture simultaneously.
+The feedback rule is
 
-$$
-v_c(r)^2
-= r\,\frac{d\Phi}{dr}
-= \frac{\mu r^2}{(r^2+\varepsilon^2)^{3/2}},
-\qquad
-v_c(r) = \sqrt{\frac{\mu r^2}{(r^2+\varepsilon^2)^{3/2}}}.
-$$
+\[
+\mathbf C_{n+1} =
+\lambda\mathbf C_n+(1-\lambda)\mathbf B(t)+
+\mathbf S_{n+1}, \qquad 0\le\lambda\le0.98.
+\]
 
-A small deterministic radial/vertical dispersion adds thickness and visible evolving substructure. The initial spiral-arm distribution is a *sampling technique*, not a self-consistent density-wave solution.
+The application may increase *render target* resolution from
+100 to 150 or 200 percent on D3D12/Zink, while maintaining the
+same 3D star positions. Softpipe's lower pixel resolution is not
+a meaningful performance baseline against a higher-resolution GPU
+viewport: a fair benchmark requires a matched workload.
+The GPU does not execute the OpenMP gravitational kernel.
 
-### 3.3 Symplectic integration
+## 4. Native interaction and architecture contracts
 
-The first release uses **kick–drift symplectic Euler**, with fixed simulation step \(\Delta t\):
+The full-window stage contains exactly one ImGui
+InvisibleButton for image hit-testing. Its draw list displays
+the completed FBO texture using vertically flipped UVs.
+The upper-right menu opens a separate scrollable settings panel.
+This prevents menu sliders and backend selectors from also
+activating orbit/zoom gestures. F1 and F11 remain provided
+by the common OpenGLShowcase wrapper.
 
-$$
-\begin{aligned}
-\mathbf{v}_{n+1} &= \mathbf{v}_{n}+\Delta t\,\mathbf{a}(\mathbf{x}_n),\\
-\mathbf{x}_{n+1} &= \mathbf{x}_{n}+\Delta t\,\mathbf{v}_{n+1}.
-\end{aligned}
-$$
+The presets and generation parameters may require a deterministic
+reset of the analytic initial positions. Pure color, halo, camera
+or exposure changes only alter the OpenGL shader uniforms,
+not the CPU state. Gravity/softening/timestep settings can be
+updated on the next bounded producer batch.
 
-This is first-order accurate in time. Unlike forward Euler, it is symplectic for separable Hamiltonians, so long-term orbital energy behavior is generally better. Fixed steps decouple the simulation's reproducibility from graphics FPS. A second-phase improvement is **velocity Verlet / leapfrog**:
+All third-party dependencies remain in the managed DLL closure:
+LLVM OpenMP, oneTBB 2023.2.0, Dear ImGui 1.93.0,
+SDL2 2.32.10, GLEW 2.3.1, Mesa OpenGL 26.2.1,
+Vulkan Loader 1.4.368, DirectX-Headers 1.619.1 and
+DXIL Validator 1.9.2609. Neither MSVC nor MinGW is used.
+A requested backend is not evidence of actual hardware;
+always inspect GL_RENDERER.
 
-$$
-\begin{aligned}
-\mathbf{v}_{n+1/2} &= \mathbf{v}_n + \tfrac{\Delta t}{2}\mathbf{a}(\mathbf{x}_n),\\
-\mathbf{x}_{n+1} &= \mathbf{x}_n + \Delta t\,\mathbf{v}_{n+1/2},\\
-\mathbf{v}_{n+1} &= \mathbf{v}_{n+1/2} + \tfrac{\Delta t}{2}\mathbf{a}(\mathbf{x}_{n+1}).
-\end{aligned}
-$$
+## 5. Testing and acceptance
 
-### 3.4 Phase 2 — self-gravitating N-body
+CTest contains deterministic OpenMP comparisons for the default
+galaxy, six-arm low-scatter disk and high-bulge five-arm disk.
+An additional headless test performs **real asynchronous
+oneTBB/OpenMP batches** and checks two successive independent
+snapshots against direct serial reference positions, including
+reinitialization after changing the structural parameters.
 
-For a true N-body galaxy, the acceleration on body \(i\) is:
+Interactive Windows acceptance separately requires: visible
+stellar disk, nebula and persistent trails, responsive mouse
+orbit/pan/zoom, working collapsible panel, preset changes and
+pause/resume, GPU backend identity, and valid 100/150/200 percent
+output for hardware. Close while the OpenMP worker is active
+and ensure bounded shutdown; inspect both Release and Debug
+builds if supported by the current managed packages.
 
-$$
-\mathbf{a}_i =
-G\sum_{j\ne i}m_j\,
-\frac{\mathbf{x}_j-\mathbf{x}_i}
-{(\lVert\mathbf{x}_j-\mathbf{x}_i\rVert^2+\varepsilon^2)^{3/2}}.
-$$
-
-The direct method costs \(O(N^2)\) per step and provides an excellent OpenMP benchmark at modest \(N\). Larger populations require an approximation such as **Barnes–Hut**, typically \(O(N\log N)\) with accuracy governed by its opening angle. These algorithms are **not implemented in Phase 1**.
-
-## 4. Parallel execution
-
-The first simulation is embarrassingly parallel, since each body's acceleration depends only on its own position and the external potential:
-
-```cpp
-#pragma omp parallel for schedule(runtime)
-for (int i = 0; i < bodyCount; ++i) {
-   IntegrateOneBody(bodies[i], deltaTime);
-}
-```
-
-The application selects `static`, `dynamic` or `guided` via `omp_set_schedule()`. For this uniformly expensive step, `static` will usually be the best baseline; `dynamic` and `guided` primarily illustrate scheduling overhead. **A measured speedup is not guaranteed.** Preserve results across schedules by giving each thread independent indices and not using shared random generators during integration.
-
-The initializer uses a fixed-seed integer hash, making the same initial state independent of thread counts. Benchmarks compare positions and velocities, not only a visual checksum.
-
-## 5. Rendering and user interaction
-
-OpenGL draws each star as a programmable point sprite backed by a VBO. The vertex shader computes orbit-camera projection; the fragment shader produces a soft, luminous radial falloff. Additive blending creates the appearance of a glowing cluster. The initial pipeline is **OpenGL 3.3 Core**, not fixed-function OpenGL and not Skia.
-
-```mermaid
-sequenceDiagram
-    participant UI as SDL2 GUI thread
-    participant CPU as OpenMP simulation
-    participant GPU as OpenGL driver
-    UI->>UI: Poll mouse / keyboard
-    UI->>CPU: Step galaxy (fixed dt)
-    CPU-->>UI: Updated particle positions
-    UI->>GPU: Upload dynamic vertex buffer
-    UI->>GPU: Draw luminous particle sprites
-    GPU-->>UI: Swap window
-```
-
-**Controls:** drag left mouse button to orbit, mouse wheel to zoom, Space to pause, `1` serial, `2` static, `3` dynamic, `4` guided, `+`/`-` thread count, `R` reset. The first version shows body count, simulation milliseconds and selected scheduling in the window title.
-
-On systems with Intel and NVIDIA GPUs, the application exports an NVIDIA Optimus performance preference, but the installed Windows driver ultimately selects the adapter. The render backend **must never stage Mesa's local `opengl32.dll`**, which previously caused CPU `softpipe` rendering in the OpenGL Earth demo.
-
-## 6. Performance and validation
-
-The benchmark records:
-- serial and parallel step time (simulation only),
-- body count, fixed time step, number of simulation steps, number of OpenMP threads,
-- position/velocity error against the serial reference,
-- total kinetic energy and potential energy as diagnostic quantities.
-
-Speedup is:
-
-$$
-S_p = \frac{T_1}{T_p},
-\qquad E_p = \frac{S_p}{p}.
-$$
-
-A sample output format (not a measured result):
-
-```text
-mode,threads,bodies,steps,simulation_ms,speedup,max_position_error
-serial,1,20000,100,...,1.0,0
-static,8,20000,100,...,...,0
-dynamic,8,20000,100,...,...,0
-guided,8,20000,100,...,...,0
-```
-
-**Acceptance criteria:** valid BCC64X Release build; linked DLL runtime `libomp.dll`; benchmark exit 0 and matching deterministic state; GUI window with actual OpenGL hardware renderer; interactive 3D orbit and continuously changing particle positions; installation directly in `build/test/openmp-galaxy/Release`.
-
-## 7. BuildEngine constraints
-
-- Versions resolved by `adecc_package_current_root()` from `admin/build-libraries.xml`.
-- `llvm-openmp` imported through `libomp.lib` and deployed as **`libomp.dll`**.
-- SDL2 and GLEW from native BuildEngine DLL packages.
-- Windows system `opengl32.dll` via driver, never local Mesa.
-- Standalone benchmarks and the GUI share the same simulation object code (no static third-party archive).
-- Generated executables and staged DLLs reside directly in the chosen `Release` folder; no PowerShell bootstrap, ad-hoc DLL copying, or PATH dependency.
-
-## 8. Planned iterations
-
-```mermaid
-flowchart LR
-    A[Phase 1: evolving spiral + GPU points] --> B[Phase 2: direct N-body]
-    B --> C[Phase 3: Barnes-Hut]
-    C --> D[Phase 4: GPU compute comparison]
-    A --> E[BuildEngine documentation smoke: Mermaid + MathJax + code]
-```
-
-Possible future additions: leapfrog integration, adaptive/individual time steps with clear reproducibility policy, double-buffered async simulation, camera presets, camera-to-world picking, variable star brightness and blur/bloom, gravitational energy drift plots and CSV result exports.
-
-## 9. Document rendering regression specimen
-
-The BuildEngine documentation server should verify all of the following in this **single Markdown file**:
-
-| Markdown feature | Expected rendering |
-|---|---|
-| `flowchart TD`, `sequenceDiagram`, `flowchart LR` | Mermaid diagrams, not literal code |
-| `$$ ... $$` and `\(...\)` | MathJax mathematical formulas |
-| ```cpp` and ```text` | Syntax-highlighted C++ and readable log sample |
-| Tables, inline code, headings, emphasis | GFM structure with stable anchors |
-| Print layout | Complete formulas and diagrams, no sidebar artifacts |
-
-This file is a **secondary, real-world integration test** for the documentation server; the primary application is the simulation itself.
-
-## 10. Telemetry aggregation and stable UI
-
-The viewer reports a **non-overlapping two-second window**, measured with
-`SDL_GetPerformanceCounter()`. The title changes only at the end of each
-window. Let `F` be rendered frames, `K` completed simulation steps, `T`
-the elapsed wall-clock seconds, and `t_k` each OpenMP `Step()` duration:
-
-$$
-\mathrm{FPS}=\frac{F}{T},\qquad
-\mathrm{steps/s}=\frac{K}{T},\qquad
-\overline{t}_{\mathrm{step}}=\frac{1}{K}\sum_{k=1}^{K}t_k.
-$$
-
-When `K=0`, the title reports zero for average step duration rather than
-dividing by zero. Total star integrations are also reported as:
-
-$$
-\mathrm{M\ body\ updates/s}=\frac{N\cdot K}{10^6 T}.
-$$
-
-**A body update is not an N-body interaction.** In Phase 1 each star samples
-the prescribed central potential once per integration step. The OpenMP timing
-includes the scheduler overhead of `Step()`, but excludes VBO upload, shader
-drawing and buffer swap. The FPS includes those rendering stages (and VSync).
+**[not verified]** This document records implemented code and
+expected acceptance. It does not assert measured frame rate,
+working hardware backend selection, successful BCC64X build
+or numerical test PASS until the operator supplies native output.
