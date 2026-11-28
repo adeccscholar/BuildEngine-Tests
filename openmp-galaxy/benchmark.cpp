@@ -14,6 +14,11 @@ int main(int argc,char** argv) {
       if(argc>1) cfg.count=static_cast<std::size_t>(std::strtoull(argv[1],nullptr,10));
       int steps=argc>2?std::atoi(argv[2]):100;
       int threads=argc>3?std::atoi(argv[3]):8;
+      if(argc>4)cfg.arms=std::atoi(argv[4]);
+      if(argc>5)cfg.armTwist=static_cast<float>(std::atof(argv[5]));
+      if(argc>6)cfg.armScatter=static_cast<float>(std::atof(argv[6]));
+      if(argc>7)cfg.diskThickness=static_cast<float>(std::atof(argv[7]));
+      if(argc>8)cfg.bulgeFraction=static_cast<float>(std::atof(argv[8]));
       if(steps<=0 || threads<=0) return 2;
       auto initial=Initialize(cfg);
       Galaxy reference=initial;
