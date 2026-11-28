@@ -574,7 +574,7 @@ bool EarthScene::Initialize() noexcept {
       return false;
    }
 
-   if (!CreateSphereMesh(2.0F, 96, 64, true, false, aImplementation.aEarthBuffer)
+   if (!CreateSphereMesh(2.0F, 192, 128, true, false, aImplementation.aEarthBuffer)
       || !CreateSphereMesh(40.0F, 96, 64, false, false, aImplementation.aBackgroundBuffer)) {
       DebugPrint("Earth Kugelmeshs konnten nicht erzeugt werden.");
       Shutdown();
