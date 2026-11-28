@@ -289,7 +289,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR const pszArgs,int) {
          std::string const strCaption=std::string(title)+
             std::format(" | {} GPU pass {:.3f} ms",
                aSelection.theDriver==tensor_nebula::MesaDriver::d3d12?
-                  "D3D12":"Softpipe",pGpuTimer->LastMilliseconds());
+                  "D3D12":"Softpipe",*pGpuTimer);
          SDL_SetWindowTitle(window,strCaption.c_str());
          frameCount=0;
          stepCount=0;
