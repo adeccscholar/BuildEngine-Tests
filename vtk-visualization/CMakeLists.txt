@@ -11,6 +11,13 @@ foreach(_id IN ITEMS vtk onetbb llvm-openmp opengl)
    string(TOUPPER "${_key}" _key)
    adecc_package_current_root("${_key}_PACKAGE" "${_id}")
 endforeach()
+option(VTK_ENABLE_MANAGED_MESA
+   "Stage the active BuildEngine Mesa/D3D12/Zink runtime with VTK (desktop acceptance)" OFF)
+if(VTK_ENABLE_MANAGED_MESA)
+   adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
+   adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
+   adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
+endif()
 set(VTK_DIR "${VTK_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/vtk-9.7")
 set(TBB_DIR "${ONETBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
 set(OPENGL_gl_LIBRARY "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/opengl32.lib")
@@ -45,15 +52,26 @@ target_link_libraries(vtk-visualization PRIVATE
 vtk_module_autoinit(TARGETS vtk-visualization MODULES
    VTK::RenderingCore VTK::RenderingOpenGL2 VTK::RenderingFreeType
    VTK::RenderingVolume VTK::RenderingVolumeOpenGL2 VTK::InteractionStyle)
-# Use Windows' hardware ICD at runtime, not the managed Mesa softpipe DLL.
-# Mesa is used only as a pinned build/link package.
-adecc_test_install(vtk-visualization
-   PACKAGE_ROOTS "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}"
-   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   EXCLUDE_DLLS opengl32.dll)
-install(CODE "if(EXISTS \"\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
-   file(REMOVE \"\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
-endif()")
+# This VTK build already links against the managed Mesa OpenGL import library.
+# The alternative install tests whether VTK's WGL renderer can use the exact
+# managed Mesa/DXIL/Vulkan import closure. The validated system path remains
+# the default until this opt-in desktop acceptance passes.
+if(VTK_ENABLE_MANAGED_MESA)
+   adecc_test_install(vtk-visualization RUNTIME_CLOSURE
+      PACKAGE_ROOTS "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}"
+         "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}"
+         "${DXIL_VALIDATOR_PACKAGE}" "${VULKAN_LOADER_PACKAGE}"
+      TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
+      DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
+else()
+   adecc_test_install(vtk-visualization
+      PACKAGE_ROOTS "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}"
+      TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
+      EXCLUDE_DLLS opengl32.dll)
+   install(CODE "if(EXISTS \"\\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
+      file(REMOVE \"\\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
+   endif()")
+endif()
 
 if(BUILD_TESTING)
    add_test(NAME VTK972Geometry COMMAND "$<TARGET_FILE:vtk-visualization>" --verify --resolution 129 --backend Sequential)
