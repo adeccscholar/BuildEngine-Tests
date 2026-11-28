@@ -72,7 +72,7 @@ public:
 
    /**
     \brief Verarbeitet ereignisbasierte Eingaben fuer die Earth Szene.
-    \details Das Mausrad veraendert den Kameraabstand; nach oben wird herangezoomt, nach unten herausgezoomt.
+    \details Linkes Mausziehen bewegt die Orbitkamera um die Erde; rechtes Mausziehen bewegt die Lichtquelle. Das Mausrad veraendert den Kameraabstand. Der Haupt-Event-Dispatcher leitet nur Gesten weiter, die im Grafikbereich begonnen haben.
     \param aEvent Zu verarbeitendes SDL Ereignis.
     \returns Nichts.
     \throw Nichts.
