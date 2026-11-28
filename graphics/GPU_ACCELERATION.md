@@ -433,3 +433,27 @@ numbers.
 **[not verified]** Real BCC64X compilation, first-frame image visibility,
 native SDL/WGL context sharing and UI responsiveness remain subject to a
 visual workstation acceptance test.
+
+### Raw Google Benchmark evidence for subsequent statistical analysis
+
+Future DirectX Prism CLI benchmark suite runs write `wall-samples.csv`
+(ordered synchronized render durations, milliseconds) and
+`gpu-samples.csv` (completed asynchronous GL timer samples, milliseconds)
+**within each isolated trial directory**. The suite's `results.csv`
+provides relative links to the files and to `google-benchmark.json`.
+The run-level `comparison.csv` still records per-backend medians
+aggregated across trials.
+
+These raw values permit distributions, outlier investigations, time-order
+drift and bootstrap confidence intervals in an independent analysis
+application. They do not, by themselves, establish statistical significance
+between hardware APIs, because thermal and power-state drift and sequential
+backend run ordering remain possible confounders.
+
+**[not verified]** The new CSV exports are committed but await a BCC64X
+trial and inspection of the generated evidence files.
+
+DXC Shader Foundry now shares DirectX Prism's **interactive-only**
+oneTBB-backed Softpipe preview architecture. Its DXIL compiler test and
+the original headless GPU path remain independent and unchanged.
+Native GUI acceptance is outstanding.
