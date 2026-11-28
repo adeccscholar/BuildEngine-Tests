@@ -244,11 +244,16 @@ void main() {
       [](unsigned char const uChar)->char {
          return static_cast<char>(std::tolower(uChar));
       });
-   bool const bBackend=theDriver!=MesaDriver::d3d12 ||
-      (strRendererLower.find("d3d12")!=std::string::npos &&
-       strRendererLower.find("softpipe")==std::string::npos &&
-       strRendererLower.find("llvmpipe")==std::string::npos &&
-       strRendererLower.find("warp")==std::string::npos);
+   bool const bSoftwareRenderer=
+      strRendererLower.find("softpipe")!=std::string::npos ||
+      strRendererLower.find("llvmpipe")!=std::string::npos ||
+      strRendererLower.find("warp")!=std::string::npos;
+   bool const bBackend=theDriver==MesaDriver::softpipe ||
+      (!bSoftwareRenderer &&
+         ((theDriver==MesaDriver::d3d12 &&
+           strRendererLower.find("d3d12")!=std::string::npos) ||
+          (theDriver==MesaDriver::zink &&
+           strRendererLower.find("zink")!=std::string::npos)));
    bool const bAdapterMatched=theDriver!=MesaDriver::d3d12 ||
       theAdapter==PreferredAdapter::automatic ||
       (theAdapter==PreferredAdapter::nvidia &&
@@ -336,6 +341,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
          return static_cast<char>(std::tolower(uChar));
       });
    bool const bD3D12Renderer=strRendererLower.find("d3d12")!=std::string::npos;
+   bool const bZinkRenderer=strRendererLower.find("zink")!=std::string::npos;
    bool const bSoftwareRenderer=
       strRendererLower.find("softpipe")!=std::string::npos ||
       strRendererLower.find("llvmpipe")!=std::string::npos ||
@@ -455,8 +461,10 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
          double const flP95=bEnough?
             vecGpuSamples[static_cast<std::size_t>(
                (vecGpuSamples.size()-1)*.95)]:0.0;
-         bool const bHardware=(theDriver!=MesaDriver::d3d12) ||
-            (bD3D12Renderer && !bSoftwareRenderer && bAdapterMatched);
+         bool const bHardware=(theDriver==MesaDriver::softpipe) ||
+            (!bSoftwareRenderer && bAdapterMatched &&
+               ((theDriver==MesaDriver::d3d12 && bD3D12Renderer) ||
+                (theDriver==MesaDriver::zink && bZinkRenderer)));
          std::println("SHOWCASE|BENCHMARK|{}|renderer={} samples={} median_ms={:.3f} p95_ms={:.3f}",
             bEnough&&bHardware?"PASS":"FAIL",
             strRenderer,vecGpuSamples.size(),flMedian,flP95);
@@ -465,8 +473,10 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
          return bEnough&&bHardware;
       }
       if(bVerifyGL&&iFrames>=30) {
-         bool const bBackend=(theDriver!=MesaDriver::d3d12) ||
-            (bD3D12Renderer && !bSoftwareRenderer && bAdapterMatched);
+         bool const bBackend=(theDriver==MesaDriver::softpipe) ||
+            (!bSoftwareRenderer && bAdapterMatched &&
+               ((theDriver==MesaDriver::d3d12 && bD3D12Renderer) ||
+                (theDriver==MesaDriver::zink && bZinkRenderer)));
          bool const bValid=aScene.CompletedSamples()>0 &&
             strRenderer.find("unavailable")==std::string::npos && bBackend;
          std::println("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
