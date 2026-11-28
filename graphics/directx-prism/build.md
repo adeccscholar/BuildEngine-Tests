@@ -300,3 +300,47 @@ extension requirement. Do not change the working D3D12 implementation based
 on the Vulkan device inventory alone.
 
 **[not verified]** Native BCC64X build and execution remain outstanding.
+
+## Per-ICD Zink/WGL isolation after independent logical-device PASS
+
+Both actual physical devices now pass the independently supervised
+vkCreateDevice and vkGetDeviceQueue tests (Intel 0x8086 and NVIDIA 0x10DE).
+However, the SDL-independent native Mesa Zink WGL test blocks in
+wglMakeCurrent after successfully creating a WGL context. This does not
+identify which Vulkan ICD Mesa chose.
+
+The optional --zink-icd selector sets the **Vulkan Loader's documented**
+VK_LOADER_DRIVERS_SELECT filter in the supervised **child process only**.
+The selector currently uses common Windows ICD manifest names:
+igvk64.json (Intel) and nv-vk64.json (NVIDIA). Actual installed manifest
+filenames can vary. This is a diagnostic assumption, not an assertion about
+the operator's Windows registry. The child immediately enumerates actual
+physical Vulkan devices with the already-managed Vulkan Loader and
+**rejects the test** unless every returned device is hardware from the
+requested vendor. No false GPU selection PASS is emitted when a manifest
+is absent or named differently.
+
+The exact D3D12/Mesa packaging and the default Zink path remain
+untouched. Test the two paths separately:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-wgl-native --mesa-backend=zink --mesa-adapter=auto --zink-icd=intel
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-wgl-native --mesa-backend=zink --mesa-adapter=auto --zink-icd=nvidia
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+The log is overwritten at every start; collect each result separately.
+The supervised test returns 124 after its 60-second deadline if the
+child remains blocked in native driver code. A failed ICD-selection gate
+is **not** evidence that the selected hardware driver itself is broken.
+If the real manifest uses another filename, the selection gate will fail,
+and the operator must provide the observed manifest name before changing
+the code. Do not download or substitute any driver DLL.
+
+**[not verified]** Per-ICD Zink WGL runs require native BCC64X verification.

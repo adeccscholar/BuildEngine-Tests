@@ -703,6 +703,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bProbeNativeWgl=false;
       bool bProbeVulkanDevice=false;
       std::string_view svVulkanVendor;
+      std::string_view svZinkIcd;
       bool bIsolatedChild=false;
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
@@ -711,6 +712,8 @@ int main(int const iArgc,char const* const* const pszArgv) {
          else if(svArg=="--probe-gpu") bProbeGpu=true;
          else if(svArg=="--probe-vulkan") bProbeVulkan=true;
          else if(svArg=="--probe-wgl-native") bProbeNativeWgl=true;
+         else if(svArg.starts_with("--zink-icd="))
+            svZinkIcd=svArg.substr(std::string_view{"--zink-icd="}.size());
          else if(svArg.starts_with("--probe-vulkan-device=")) {
             bProbeVulkanDevice=true;
             svVulkanVendor=svArg.substr(std::string_view{"--probe-vulkan-device="}.size());
@@ -730,6 +733,65 @@ int main(int const iArgc,char const* const* const pszArgv) {
       if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice))
          return SuperviseGpuTest(bBenchmark,bProbeVulkan);
 #endif
+      // Restrict only this supervised process to the selected Windows ICD.
+      // VK_LOADER_DRIVERS_SELECT operates on real Windows ICD manifest names;
+      // D3D12's DXGI selection is intentionally not reused for Vulkan.
+      // Validate the effective ICD before entering Mesa wglMakeCurrent.
+      if(!svZinkIcd.empty()) {
+         if(theDriver!=MesaDriver::zink)
+            throw std::invalid_argument {
+               "--zink-icd requires --mesa-backend=zink"};
+         if(!bProbeNativeWgl && !bProbeGpu && !bVerifyGL && !bBenchmark)
+            throw std::invalid_argument {
+               "--zink-icd is only supported for Zink graphics tests"};
+#if !defined(ADECC_PRISM_CLI)
+         throw std::invalid_argument {
+            "--zink-icd is supported only by directx-prism-cli.exe"};
+#endif
+         std::uint32_t uExpectedVendor {};
+         wchar_t const* wszDriverManifest {};
+         if(svZinkIcd=="intel") {
+            uExpectedVendor=0x8086U;
+            wszDriverManifest=L"igvk64.json";
+         }
+         else if(svZinkIcd=="nvidia") {
+            uExpectedVendor=0x10DEU;
+            wszDriverManifest=L"nv-vk64.json";
+         }
+         else
+            throw std::invalid_argument {
+               "--zink-icd must be intel or nvidia"};
+         RecordDiagnostic(std::format(
+            "SHOWCASE|ZINK_ICD|SELECT|vendor={} manifest={}",
+            svZinkIcd,svZinkIcd=="intel"?"igvk64.json":"nv-vk64.json"));
+         if(!SetEnvironmentVariableW(L"VK_LOADER_DRIVERS_SELECT",
+            wszDriverManifest)) {
+            throw std::runtime_error {std::format(
+               "Unable to select Vulkan driver manifest (Win32 error {})",
+               GetLastError())};
+         }
+         std::vector<adecc::graphics::VulkanDeviceEvidence> const vecDevices=
+            adecc::graphics::EnumerateManagedVulkanDevices();
+         for(adecc::graphics::VulkanDeviceEvidence const& theDevice:vecDevices)
+            RecordDiagnostic(std::format(
+               "SHOWCASE|ZINK_ICD|PHYSICAL_DEVICE|name={} vendor=0x{:04X} "
+               "device=0x{:04X} hardware={}",
+               theDevice.strName,theDevice.uVendorId,theDevice.uDeviceId,
+               theDevice.IsHardware()?"true":"false"));
+         bool const bValid=!vecDevices.empty() &&
+            std::ranges::all_of(vecDevices,
+               [uExpectedVendor](
+                  adecc::graphics::VulkanDeviceEvidence const& theDevice) {
+                  return theDevice.uVendorId==uExpectedVendor &&
+                     theDevice.IsHardware();
+               });
+         RecordDiagnostic(std::format(
+            "SHOWCASE|ZINK_ICD|VERIFY|{}|vendor=0x{:04X} devices={}",
+            bValid?"PASS":"FAIL",uExpectedVendor,vecDevices.size()));
+         if(!bValid)
+            throw std::runtime_error {
+               "Vulkan ICD selection did not isolate requested physical GPU"};
+      }
       if(bVerify) {
          bool const bPassed=VerifyMath();
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));

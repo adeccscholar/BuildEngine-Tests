@@ -179,3 +179,20 @@ Run --probe-vulkan-device=intel and --probe-vulkan-device=nvidia in
 separate CLI processes before investigating Vulkan ICD/Gallium integration.
 Physical-device enumeration success alone does not establish vkCreateDevice.
 Native logical-device results are [not verified].
+
+### Verified Vulkan ICD creation versus blocked Zink activation
+
+The development machine completed vkCreateDevice, vkGetDeviceQueue and
+native cleanup for both Intel RaptorLake-S (vendor 0x8086) and NVIDIA
+RTX 4000 Ada (vendor 0x10DE), each returning process status 0.
+The subsequent SDL-independent native WGL test still hangs at
+wglMakeCurrent, after successful Mesa DLL loading and wglCreateContext.
+
+To disambiguate Mesa's automatic Vulkan ICD choice, the supervised native
+Zink test now accepts --zink-icd=intel or --zink-icd=nvidia. It uses
+VK_LOADER_DRIVERS_SELECT (no D3D12 adapter override) with common Windows
+manifest names and then **validates the actual enumerated vendor IDs**.
+The guessed manifest names must not be presented as operator-confirmed;
+an unsuccessful selection gate invalidates that vendor-specific test.
+No new GPU-performance measurements or fixes to Mesa itself are claimed.
+Native results [not verified].
