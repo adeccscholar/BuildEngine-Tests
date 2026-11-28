@@ -385,3 +385,66 @@ Benchmark requires 30 warm-up frames and 200 completed asynchronous
 GL_TIME_ELAPSED measurements, with a maximum of 2400 frames and the CLI
 supervisor deadline. Output includes median and P95 GPU draw-pass durations,
 not full frame times. No Vulkan performance numbers are yet verified.
+
+## Matched five-variant benchmark suite — 2026-11-28
+
+The current development-workstation evidence verifies a complete shader
+render/readback (RGBA 64,127,191,255, zero GL errors) on Mesa Zink through the
+NVIDIA RTX 4000 Ada Vulkan ICD, with a real hardware renderer match and exit
+code zero. The earlier Intel-only Zink WGL test hangs at wglMakeCurrent;
+successful Intel Vulkan logical-device creation does not establish Zink
+rendering. Historical D3D12 timings must not be mixed into the new protocol.
+
+The native directx-prism-cli.exe now provides a **sequential** benchmark suite.
+It runs five independently supervised cases with the same fixed scene:
+
+| Case | Mesa backend | Requested hardware path | Limit |
+| --- | --- | --- | --- |
+| softpipe-cpu | softpipe | CPU reference | 360 s |
+| d3d12-intel | d3d12 | Intel via DXGI | 360 s |
+| d3d12-nvidia | d3d12 | NVIDIA via DXGI | 360 s |
+| zink-nvidia | zink | NVIDIA-only Vulkan ICD | 360 s |
+| zink-intel | zink | Intel-only Vulkan ICD | 45 s |
+
+A failed or timed-out case does **not** prevent later cases. Each trial gets
+its own process, working directory, console log and flushed diagnostic log.
+A Windows Job Object with kill-on-close bounds blocked native drivers.
+The Zink child must validate actual vendor-filtered Vulkan physical devices
+and the actual OpenGL hardware renderer, never just the requested name.
+
+Measurement contract: identical 640 x 360 GLSL raymarcher, complexity
+0.65, initial orbit 0.55, animation frozen at t=0, 30 warm-up frames
+**without GPU timer queries**, then exactly 200 completed positive GPU
+draw-pass GL_TIME_ELAPSED samples. VSync is requested OFF; inability to
+disable it is a test failure, not a silently incomparable measurement.
+The result records mean, median, P95, min/max, measured frames, elapsed wall
+seconds, wall FPS and renderer. GPU pass duration does not include CPU
+preparation, UI drawing or buffer presentation. Wall FPS does include those
+components and must be interpreted separately from GPU-pass measurements.
+
+Start one exploratory trial per variant from the BuildEngine-Tests directory:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=1
+echo ExitCode=%ERRORLEVEL%
+~~~
+
+For a more stable comparison, use three repetitions per variant:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=3
+echo ExitCode=%ERRORLEVEL%
+~~~
+
+Output is placed in a unique UTC/PID-named directory under
+benchmark-results. results.csv contains one row per trial, including failed
+and timed-out runs; comparison.csv contains per-case PASS counts, median of
+trial medians and median of trial P95 values. Incomplete cases contain no
+fabricated aggregate. Each trial's console.log and
+directx-prism-diagnostic.log remain available for inspection. Every run is
+sequential; do not start a second suite concurrently.
+
+**[not verified]** The complete five-case suite has not yet passed a native
+BCC64X compile or execution. The NVIDIA Zink 16 x 16 shader/readback is
+operator-verified, not a performance measurement. Intel Zink is expected
+to remain a separate incomplete case until its activation hang is repaired.

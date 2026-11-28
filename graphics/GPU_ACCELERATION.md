@@ -218,3 +218,27 @@ Next NVIDIA-only acceptance: --probe-gpu (16x16 GLSL shader and readback),
 then fixed 200-sample --benchmark-gl, both with --zink-icd=nvidia.
 GPU probe now checks the actual Zink renderer against a real Vulkan
 physical hardware device name. The full GPU benchmark is [not verified].
+
+### Reproducible five-variant comparison suite (2026-11-28)
+
+The latest operator log verifies shader execution and RGBA8 readback on
+Zink/Vulkan NVIDIA RTX 4000 Ada: pixel 64,127,191,255, GL errors all zero,
+physical hardware renderer match and exit status 0. This validates the
+render path, **not** its speed. Intel Zink still blocks on native
+wglMakeCurrent under Intel-only ICD selection.
+
+A native CLI benchmark-suite mode runs Softpipe CPU, D3D12 Intel/NVIDIA,
+Zink NVIDIA and Zink Intel sequentially, in independently bounded Windows
+processes. Every combination uses the exact same 640x360 GLSL scene and
+frozen input, 30 unmeasured warm-up frames followed by 200 completed
+GL_TIME_ELAPSED samples. Results include mean, median, P95, minimum,
+maximum and separately labeled wall FPS. The suite writes per-run evidence
+to unique directories and produces results.csv and comparison.csv.
+Only actual successful complete trials contribute aggregates. Timing
+windows deliberately exclude shader compilation and prewarming.
+VSync must be disabled or the comparison rejects the run.
+
+Start with --benchmark-suite --benchmark-trials=1, then run three trials
+per case for a more stable comparison. Existing historical timings remain
+historical and cannot be compared quantitatively with the new protocol.
+Native suite compilation and full output remain [not verified].

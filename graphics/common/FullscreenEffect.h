@@ -30,6 +30,7 @@ class FullscreenEffect final {
    adecc::graphics::GpuRollingAverage aGpuAverage {};
    bool bPendingQuery {};
    bool const bEnableTimerQueries;
+   bool bCollectTiming {};
    std::uint64_t uCompletedSamples {};
 
    static GLuint Compile(GLenum const eType, char const* const szSource) {
@@ -71,10 +72,13 @@ public:
    \details No generated concept image is used as rendered output.
    \param svFragment Source of an original OpenGL 3.3 fragment program.
    \param bEnableQueries Enables GL_TIME_ELAPSED timing; false for isolation probes.
+   \param bStartTiming Whether to issue GPU timing queries from the first frame.
    \throw std::runtime_error On shader, program or framebuffer failure.
    */
    explicit FullscreenEffect(std::string_view const svFragment,
-      bool const bEnableQueries = true) : bEnableTimerQueries(bEnableQueries) {
+      bool const bEnableQueries = true,
+      bool const bStartTiming = true) : bEnableTimerQueries(bEnableQueries),
+      bCollectTiming(bStartTiming) {
       static constexpr char szVertex[] = R"(#version 330 core
          out vec2 vUV;
          void main() {
@@ -159,15 +163,30 @@ public:
       glUniform1f(glGetUniformLocation(uProgram, "uComplexity"), flComplexity);
       glUniform1f(glGetUniformLocation(uProgram, "uOrbit"), flOrbit);
       glBindVertexArray(uVertexArray);
-      if(bEnableTimerQueries && !bPendingQuery)
+      bool const bIssueQuery=bEnableTimerQueries && bCollectTiming && !bPendingQuery;
+      if(bIssueQuery)
          glBeginQuery(GL_TIME_ELAPSED, uQuery);
       glDrawArrays(GL_TRIANGLES, 0, 3);
-      if(bEnableTimerQueries && !bPendingQuery) {
+      if(bIssueQuery) {
          glEndQuery(GL_TIME_ELAPSED);
          bPendingQuery = true;
       }
       glBindFramebuffer(GL_FRAMEBUFFER, 0);
       return uColor;
+   }
+
+   /**
+   \brief Begins a measurement period after unmeasured warm-up frames.
+   \details No queries are issued during warm-up, so no prior GPU duration
+      can contaminate the sample population. The existing GL timer is reused.
+   \returns Nothing.
+   \throw Nothing.
+   \pre The previous frame has completed and GPU timing is currently disabled.
+   \post CompletedSamples is zero and the next Render may issue the first query.
+   */
+   void StartMeasurement() noexcept {
+      ResetStatistics();
+      bCollectTiming=true;
    }
 
    /** \brief Returns the last completed, nonblocking GPU timer result. */

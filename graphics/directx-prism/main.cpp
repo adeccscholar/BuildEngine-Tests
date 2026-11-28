@@ -4,6 +4,7 @@
 #include "../common/ManagedMesaWglProbe.h"
 #include "../common/NativeWglContextProbe.h"
 #include "../common/VulkanLogicalDeviceProbe.h"
+#include "../common/PrismBenchmarkSuite.h"
 #include "../common/VulkanDeviceEvidence.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
@@ -23,6 +24,7 @@
 #include <format>
 #include <print>
 #include <ranges>
+#include <numeric>
 #include <vector>
 #include <stdexcept>
 #include <string>
@@ -484,7 +486,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       bBounded ? 600 : 890,&RecordDiagnostic);
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
    RecordDiagnostic("SHOWCASE|STAGE|GLSL shader compilation begins");
-   FullscreenEffect aScene(svPrismShader);
+   FullscreenEffect aScene(svPrismShader,true,!bBenchmark);
    RecordDiagnostic("SHOWCASE|STAGE|GLSL shader initialized");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    std::println("SHOWCASE|RENDERER|{}",strRenderer);
@@ -544,10 +546,18 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
    std::vector<double> vecGpuSamples;
    std::uint64_t uLastSample {};
+   std::chrono::steady_clock::time_point theMeasuredStart {};
+   bool bMeasurementsStarted=false;
    constexpr int iBenchmarkWarmupFrames=30;
    constexpr std::size_t uBenchmarkSamples=200;
    constexpr int iBenchmarkMaximumFrames=2400;
    if(bBenchmark) {
+      RecordDiagnostic("SHOWCASE|BENCHMARK|VSync|disable-requested");
+      int const iSwapResult=SDL_GL_SetSwapInterval(0);
+      RecordDiagnostic(std::format("SHOWCASE|BENCHMARK|VSync|result={} error={}",
+         iSwapResult,SDL_GetError()));
+      if(iSwapResult!=0)
+         throw std::runtime_error {"Unable to disable VSync for comparable benchmarks"};
       vecGpuSamples.reserve(uBenchmarkSamples);
       std::string const strConfiguration=std::format(
          "SHOWCASE|BENCHMARK|CONFIG|resolution=640x360 warmup_frames={} "
@@ -644,6 +654,12 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-complete",iFrames+1));
       ++iFrames;
+      if(bBenchmark && iFrames==iBenchmarkWarmupFrames) {
+         aScene.StartMeasurement();
+         theMeasuredStart=std::chrono::steady_clock::now();
+         bMeasurementsStarted=true;
+         RecordDiagnostic("SHOWCASE|BENCHMARK|WARMUP|complete|measurements-reset");
+      }
       if(bBenchmark && iFrames>iBenchmarkWarmupFrames &&
          aScene.CompletedSamples()!=uLastSample) {
          uLastSample=aScene.CompletedSamples();
@@ -665,16 +681,31 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
             (!bSoftwareRenderer && bAdapterMatched && bZinkDeviceMatched &&
                ((theDriver==MesaDriver::d3d12 && bD3D12Renderer) ||
                 (theDriver==MesaDriver::zink && bZinkRenderer)));
-         bool const bPassed=bEnough&&bBackendConfirmed;
+         double const flMean=uCount==0?0.0:
+            std::accumulate(vecGpuSamples.begin(),vecGpuSamples.end(),0.0)/
+               static_cast<double>(uCount);
+         double const flMin=uCount==0?0.0:vecGpuSamples.front();
+         double const flMax=uCount==0?0.0:vecGpuSamples.back();
+         double const flWallSeconds=bMeasurementsStarted?
+            std::chrono::duration<double>(
+               std::chrono::steady_clock::now()-theMeasuredStart).count():0.0;
+         int const iMeasuredFrames=std::max(0,iFrames-iBenchmarkWarmupFrames);
+         double const flFps=flWallSeconds>0.0?
+            static_cast<double>(iMeasuredFrames)/flWallSeconds:0.0;
+         bool const bPassed=bEnough&&bBackendConfirmed&&flWallSeconds>0.0;
          std::string const strResult=std::format(
-            "SHOWCASE|BENCHMARK|{}|backend={} renderer={} resolution=640x360 "
-            "warmup_frames={} samples={} median_ms={:.3f} p95_ms={:.3f} "
-            "vulkan_device_match={}",
+            "SHOWCASE|BENCHMARK|{}|backend={}|resolution=640x360"
+            "|warmup_frames={}|samples={}|mean_ms={:.6f}|median_ms={:.6f}"
+            "|p95_ms={:.6f}|min_ms={:.6f}|max_ms={:.6f}"
+            "|wall_seconds={:.6f}|frames={}|fps={:.3f}"
+            "|vulkan_device_match={}|renderer={}",
             bPassed?"PASS":"FAIL",
             theDriver==MesaDriver::zink?"zink":theDriver==MesaDriver::d3d12?"d3d12":"softpipe",
-            strRenderer,iBenchmarkWarmupFrames,uCount,flMedian,flP95,
+            iBenchmarkWarmupFrames,uCount,flMean,flMedian,flP95,
+            flMin,flMax,flWallSeconds,iMeasuredFrames,flFps,
             theDriver==MesaDriver::zink?
-               (bZinkDeviceMatched?"true":"false"):"not-applicable");
+               (bZinkDeviceMatched?"true":"false"):"not-applicable",
+            strRenderer);
          std::println("{}",strResult);
          RecordDiagnostic(strResult);
          std::println("SHOWCASE|RESULT|{}|DirectX Prism matched GPU-pass benchmark",
@@ -721,6 +752,8 @@ int main(int const iArgc,char const* const* const pszArgv) {
       std::string_view svVulkanVendor;
       std::string_view svZinkIcd;
       bool bIsolatedChild=false;
+      bool bBenchmarkSuite=false;
+      unsigned uSuiteTrials=1;
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
          if(svArg=="--verify") bVerify=true;
@@ -736,6 +769,16 @@ int main(int const iArgc,char const* const* const pszArgv) {
          }
          else if(svArg=="--isolated-child") bIsolatedChild=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
+         else if(svArg=="--benchmark-suite") bBenchmarkSuite=true;
+         else if(svArg.starts_with("--benchmark-trials=")) {
+            std::string const strValue {svArg.substr(
+               std::string_view{"--benchmark-trials="}.size())};
+            std::size_t uParsed {};
+            unsigned long const uValue=std::stoul(strValue,&uParsed);
+            if(uParsed!=strValue.size()||uValue<1||uValue>10)
+               throw std::invalid_argument {"Benchmark trials must be 1..10"};
+            uSuiteTrials=static_cast<unsigned>(uValue);
+         }
          else if(svArg.starts_with("--mesa-backend="))
             theDriver=tensor_nebula::ParseMesaBackend(
                svArg.substr(std::string_view{"--mesa-backend="}.size()));
@@ -745,9 +788,18 @@ int main(int const iArgc,char const* const* const pszArgv) {
          else throw std::invalid_argument {"Unsupported DirectX Prism argument"};
       }
 #if defined(ADECC_PRISM_CLI)
+      if(bBenchmarkSuite) {
+         if(bIsolatedChild||bBenchmark||bVerifyGL||bProbeGpu||
+            bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice)
+            throw std::invalid_argument {"Benchmark suite cannot combine GPU test flags"};
+         return adecc::graphics::RunPrismBenchmarkSuite(uSuiteTrials);
+      }
       // The supervisor never creates a Vulkan or OpenGL context.
       if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice))
          return SuperviseGpuTest(bBenchmark,bProbeVulkan);
+#else
+      if(bBenchmarkSuite)
+         throw std::invalid_argument {"Benchmark suite requires directx-prism-cli.exe"};
 #endif
       // Restrict only this supervised process to the selected Windows ICD.
       // VK_LOADER_DRIVERS_SELECT operates on real Windows ICD manifest names;

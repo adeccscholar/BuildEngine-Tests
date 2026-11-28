@@ -124,3 +124,17 @@ The GPU probe now validates a hardware Vulkan device name against the
 actual GL_RENDERER before it can report a Zink PASS, as the full-scene
 benchmark already does. The benchmark remains [not verified] until
 native 200-sample GPU timing completes.
+
+## Common-scene benchmark matrix
+
+DirectX Prism now supports a reproducible benchmark matrix: Softpipe CPU,
+Mesa D3D12 Intel, Mesa D3D12 NVIDIA, Mesa Zink NVIDIA and Mesa Zink Intel.
+The five variants are tested with separate native Windows processes, DLL
+closures, ICD isolation where applicable, fixed input shader and identical
+GPU-pass measurement rules. A blocked GPU test is bounded and retained
+as TIMEOUT, never substituted with the measurement from another GPU.
+
+Every trial produces an individual diagnostic log and a CSV row. The
+comparison report combines only complete measured runs. The currently
+confirmed Zink NVIDIA shader/readback is PASS, whereas a Zink 200-sample
+performance result is still [not verified]. See build.md for the CLI.
