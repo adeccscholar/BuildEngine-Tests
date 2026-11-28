@@ -6,6 +6,7 @@ include(CTest)
 
 adecc_package_current_root(RECAST_PACKAGE recastnavigation)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 adecc_package_current_root(GLEW_PACKAGE glew)
@@ -55,11 +56,11 @@ if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
    target_link_options(navigation-reactor PRIVATE "-Wl,--subsystem,windows")
 endif()
 adecc_test_install(navigation-reactor RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${RECAST_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
+   PACKAGE_ROOTS "${RECAST_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
    # Both Mesa DLLs are declared managed runtime modules. Gallium WGL is
    # loaded dynamically and would not appear in the ordinary PE import scan.
-   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
+   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
    add_test(NAME NavigationReactorRecastRasterization COMMAND "$<TARGET_FILE:navigation-reactor>" --verify)
    set_tests_properties(NavigationReactorRecastRasterization PROPERTIES LABELS "native;recast;terrain;showcase" TIMEOUT 60)
