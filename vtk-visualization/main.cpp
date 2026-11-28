@@ -9,6 +9,7 @@
 #include <vtkFlyingEdges3D.h>
 #include <vtkGPUVolumeRayCastMapper.h>
 #include <vtkImageData.h>
+#include <vtkOpenGLRenderWindow.h>
 #include <vtkInteractorStyleTrackballCamera.h>
 #include <vtkMassProperties.h>
 #include <vtkNew.h>
@@ -363,6 +364,14 @@ namespace {
       });
       theInteractor->AddObserver(vtkCommand::KeyPressEvent,theHotkeys);
       theWindow->Render();
+      if(auto* const pGLWindow=
+         vtkOpenGLRenderWindow::SafeDownCast(theWindow.GetPointer())) {
+         char const* const szReport=pGLWindow->ReportCapabilities();
+         int iMajor {}, iMinor {};
+         pGLWindow->GetOpenGLVersion(iMajor,iMinor);
+         std::println("VTK|OPENGL|version={}.{}|capabilities={}",
+            iMajor,iMinor,szReport?szReport:"(unavailable)");
+      }
 
       if(!theOptions.strScreenshot.empty()) {
          std::filesystem::path const thePath {theOptions.strScreenshot};
