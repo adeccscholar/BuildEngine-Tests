@@ -3,6 +3,8 @@
 #include "../common/ManagedMesaControls.h"
 
 #include <Recast.h>
+#include <oneapi/tbb/task_arena.h>
+#include <oneapi/tbb/task_group.h>
 #include "NavigationPath.h"
 #include "TerrainView.h"
 #include "TerrainGL.h"
@@ -12,6 +14,10 @@
 #include <cmath>
 #include <exception>
 #include <memory>
+#include <mutex>
+#include <optional>
+#include <cstdint>
+#include <utility>
 #include <numbers>
 #include <print>
 #include <stdexcept>
@@ -109,6 +115,134 @@ RecastField BuildField(float const flSlope, float const flRuggedness) {
    theField.vecTriangles = std::move(vecTriangles);
    return theField;
 }
+
+/**
+\brief Runs Recast heightfield and Detour corridor construction through oneTBB.
+\details Repeated UI edits replace pending requests; the native GL renderer
+   receives only complete immutable results on the SDL event thread.
+*/
+class AsyncNavigationBuild final {
+   struct Request {
+      float flSlope {};
+      float flRelief {};
+      bool bObstacle {};
+      std::uint64_t uRevision {};
+   };
+public:
+   struct Result {
+      std::shared_ptr<RecastField const> pField;
+      std::uint64_t uRevision {};
+      std::string strError;
+   };
+private:
+   std::mutex theMutex;
+   std::optional<Request> optPending;
+   std::optional<Result> optCompleted;
+   oneapi::tbb::task_group theTasks;
+   oneapi::tbb::task_arena theArena {
+      std::max(1,std::min(4,oneapi::tbb::this_task_arena::max_concurrency()-2))
+   };
+   std::uint64_t uNextRevision {};
+   bool bScheduled {};
+   bool bStopping {};
+
+   void Run() noexcept {
+      for(;;) {
+         Request theRequest;
+         {
+            std::scoped_lock theLock {theMutex};
+            if(bStopping || !optPending) {
+               bScheduled=false;
+               return;
+            }
+            theRequest=*optPending;
+            optPending.reset();
+         }
+         Result theResult;
+         theResult.uRevision=theRequest.uRevision;
+         try {
+            RecastField theField=BuildField(theRequest.flSlope,theRequest.flRelief);
+            theField.theRoute=BuildNavigationRoute(
+               theField.vecVertices,theField.vecTriangles,
+               theRequest.flSlope,theRequest.flRelief,theRequest.bObstacle);
+            theResult.pField=std::make_shared<RecastField const>(
+               std::move(theField));
+         }
+         catch(std::exception const& aError) {
+            theResult.strError=aError.what();
+         }
+         catch(...) {
+            theResult.strError="Unknown Recast/Detour worker failure";
+         }
+         {
+            std::scoped_lock theLock {theMutex};
+            if(!bStopping)
+               optCompleted=std::move(theResult);
+         }
+      }
+   }
+
+public:
+   /** \brief Creates an idle native navigation worker. */
+   AsyncNavigationBuild()=default;
+   AsyncNavigationBuild(AsyncNavigationBuild const&)=delete;
+   AsyncNavigationBuild& operator=(AsyncNavigationBuild const&)=delete;
+
+   /** \brief Joins work and destroys native navigation results. */
+   ~AsyncNavigationBuild() {
+      {
+         std::scoped_lock theLock {theMutex};
+         bStopping=true;
+         optPending.reset();
+      }
+      try { theTasks.wait(); }
+      catch(...) {}
+   }
+
+   /**
+   \brief Enqueues only the newest pending navigation settings.
+   \param flSlope Walkable slope in degrees.
+   \param flRelief Terrain relief factor.
+   \param bObstacle Whether the center obstacle is present.
+   \returns A strictly increasing settings revision.
+   \throw std::exception If oneTBB cannot accept a task.
+   */
+   [[nodiscard]] std::uint64_t RequestBuild(float const flSlope,
+      float const flRelief,bool const bObstacle) {
+      bool bStart=false;
+      std::uint64_t uRevision {};
+      {
+         std::scoped_lock theLock {theMutex};
+         uRevision=++uNextRevision;
+         optPending=Request {flSlope,flRelief,bObstacle,uRevision};
+         if(!bScheduled) {
+            bScheduled=true;
+            bStart=true;
+         }
+      }
+      if(bStart) {
+         try {
+            theArena.execute([this] {
+               theTasks.run([this] { Run(); });
+            });
+         }
+         catch(...) {
+            std::scoped_lock theLock {theMutex};
+            bScheduled=false;
+            throw;
+         }
+      }
+      return uRevision;
+   }
+
+   /** \brief Returns the newest completed Recast/Detour result without waiting. */
+   [[nodiscard]] std::optional<Result> TakeCompleted() {
+      std::scoped_lock theLock {theMutex};
+      std::optional<Result> optResult=std::move(optCompleted);
+      optCompleted.reset();
+      return optResult;
+   }
+};
 
 void DrawField(RecastField const& theField, ImVec2 const aOrigin, ImVec2 const aSize) {
    ImDrawList* const pDraw = ImGui::GetWindowDrawList();
