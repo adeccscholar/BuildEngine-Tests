@@ -758,6 +758,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bBenchmarkSuite=false;
       unsigned uSuiteTrials=1;
       std::string_view svBenchmarkProfile="quick";
+      std::string_view svBenchmarkCases="all";
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
          if(svArg=="--verify") bVerify=true;
@@ -774,6 +775,9 @@ int main(int const iArgc,char const* const* const pszArgv) {
          else if(svArg=="--isolated-child") bIsolatedChild=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
          else if(svArg=="--benchmark-suite") bBenchmarkSuite=true;
+         else if(svArg.starts_with("--benchmark-cases="))
+            svBenchmarkCases=svArg.substr(
+               std::string_view{"--benchmark-cases="}.size());
          else if(svArg.starts_with("--benchmark-profile="))
             svBenchmarkProfile=svArg.substr(
                std::string_view{"--benchmark-profile="}.size());
@@ -800,7 +804,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
             bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice)
             throw std::invalid_argument {"Benchmark suite cannot combine GPU test flags"};
          return adecc::graphics::RunPrismBenchmarkSuite(uSuiteTrials,
-            svBenchmarkProfile);
+            svBenchmarkProfile,svBenchmarkCases);
       }
       // The supervisor never creates a Vulkan or OpenGL context.
       if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice))

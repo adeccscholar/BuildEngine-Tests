@@ -284,3 +284,36 @@ do not compare durations between them. Softpipe's GPU timer queries are
 disabled in this framework; wall durations remain actual synchronized
 renderpass measurements. Results.csv and comparison.csv record the profile.
 Both new profiles require native validation [not verified].
+
+### First verified Google Benchmark quick run — 2026-11-28
+
+The operator's completed quick profile (160x90, 5 warm-up frames,
+40 synchronized wall-time measurements per successful case) produced:
+
+| Case | Median wall ms | P95 wall ms | Result |
+| --- | ---: | ---: | --- |
+| Zink NVIDIA | 0.097750 | 0.149400 | PASS |
+| D3D12 NVIDIA | 0.106400 | 0.186600 | PASS |
+| D3D12 Intel | 0.723450 | 0.892600 | PASS |
+| Softpipe CPU | 993.568150 | 2900.069900 | PASS |
+| Zink Intel | unavailable | unavailable | TIMEOUT 124 |
+
+Zink NVIDIA's median was 8.13% lower than D3D12 NVIDIA in this one quick
+trial. This is not yet a statistically established improvement. Softpipe
+completed: its slow rendering, not a confirmed deadlock, explains the
+previously silent execution. Intel Zink timed out after 30 seconds at
+SHOWCASE|GOOGLE_BENCHMARK|mesa-load|begin. No Intel Zink timing exists.
+
+The suite now additionally accepts --benchmark-cases=all|hardware|cpu.
+Unselected cases do not enter results or comparisons. This allows
+hardware-only full-profile runs without delaying on costly CPU Softpipe.
+Run quick hardware at three trials and full hardware at one trial:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=quick --benchmark-trials=3 --benchmark-cases=hardware
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=1 --benchmark-cases=hardware
+~~~
+
+Do not compare quick synchronized wall-time measurements with earlier
+640x360 GPU-timer durations. Quick results are operator-verified; the new
+selection filter and future full-profile results remain [not verified].

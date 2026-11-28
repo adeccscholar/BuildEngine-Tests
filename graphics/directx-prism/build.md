@@ -562,3 +562,40 @@ No driver or shader changes were introduced for this diagnostic correction.
 **[not verified]** Native BCC64X build/execution of the revised suite is
 still required. The user's preceding output only proves suite launch and
 Softpipe trial start.
+
+## Quick benchmark acceptance and selected-case runs
+
+The first native quick run completed four of five combinations. Median
+synchronized wall times: Zink NVIDIA 0.097750 ms, D3D12 NVIDIA 0.106400 ms,
+D3D12 Intel 0.723450 ms, Softpipe CPU 993.568150 ms. Intel Zink timed
+out (exit code 124) without measurements. Softpipe did render; previous
+silence was not evidence of a deadlock.
+
+The option --benchmark-cases=all|hardware|cpu selects all five cases,
+the four hardware paths, or Softpipe alone. Unselected cases are omitted
+from CSV and aggregate, not marked failed. The same shader and workload
+remain intact within each chosen quick or full profile.
+
+After synchronizing, rebuilding and installing Release, repeat the
+quick hardware run three times:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=quick --benchmark-trials=3 --benchmark-cases=hardware
+~~~
+
+Then run the full 640x360 hardware profile:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=1 --benchmark-cases=hardware
+~~~
+
+Softpipe can be measured independently:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=quick --benchmark-trials=1 --benchmark-cases=cpu
+~~~
+
+The 60-second Softpipe limit is not sufficient evidence that a full
+640x360 CPU trial can finish. A timeout stays a timeout, never a speed
+measurement. Intel Zink also remains a timeout until the driver path
+passes. New selected-case execution is [not verified].

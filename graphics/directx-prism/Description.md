@@ -153,3 +153,16 @@ does not invalidate the legitimate CPU Softpipe wall-time reference.
 All five cases are sequential, isolated and independently supervised.
 Operator-verified NVIDIA Zink shader/readback is PASS; the full Google
 Benchmark comparison is still [not verified].
+
+## First measured quick-profile results
+
+The 2026-11-28 operator run confirmed four synchronized 160x90 Google
+Benchmark results. Median wall times were NVIDIA Zink 0.097750 ms,
+NVIDIA D3D12 0.106400 ms, Intel D3D12 0.723450 ms and Softpipe CPU
+993.568150 ms. Intel Zink timed out and has no measurement. The observed
+Zink NVIDIA advantage is specific to one trial and this workload.
+
+The new --benchmark-cases=hardware|cpu|all suite selector allows
+separate hardware and CPU runs for long workloads. It does not change
+the rendering shader or measurement contract. Selection remains
+[nicht verifiziert] until native execution.

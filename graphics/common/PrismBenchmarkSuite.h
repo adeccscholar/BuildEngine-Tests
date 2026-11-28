@@ -385,8 +385,38 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
 \returns Zero when every case passes, one for any failed or timed-out case.
 \throw std::runtime_error For invalid trials, filesystem or native failures.
 */
+/**
+\brief Checks whether one benchmark case belongs to a requested suite subset.
+\details Filtering does not alter shader parameters, trial count, or timing.
+\param theCase Named backend/GPU combination.
+\param svCases One of all, hardware, cpu.
+\returns True only when the case belongs to the selected subset.
+\throw Nothing.
+*/
+[[nodiscard]] inline bool PrismCaseSelected(
+   PrismBenchmarkCase const& theCase,std::string_view const svCases) noexcept {
+   bool const bCpu=theCase.wszBackend==L"softpipe";
+   if(svCases=="all") return true;
+   if(svCases=="hardware") return !bCpu;
+   return svCases=="cpu" && bCpu;
+}
+
+/**
+\brief Runs a reproducible Google Benchmark suite for selected backends.
+\details Selected cases use identical shader, profile and timing contract;
+   unselected cases are omitted from the CSV and aggregate, not marked FAIL.
+\param uTrials Number of repetitions per selected case.
+\param svProfile quick or full fixed workload.
+\param svCases all, hardware or cpu, without changing individual workloads.
+\returns Zero when all selected cases passed.
+\throw std::invalid_argument On an unsupported selection or count.
+\throw std::runtime_error On native or filesystem setup errors.
+*/
 [[nodiscard]] inline int RunPrismBenchmarkSuite(unsigned const uTrials,
-   std::string_view const svProfile) {
+   std::string_view const svProfile,std::string_view const svCases) {
+   if(svCases!="all"&&svCases!="hardware"&&svCases!="cpu")
+      throw std::invalid_argument {
+         "Benchmark case selector must be all, hardware or cpu"};
    if(svProfile!="quick"&&svProfile!="full")
       throw std::invalid_argument {"Benchmark profile must be quick or full"};
    if(uTrials<1||uTrials>10)
@@ -415,6 +445,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    std::vector<PrismBenchmarkResult> vecResults;
    vecResults.reserve(arrCases.size()*uTrials);
    for(PrismBenchmarkCase const& theCase : arrCases) {
+      if(!PrismCaseSelected(theCase,svCases)) continue;
       for(unsigned uTrial=0;uTrial<uTrials;++uTrial) {
          PrismBenchmarkResult aResult=PrismRunOne(
             theCase,uTrial,theRoot,svProfile);
@@ -455,6 +486,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
       "median_p95_wall_ms,comparison_status\n";
    bool bAllPassed=true;
    for(PrismBenchmarkCase const& theCase : arrCases) {
+      if(!PrismCaseSelected(theCase,svCases)) continue;
       std::string const strCase {
          theCase.wszId.begin(),theCase.wszId.end()};
       std::vector<double> vecMedians;
@@ -484,8 +516,11 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    aSummary.flush();
    std::string const strRootText=theRoot.string();
    std::fprintf(stderr,
-      "BENCH_SUITE|RESULT|%s|folder=%s\n",
-      bAllPassed?"PASS":"INCOMPLETE",strRootText.c_str());
+      "BENCH_SUITE|RESULT|%s|cases=%.*s|profile=%.*s|folder=%s\n",
+      bAllPassed?"PASS":"INCOMPLETE",
+      static_cast<int>(svCases.size()),svCases.data(),
+      static_cast<int>(svProfile.size()),svProfile.data(),
+      strRootText.c_str());
    std::fflush(stderr);
    return bAllPassed?0:1;
 }
