@@ -280,7 +280,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR const pszArgs,int) {
       if(bTimed)
          pGpuTimer->End();
       adecc::graphics::UpdateGpuCaption(window,"GeoSpatial Density Terrain",
-         aSelection.theDriver,pGpuTimer->LastMilliseconds());
+         aSelection.theDriver,*pGpuTimer);
       SDL_GL_SwapWindow(window);
    }
    pGpuTimer.reset();
