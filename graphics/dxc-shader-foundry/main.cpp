@@ -1,5 +1,6 @@
 #include "../common/GraphicsDllImports.h"
 #include "../common/OpenGLShowcase.h"
+#include "../common/ManagedMesaControls.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
 
@@ -159,18 +160,22 @@ CompilerResult CompileHlsl() {
    return aResult;
 }
 
-bool Run(bool const bVerifyGL) {
-   tensor_nebula::SelectMesaBackend(tensor_nebula::MesaDriver::softpipe,
-      tensor_nebula::PreferredAdapter::automatic);
+bool Run(bool const bVerifyGL,
+   tensor_nebula::MesaDriver const theDriver,
+   tensor_nebula::PreferredAdapter const theAdapter) {
+   tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
    OpenGLShowcase aApp("DXC SHADER FOUNDRY / HLSL INTO LIGHT",
       ADECC_MESA_OPENGL_DLL,1500,900);
    FullscreenEffect aScene(svFoundryGL);
+   adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
+   std::string const strActualRenderer=tensor_nebula::ActualOpenGLRenderer();
    CompilerResult aCompile=CompileHlsl();
    float flComplexity=.8F;
    float flOrbit=.3F;
    auto const theStart=std::chrono::steady_clock::now();
    int iFrames {};
-   while(aApp.Running()) {
+   bool bContinue=true;
+   while(bContinue && aApp.Running()) {
       aApp.BeginFrame();
       float const flTime=std::chrono::duration<float>(
          std::chrono::steady_clock::now()-theStart).count();
@@ -197,7 +202,8 @@ bool Run(bool const bVerifyGL) {
       ImGui::SliderFloat("Geometry energy",&flComplexity,.2F,1.0F);
       ImGui::SliderFloat("Orbit angle",&flOrbit,-3.14F,3.14F);
       ImGui::Text("Last GPU pass: %.3f ms",aScene.GpuMilliseconds());
-      ImGui::TextWrapped("%s",tensor_nebula::ActualOpenGLRenderer().c_str());
+      if(aBackendControls.Draw(strActualRenderer))
+         bContinue=false;
       ImGui::TextDisabled("F1 About | F11 Fullscreen");
       ImGui::EndChild();
       ImGui::SameLine();
@@ -210,6 +216,9 @@ bool Run(bool const bVerifyGL) {
       ImGui::Image(static_cast<ImTextureID>(uTexture),aSize,{0,1},{1,0});
       ImGui::EndChild();
       ImGui::End();
+      adecc::graphics::UpdateGpuCaption(aApp.Window(),
+         "DXC Shader Foundry / HLSL Into Light",theDriver,
+         aScene.GpuMilliseconds());
       aApp.EndFrame();
       if(bVerifyGL&&++iFrames>=12) {
          bool const bPass=aCompile.bCompiled&&aScene.GpuMilliseconds()>0.0;
@@ -224,7 +233,27 @@ bool Run(bool const bVerifyGL) {
 
 int main(int const iArgc,char const* const* const pszArgv) {
    try {
-      if(iArgc==2&&std::string_view{pszArgv[1]}=="--verify") {
+      tensor_nebula::MesaDriver theDriver=tensor_nebula::MesaDriver::d3d12;
+      tensor_nebula::PreferredAdapter theAdapter=
+         tensor_nebula::PreferredAdapter::automatic;
+      bool bVerify=false;
+      bool bVerifyGL=false;
+      for(int iArg=1;iArg<iArgc;++iArg) {
+         std::string_view const svArg {pszArgv[iArg]};
+         if(svArg=="--verify")
+            bVerify=true;
+         else if(svArg=="--verify-gl")
+            bVerifyGL=true;
+         else if(svArg.starts_with("--mesa-backend="))
+            theDriver=tensor_nebula::ParseMesaBackend(
+               svArg.substr(std::string_view{"--mesa-backend="}.size()));
+         else if(svArg.starts_with("--mesa-adapter="))
+            theAdapter=tensor_nebula::ParseMesaAdapter(
+               svArg.substr(std::string_view{"--mesa-adapter="}.size()));
+         else
+            throw std::invalid_argument {"Unsupported Shader Foundry argument"};
+      }
+      if(bVerify) {
          CompilerResult const aResult=CompileHlsl();
          std::println("SHOWCASE|CHECK|dxc-dxil-compile|{}|DXIL={} compile_ms={:.3f}",
             aResult.bCompiled?"PASS":"FAIL",aResult.uBytes,aResult.flMilliseconds);
@@ -234,10 +263,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
             aResult.bCompiled?"PASS":"FAIL");
          return aResult.bCompiled?0:1;
       }
-      if(iArgc==2&&std::string_view{pszArgv[1]}=="--verify-gl")
-         return Run(true)?0:1;
-      if(iArgc!=1) throw std::invalid_argument {"Unsupported Shader Foundry argument"};
-      return Run(false)?0:1;
+      return Run(bVerifyGL,theDriver,theAdapter)?0:1;
    }
    catch(std::exception const& aError) {
       std::println(stderr,"SHOWCASE|ERROR|{}",aError.what());
