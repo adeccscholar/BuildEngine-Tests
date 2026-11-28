@@ -43,7 +43,7 @@ The new measurements in DirectX Prism are a reference instrument for the same Me
 
 ## Verifiability
 
-**[not verified]** This report provides a reproducible measurement contract and new native source code, but does not establish successful BCC64X executable output, Mesa D3D12 driver availability, or a numerical GPU speedup. A full library FSM run and native visual acceptance are separate evidence.
+DirectX Prism's Intel UHD and NVIDIA RTX 4000 Ada D3D12 shader paths are now **operator-verified on BCC64X**, with successful 30-frame checks and numeric GPU-pass benchmarks. The other showcases' new UI integrations require independent native execution and remain [not verified]. A full library FSM run and native visual acceptance are separate evidence.
 
 ## Operator-verified Intel versus NVIDIA D3D12 reference — 2026-11-28
 
@@ -59,3 +59,9 @@ The NVIDIA-to-Intel **GPU-pass duration ratio** is **32.24× by median** and **3
 ### Vulkan / Zink is a separate unverified configuration
 
 Mesa Zink translates OpenGL to Vulkan, potentially using the NVIDIA Vulkan ICD. The managed Mesa 26.2.1 package currently configures `-Dgallium-drivers=softpipe,d3d12` and `-Dvulkan-drivers=` (empty). Zink must be built, staged and tested with a managed Vulkan loader before claiming any result. There is no measured Vulkan/Zink benchmark for this workstation. The existing D3D12 results must never be presented as Vulkan performance.
+
+## UI backend selectors and caption timing
+
+The new shared driver/adapter controls are installed in DirectX Prism, Tensor Nebula, DXC Shader Foundry and Navigation Reactor using Dear ImGui, and in OpenGL SDL2 Earth, OpenMP Galaxy and GeoSpatial Terrain using native Win32 dropdowns hosted by their SDL2 windows. A backend change creates a new process before GL context initialization; it does not hot-swap a live Mesa/WGL context. The active renderer identity and most recently completed asynchronous GPU-pass query are independent evidence. Full SDL frame time and CPU simulation time are separate measurements. The current Mesa 26.2.1 build enables Softpipe and D3D12; Zink/Vulkan is unavailable and must not be benchmarked until the pinned dependency/build/staging contracts are extended.
+
+VTK's system-OpenGL build is not automatically interchangeable with the managed Mesa runtime. Switching VTK's GL provider requires a separate package and native acceptance matrix before it can be represented as a working dropdown option.
