@@ -2,6 +2,7 @@
 #include "../common/OpenGLShowcase.h"
 #include "../common/ManagedMesaControls.h"
 #include "../common/FullscreenEffect.h"
+#include "../common/SoftpipeBackgroundRenderer.h"
 #include "../tensor-nebula/MesaBackend.h"
 
 #include <dxc/dxcapi.h>
@@ -13,6 +14,7 @@
 #include <iterator>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <print>
 #include <stdexcept>
 #include <string>
@@ -166,7 +168,14 @@ bool Run(bool const bVerifyGL,
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
    OpenGLShowcase aApp("DXC SHADER FOUNDRY / HLSL INTO LIGHT",
       ADECC_MESA_OPENGL_DLL,1500,900);
-   FullscreenEffect aScene(svFoundryGL);
+   bool const bInteractiveSoftpipe=
+      theDriver==tensor_nebula::MesaDriver::softpipe && !bVerifyGL;
+   std::unique_ptr<FullscreenEffect> pScene;
+   std::optional<adecc::graphics::SoftpipeBackgroundRenderer> optSoftware;
+   if(bInteractiveSoftpipe)
+      optSoftware.emplace(aApp.Window(),svFoundryGL);
+   else
+      pScene=std::make_unique<FullscreenEffect>(svFoundryGL);
    adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
    std::string const strActualRenderer=tensor_nebula::ActualOpenGLRenderer();
    CompilerResult aCompile=CompileHlsl();
@@ -175,8 +184,13 @@ bool Run(bool const bVerifyGL,
    auto const theStart=std::chrono::steady_clock::now();
    int iFrames {};
    bool bContinue=true;
+   bool bFirstSoftwareFrame=true;
    while(bContinue && aApp.Running()) {
       aApp.BeginFrame();
+      if(optSoftware && optSoftware->Poll() && bFirstSoftwareFrame) {
+         bFirstSoftwareFrame=false;
+         std::println("SHOWCASE|INFO|softpipe-first-frame|completed");
+      }
       float const flTime=std::chrono::duration<float>(
          std::chrono::steady_clock::now()-theStart).count();
       ImGui::SetNextWindowPos({0,0});
@@ -201,7 +215,9 @@ bool Run(bool const bVerifyGL,
       ImGui::TextColored({.39F,.91F,.96F,1.0F},"GLSL GPU VISUALIZATION");
       ImGui::SliderFloat("Geometry energy",&flComplexity,.2F,1.0F);
       ImGui::SliderFloat("Orbit angle",&flOrbit,-3.14F,3.14F);
-      ImGui::Text("GPU average (last 64 passes): %.3f ms",aScene.AverageMilliseconds());
+      ImGui::Text("GPU average (last 64 passes): %.3f ms",
+         optSoftware?optSoftware->AverageMilliseconds():
+            pScene->AverageMilliseconds());
       if(aBackendControls.Draw(strActualRenderer))
          bContinue=false;
       ImGui::TextDisabled("F1 About | F11 Fullscreen");
@@ -209,21 +225,28 @@ bool Run(bool const bVerifyGL,
       ImGui::SameLine();
       ImGui::BeginChild("Shader Theater",{0,0},true);
       ImVec2 const aSize=ImGui::GetContentRegionAvail();
-      GLuint const uTexture=aScene.Render(
-         std::clamp(static_cast<int>(aSize.x),1,1600),
-         std::clamp(static_cast<int>(aSize.y),1,900),
-         flTime,flComplexity,flOrbit);
-      ImGui::Image(static_cast<ImTextureID>(uTexture),aSize,{0,1},{1,0});
+      GLuint const uTexture=optSoftware?optSoftware->Texture():
+         pScene->Render(
+            std::clamp(static_cast<int>(aSize.x),1,1600),
+            std::clamp(static_cast<int>(aSize.y),1,900),
+            flTime,flComplexity,flOrbit);
+      if(uTexture)
+         ImGui::Image(static_cast<ImTextureID>(uTexture),aSize,{0,1},{1,0});
+      else
+         ImGui::TextWrapped("Softpipe: preparing the first 160 x 90 shader frame in a oneTBB worker.");
       ImGui::EndChild();
       ImGui::End();
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
          "DXC Shader Foundry / HLSL Into Light",theDriver,
-         aScene.AverageMilliseconds());
+         optSoftware?optSoftware->AverageMilliseconds():
+            pScene->AverageMilliseconds());
       aApp.EndFrame();
+      if(optSoftware && bContinue && aApp.Running())
+         optSoftware->Queue(flTime,flComplexity,flOrbit);
       if(bVerifyGL&&++iFrames>=12) {
-         bool const bPass=aCompile.bCompiled&&aScene.GpuMilliseconds()>0.0;
+         bool const bPass=aCompile.bCompiled&&pScene->GpuMilliseconds()>0.0;
          std::println("SHOWCASE|CHECK|dxc-glsl-laboratory|{}|DXIL={} GPUms={:.3f}",
-            bPass?"PASS":"FAIL",aCompile.uBytes,aScene.GpuMilliseconds());
+            bPass?"PASS":"FAIL",aCompile.uBytes,pScene->GpuMilliseconds());
          return bPass;
       }
    }
