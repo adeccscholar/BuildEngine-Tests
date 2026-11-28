@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <fstream>
 #include <format>
@@ -39,6 +40,36 @@ void RecordDiagnostic(std::string_view const svMessage) noexcept {
    }
    catch(...) {
    }
+}
+
+/**
+\brief Captures an unhandled native Windows failure in the GUI process.
+\details Records the exception code and faulting module without a debugger.
+\param pException Native exception context.
+\returns EXCEPTION_CONTINUE_SEARCH to preserve normal Windows crash handling.
+\throw No C++ exception intentionally.
+*/
+LONG WINAPI RecordNativeException(EXCEPTION_POINTERS* const pException) noexcept {
+   if(pException == nullptr || pException->ExceptionRecord == nullptr)
+      return EXCEPTION_CONTINUE_SEARCH;
+   EXCEPTION_RECORD const* const pRecord=pException->ExceptionRecord;
+   HMODULE hModule {};
+   char szModule[MAX_PATH] {"(unresolved)"};
+   if(GetModuleHandleExA(
+      GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+         GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+      reinterpret_cast<LPCSTR>(pRecord->ExceptionAddress),&hModule)) {
+      GetModuleFileNameA(hModule,szModule,MAX_PATH);
+   }
+   if(std::FILE* const pLog=std::fopen("directx-prism-diagnostic.log","a")) {
+      std::fprintf(pLog,
+         "SHOWCASE|NATIVE_EXCEPTION|code=0x%08lX|address=%p|module=%s\n",
+         static_cast<unsigned long>(pRecord->ExceptionCode),
+         pRecord->ExceptionAddress,szModule);
+      std::fflush(pLog);
+      std::fclose(pLog);
+   }
+   return EXCEPTION_CONTINUE_SEARCH;
 }
 
 constexpr std::string_view svPrismShader = R"(#version 330 core
@@ -155,6 +186,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
       ADECC_MESA_OPENGL_DLL, bVerifyGL ? 900 : 1500,
       bVerifyGL ? 600 : 890);
+   SetUnhandledExceptionFilter(&RecordNativeException);
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
    FullscreenEffect aScene(svPrismShader);
    RecordDiagnostic("SHOWCASE|STAGE|GLSL shader initialized");
@@ -252,6 +284,12 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
          bAnimate?flTime:0.0F,flComplexity,flMathOrbit);
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-complete",iFrames+1));
+      if(bVerifyGL && iFrames==0) {
+         RecordDiagnostic("SHOWCASE|GPU_SYNC|glFinish-start");
+         glFinish();
+         RecordDiagnostic(std::format("SHOWCASE|GPU_SYNC|glFinish-complete|gl_error=0x{:04X}",
+            glGetError()));
+      }
       ImGui::Image(static_cast<ImTextureID>(uTexture),aAvailable,{0,1},{1,0});
       ImGui::EndChild();
       ImGui::End();
