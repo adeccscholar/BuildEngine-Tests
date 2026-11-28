@@ -93,3 +93,22 @@ the target Windows system.
 ### Controls and verification boundaries
 
 The viewer shows side-by-side VTK OpenGL2 isosurface and GPU volume rendering, with native VTK interactor camera controls. Use mouse drag to rotate, wheel to zoom and the VTK interaction gestures to inspect geometry. `--resolution` sets sample density, `--backend` chooses Sequential, TBB or OpenMP. `--verify` performs headless geometric checks, `--stress` repeats computational loads, and `--screenshot` saves a rendered PNG.
+
+## Experimental BuildEngine-managed Mesa / Vulkan closure
+
+This **opt-in** acceptance configuration does not change the proven system OpenGL runtime. It needs the active `directx-headers@1.619.1`, `dxil-validator@1.9.2609` and `vulkan-loader@1.4.368` packages in addition to VTK and Mesa. The Vulkan loader must be built and the Mesa 26.2.1 Zink option must pass a fresh greenfield build first. Keep the Mesa and system OpenGL build/install roots separate.
+
+```bat
+cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release-mesa/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DVTK_ENABLE_MANAGED_MESA=ON -DVTK_ENABLE_GRAPHICS_CTEST=ON -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release-mesa
+cmake --build ../build/Test/vtk-visualization/Release-mesa/cmake --parallel 4
+ctest --test-dir ../build/Test/vtk-visualization/Release-mesa/cmake --output-on-failure
+cmake --install ../build/Test/vtk-visualization/Release-mesa/cmake
+```
+
+The application now accepts a **separate graphics provider choice**, independent of VTK's existing `--backend TBB|OpenMP|Sequential` numerical scheduling argument. For Mesa D3D12 use `--gl-driver d3d12 --gl-adapter nvidia` or `intel`. For Zink use `--gl-driver zink --gl-adapter auto` (explicit Vulkan device selection is not yet wired). These switches are rejected by the system-OpenGL build. Example after install, from the active tests checkout:
+
+```bat
+..\build\Test\vtk-visualization\Release-mesa\vtk-visualization.exe --resolution 161 --backend TBB --gl-driver d3d12 --gl-adapter nvidia
+```
+
+After the first actual VTK render, the executable reports `VTK|OPENGL|...` with the capabilities returned by VTK's active OpenGL context. This is required evidence, not a predicted driver. Validate screenshot file size, volume raycast, actual OpenGL provider and dependency closure before approving a GUI backend combobox. The managed variant is **[not verified]** on the operator's Windows system; no VTK Vulkan/D3D12 performance figure exists yet.
