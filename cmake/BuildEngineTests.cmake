@@ -103,6 +103,7 @@ function(adecc_test_install target)
           "-DADECC_RUNTIME_TOOLCHAIN_DLLS_FILE:FILEPATH=${_toolchain_file}"
           "-DADECC_RUNTIME_DYNAMIC_DLLS_FILE:FILEPATH=${_dynamic_file}"
           "-DADECC_RUNTIME_PINNED_DLLS_FILE:FILEPATH=${_pinned_file}"
+          "-DADECC_RUNTIME_INSTALL_ROOT:PATH=${BUILDENGINE_INSTALL_ROOT}"
           "-DADECC_RUNTIME_TOOLCHAIN_BIN:PATH=${_toolbin}"
           "-DADECC_RUNTIME_CONFIGURATION=${BUILDENGINE_CONFIGURATION}"
           -P "${BUILDENGINE_TESTS_ROOT}/cmake/StageRuntimeClosure.cmake"
