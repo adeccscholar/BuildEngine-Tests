@@ -13,6 +13,10 @@ adecc_package_current_root(OPENGL_PACKAGE opengl)
 adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
+# Resolve the active TBB import BEFORE Skia can load transitive TBB targets.
+set(TBB_DIR "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
+find_package(TBB 2023.2 CONFIG REQUIRED COMPONENTS tbb
+   PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 list(PREPEND CMAKE_PREFIX_PATH "${SKIA_PACKAGE}")
 find_package(Skia CONFIG REQUIRED)
 list(PREPEND CMAKE_PREFIX_PATH "${SDL2_PACKAGE}" "${GLEW_PACKAGE}")
@@ -32,11 +36,6 @@ foreach(_imgui_lib IN ITEMS "${_imgui_core}" "${_imgui_backend}")
       message(FATAL_ERROR "Required managed ImGui DLL import missing: ${_imgui_lib}")
    endif()
 endforeach()
-# CMake may retain TBB_DIR from an older project configuration.
-# Bind the imported target to the sole active BuildEngine package instead.
-set(TBB_DIR "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
-find_package(TBB 2023.2 CONFIG REQUIRED COMPONENTS tbb
-   PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 set(_omp "${OPENMP_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libomp.lib")
 if(NOT EXISTS "${_omp}" OR NOT EXISTS "${OPENMP_PACKAGE}/include/omp.h")
    message(FATAL_ERROR "Missing installed LLVM OpenMP shared runtime")
