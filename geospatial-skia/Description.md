@@ -1,63 +1,311 @@
-# Geospatial and Skia
+# GeoSpatial Density Observatory — Mathematics of Address Landscapes
 
-## Scientific showcase: experience and mechanisms
+## Scientific purpose and honest data semantics
 
-### What the visitor experiences
+GeoSpatial turns **address-coordinate records** into an interactive,
+Gaussian-smoothed **spatial density** field, rendered either by Skia
+or as a three-dimensional Mesa OpenGL surface. This is a spatial
+visualization, **not measured terrain elevation**, topographic survey
+data, inferred population, household income or a geographical
+probability model.
 
-Address records become navigable density landscapes. Show the same points as a Skia map, Gaussian density map and artificially elevated SDL2/OpenGL terrain. Switch between serial, oneTBB and OpenMP implementations, and compare timing on identical data.
+The independent BuildEngine applications are:
 
-### Demonstration sequence
+| Executable | Real computation and presentation |
+| --- | --- |
+| `geospatial_benchmark.exe` | Loads the actual external CSV/CompareTest input, compares serial, oneTBB and OpenMP raster pipelines, and validates point ordering and equality |
+| `geospatial_viewer.exe` | Existing Win32/Skia 2D points, density and relief display, with native pan/zoom and genuine Skia raster drawing |
+| `geospatial_terrain.exe` | **Revised:** SDL2/Dear ImGui/Mesa OpenGL 3.3 scientific 3D workspace, real Gaussian terrain, interactive shader effects and on-demand input selection |
+| `geospatial_async_test.exe` | New headless oneTBB/OpenMP data-pipeline verification using a clearly marked deterministic synthetic test dataset |
 
-Open the viewer; use 1/2/3 for points, density and relief, S/T/P for execution backends. Pan, zoom and rotate the synthetic terrain. The altitude is a visualization of address density, not measured geography.
+The native **2D Skia viewer remains unchanged**. Its file, hierarchy
+and keyboard controls are deliberately retained rather than
+replacing Skia by a custom OpenGL renderer.
 
-### Mathematical background
+## Actual input and geographic coordinates
 
-$$D(i,j)=\sum_{u,v}G_\sigma(i-u)G_\sigma(j-v)n(u,v),\qquad G_\sigma(t)\propto e^{-t^2/(2\sigma^2)}.$$
+The original `GeoData.cpp` reads user-supplied
+semicolon-separated CompareTest records through managed
+`fast_float::from_chars`. It requires finite latitude
+and longitude values within \([-90,90]\) and \([-180,180]\).
+A flat file uses the source record's latitude/longitude
+columns 8 and 9 (zero-based 7 and 8); a hierarchical
+street file uses columns 4 and 5 (zero-based 3 and 4).
+Invalid rows are counted as rejected.
 
-The equation describes the relevant mathematical mechanism, rather than independently proving any performance, physical fidelity or runtime success.
+Parsing can use oneTBB independent-line parallelism while
+retaining the deterministic order of accepted rows.
+Hierarchy loading likewise processes files in sorted order,
+then merges results in that same order.
 
-### Native pipeline and managed dependencies
+For a local planar visualization of longitude \(\lambda\)
+and latitude \(\varphi\), the actual source uses an
+equirectangular-style horizontal correction centered at
+the dataset's middle latitude \(\varphi_0\):
 
-```mermaid
-flowchart LR
-   A0["Address coordinates"] --> A1["fast_float numeric parsing"]
-   A1["fast_float numeric parsing"] --> A2["Grid density and Gaussian smoothing"]
-   A2["Grid density and Gaussian smoothing"] --> A3["oneTBB or OpenMP scheduling"]
-   A3["oneTBB or OpenMP scheduling"] --> A4["Skia map and SDL2/OpenGL terrain"]
-```
+\[
+x=\lambda\cos\left(\frac{\pi\varphi_0}{180}\right),
+\qquad y=\varphi.
+\]
 
-The diagram describes data responsibilities. BuildEngine-managed libraries remain versioned package dependencies; a successful visual display cannot replace the declared headless correctness checks.
+The projected dataset bounds are fitted to the viewport
+with a 94% margin. **This is a local display projection**,
+not ellipsoidal geodesy: it does not preserve area,
+distance and shape globally.
 
----
+### Address histogram and Gaussian smoothing
 
+The real 3D source discretizes projected points onto a
+\(256\times192\) grid. For projected point
+\((x_k,y_k)\), the cell-count field is
 
-**Test purpose:** Renders terrain and geographic data while comparing OpenMP and oneTBB processing.
+\[
+n_{ij}=\sum_{k=1}^{N}
+\mathbf 1_{\{\operatorname{cell}(x_k,y_k)=(i,j)\}}.
+\]
 
-This independent BuildEngine-Tests project exercises **Skia, oneTBB, llvm-openmp, fast_float, SDL2, GLEW, zlib, bzip2, brotli, JPEG, libpng, HarfBuzz, FreeType** with native BCC64X/C++23 consumer code. Its source and its runtime dependency closure are defined by this directory's CMake/IDE configuration and the BuildEngine package catalog.
+No synthetic population weights are assigned to a
+genuine address. The smooth density uses a truncated,
+normalized, one-dimensional Gaussian kernel
 
-**Programs:** geospatial_benchmark, geospatial_viewer, geospatial_terrain.
+\[
+g_\sigma(t)=
+\frac{\exp[-t^2/(2\sigma^2)]}
+{\sum_{q=-R}^{R}\exp[-q^2/(2\sigma^2)]},
+\qquad
+R=\lceil 3\sigma\rceil.
+\]
 
-See [build.md](build.md), [LICENSE.md](LICENSE.md), [SBOM.md](SBOM.md) and the generated machine-readable CycloneDX declaration for each program. This page is test documentation, not a statement of verified production suitability.
+The implementation performs **separable convolution**:
 
-## Applications and interactive operation
+\[
+\begin{aligned}
+n^x_{ij}&=\sum_{u=-R}^{R}g_\sigma(u)n_{i+u,j},\\
+D_{ij}&=\sum_{v=-R}^{R}g_\sigma(v)n^x_{i,j+v}.
+\end{aligned}
+\]
 
-**`geospatial_benchmark.exe`** — Geospatial calculation and raster benchmark.
+Raster coordinates outside the grid are clamped to the
+nearest edge cell. The GUI controls \(\sigma\) between
+0.7 and 9.0 *raster cells*. The original
+`BuildTerrain` uses the same Gaussian, bounds,
+point set, 256 × 192 grid and parallel implementation
+irrespective of which GPU is selected.
 
-**`geospatial_viewer.exe`** — Interactive native Win32/Skia 2D address-point, density and relief view.
+The corresponding three-dimensional height is
 
-**`geospatial_terrain.exe`** — Interactive SDL2/OpenGL synthetic address-density terrain.
+\[
+h_{ij}=5\sqrt{\frac{D_{ij}}{\max(D)}},
+\quad \max(D)>0,
+\]
 
-2D Skia viewer: Ctrl+O opens flat address data, Ctrl+D opens street data/hierarchy, 1/2/3 selects point/density/relief view; S/T/P selects serial/oneTBB/OpenMP; +/- changes cell size; wheel zooms around pointer, left-drag pans, 0 resets extent. 3D terrain viewer: F opens file, D opens directory, L reloads, drag-and-drop changes source, left-drag rotates, wheel zooms, 1/2/3 selects top/side/oblique view and Esc exits. Synthetic elevations describe address density, not physical terrain.
+and zero when the peak is absent. The square root
+compresses the dynamic range of highly concentrated
+address clusters; the **Visual height** shader control
+further multiplies \(h\) for presentation only.
+Neither operation represents meters above sea level.
 
-## Managed GPU backend controls (28 November 2026)
+### Normals, illumination and contour extraction
 
-The OpenGL application now includes native Windows combobox controls and a GPU timer in the GeoSpatial **terrain** executable; the separate Skia/GDI viewer is unchanged. The selectable managed Gallium paths are **Softpipe (CPU reference)** and **D3D12** with automatic, Intel or NVIDIA device preference. The active renderer must still be confirmed using the actual GL renderer string; a requested GPU name by itself is not evidence. Changing a backend starts a new process because existing SDL/WGL contexts cannot safely change Gallium drivers in place. The native window caption displays the most recently *completed GPU draw-pass duration* in milliseconds, or an explicit pending indication before the first sample. This is neither CPU simulation time nor full frame presentation time.
+The numerical worker generates vertex normals using
+centered differences of actual neighboring height
+samples in world coordinates. With horizontal spacing
+\(\Delta x=16/(255)\), \(\Delta y=12/(191)\),
 
-The updated Mesa 26.2.1 build contract now requests `softpipe,d3d12,zink` and includes the version-pinned Vulkan Loader 1.4.368. Zink can be requested as an **experimental** backend, but its BCC64X native build, working Vulkan ICD, rendered output and performance are **[not verified]**. Explicit DXGI device selection works only with D3D12; Zink currently supports automatic Vulkan device selection. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
+\[
+\mathbf n=
+\frac{(-\partial_x h,-\partial_y h,1)}
+{\sqrt{(\partial_x h)^2+(\partial_y h)^2+1}}.
+\]
 
-The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain **[not verified] on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
+At grid boundaries, neighboring indices are clamped.
+The OpenGL vertex shader corrects the normal when
+visual elevation is scaled. The fragment shader computes
+diffuse illumination
 
+\[
+L=a+(1-a)\max(0,\mathbf n\cdot\mathbf l),
+\]
 
-### Latest GPU caption and backend contracts
+where \(a\) is **Ambient light** and the unit vector
+\(\mathbf l\) is calculated from editable light azimuth
+and elevation. This is an artistic directional light
+model, not a measurement of local solar incidence.
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+**Iso-density contours** are extracted in the actual
+GLSL 3.30 fragment shader from the interpolated,
+normalized density \(d\in[0,1]\). For the selected
+interval \(\Delta\), contour candidates occur near
+
+\[
+\operatorname{fract}\left(\frac{d}{\Delta}+\frac12\right)
+=\frac12.
+\]
+
+`fwidth` and `smoothstep` provide
+antialiasing of the visible isolines. The visitor can
+edit contour spacing and intensity without rerunning
+the CPU Gaussian kernel. A haze term uses
+exponentially increasing attenuation with view depth,
+and the final colors use exponential tone mapping
+and a display gamma-like curve.
+
+Three true GPU color palettes are available:
+**Ocean/jade/amber**, **Ocean/aurora** and
+**Plasma/topaz**. They color the same measured
+input-density field. **Wireframe overlay** switches
+the terrain's actual indexed triangles to polygon
+line mode; it is not a separate simulated graph.
+
+### Geometry and GPU resolution
+
+The source constructs \(256\times192=49,152\)
+vertices and
+
+\[
+(256-1)(192-1)\times2=97,410
+\]
+
+triangles. Each vertex carries a real height,
+density and normal from the CPU. The OpenGL
+shader applies orbit and pitch transformations,
+perspective projection, Z-buffer visibility,
+lighting, contours, palette, fog and tone mapping
+to the resulting triangle mesh.
+
+For D3D12 and Zink, the **Hardware render resolution**
+setting chooses 100%, 150% or 200% of the
+DPI-adjusted window viewport, with a 4096-pixel
+cap on each axis. The GL renderer uses a real
+`GL_RGBA8` color texture and a
+`GL_DEPTH_COMPONENT24` attachment.
+The user sees that offscreen texture through the
+official ImGui OpenGL3 backend. At 200% scale,
+the pixel cost can reach four times that of
+100% with the same geometry.
+
+Interactive Softpipe instead uses a bounded
+\(320\times180\) preview rendered by the CPU
+software rasterizer. This is a smaller *graphics*
+workload; it does not decrease the source point
+count, grid, Gaussian width or triangle count.
+A slow shared GL driver can still serialize
+UI and software drawing because this particular
+showcase has **one UI-owned GL context**.
+No unverified claim of a separate WGL rendering
+worker is made for GeoSpatial.
+
+## Interactive experience and scene controls
+
+The 3D application now has a narrow top toolbar
+with a permanent three-line **hamburger button**.
+Clicking it hides/shows a separate scrollable
+settings panel on the right. With controls
+hidden, the genuine 3D viewport expands across
+the remaining application width. This does not
+discard input data, completed density, camera,
+graphics effects or selected Mesa backend.
+
+| Interaction | Actual effect |
+| --- | --- |
+| Left drag inside scene | Orbit terrain yaw and pitch |
+| Right drag inside scene | Pan terrain view |
+| Wheel over scene | Zoom toward/away from density mountains |
+| Hamburger icon | Hide/show complete sidebar |
+| File / Hierarchy buttons | Open a real Windows file/folder chooser and trigger async reprocessing |
+| Synthetic test button | Return to the unmistakably labeled deterministic demo data |
+| Gaussian sigma | Rebuild the actual CPU density and its 3D normals |
+| Parallel method | Select serial, oneTBB or LLVM OpenMP smoothing |
+| Light, palette, contours, visual height | Shader-only changes; original scientific coordinates stay unchanged |
+| F1 / F11 | About / fullscreen from the shared OpenGLShowcase wrapper |
+
+The scene owns exactly **one ImGui interactive
+viewport surface**; the OpenGL texture is drawn
+onto its rectangle without a second overlapping
+image widget. Camera interaction therefore
+does not originate from menu buttons or numeric
+sliders.
+
+### Starting without a file
+
+When no input file is specified, the
+viewer generates a deterministic 48,000-point,
+five-cluster **synthetic test dataset**. The
+label explicitly reads **SYNTHETIC EXAMPLE /
+NOT REAL GEOGRAPHIC ADDRESSES**. These
+coordinates are intentionally artificial and
+must never be interpreted as a real city's
+address distribution. The application never
+automatically downloads or invents real address
+data. Loading a user-selected file or hierarchy
+replaces the synthetic input.
+
+The data worker coalesces settings changes
+through oneTBB and publishes only a complete,
+immutable terrain snapshot; SDL/ImGui and GL
+remain on the UI thread. Older requested
+revisions are not presented after a newer
+request has been submitted.
+
+## Libraries and precise ownership
+
+| Managed package | Responsibility |
+| --- | --- |
+| Skia | Genuine 2D Skia raster and presentation in `geospatial_viewer.exe`, not the 3D terrain shader |
+| fast_float | Numeric decoding of actual latitude and longitude source records |
+| oneTBB 2023.2.0 | Parallel parsing, bounds, Gaussian convolution and bounded asynchronous worker scheduling |
+| LLVM OpenMP 20.1.7 | Independent row-parallel Gaussian density convolution |
+| SDL2 2.32.10 | Window/input and OpenGL/WGL context lifecycle for 3D terrain |
+| Dear ImGui 1.93.0 | Native controls, menu, panels and official SDL2/OpenGL3 presentation |
+| GLEW 2.3.1 | GL3.3 extension API and shader/VAO/FBO functions |
+| Mesa OpenGL 26.2.1 | Managed Softpipe, Gallium D3D12 and Zink/WGL rendering |
+| Vulkan Loader 1.4.368 | Loader in the Zink runtime closure |
+| DirectX-Headers 1.619.1 | Mesa Gallium D3D12 integration dependency |
+| DXIL Validator 1.9.2609 | One managed DXIL validator runtime in the Mesa closure |
+| zlib, bzip2, brotli, libjpeg-turbo, libpng, HarfBuzz, FreeType | Transitive managed dependencies required by the separate Skia distribution |
+
+The BuildEngine's CMake consumer uses dynamic
+library packaging, BCC64X/Clang 20 and
+the existing Ninja toolchain. There is no
+system OpenGL fallback or second graphics
+implementation in the new 3D viewer.
+
+The GPU accelerates rendering, lighting,
+contours and triangles. It does **not**
+compute the Gaussian histogram convolution:
+serial, TBB and OpenMP are all CPU paths.
+The rolling GPU timer is a mean of up to
+64 completed GL passes, excluding the CPU
+Gaussian kernel, DLL load, SDL swap and
+end-to-end latency. Comparisons must use
+identical geometry, renderer, resolution
+and effects, especially because Softpipe
+uses a much smaller preview.
+
+## Verification and evidence
+
+`geospatial_async_test` starts
+without external data or an OpenGL
+context, requests the fixed synthetic
+dataset, and compares actual serial
+and OpenMP generated 3D heights and
+normalized density to within \(10^{-5}\).
+It also checks 48,000 input points,
+256 × 192 vertices, finite/unit-length
+normals and snapshot revision IDs.
+The existing `geospatial_benchmark`
+continues to compare real user-input
+data, serial/parallel load and raster
+results. Neither is a replacement for
+an actual native GPU image.
+
+**[not verified]** The new 3D UI,
+Shaders, async test and native BCC64X
+compile have not been run on the
+operator's Windows workstation.
+Code-level definitions are checked,
+not falsely reported as runtime PASS.
+
+Related references: [build.md](build.md),
+[README.md](README.md), [SBOM.md](SBOM.md)
+and [showcase.json](showcase.json).
