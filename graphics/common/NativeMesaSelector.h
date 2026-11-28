@@ -49,8 +49,7 @@ struct MesaSelection final {
          aSelection.theAdapter=tensor_nebula::ParseMesaAdapter(svValue);
    }
    if(aSelection.theDriver==tensor_nebula::MesaDriver::zink)
-      throw std::invalid_argument {
-         "Zink unavailable: the pinned Mesa package builds only softpipe,d3d12"};
+      aSelection.theAdapter=tensor_nebula::PreferredAdapter::automatic;
    return aSelection;
 }
 
@@ -114,7 +113,7 @@ public:
       if(!hDriver || !hAdapter || !hDriverLabel || !hAdapterLabel)
          throw std::runtime_error {"Win32 backend combo creation failed"};
       for(wchar_t const* const wszName : {
-         L"Softpipe / CPU",L"Mesa D3D12",L"Zink / Vulkan (not built)"})
+         L"Softpipe / CPU",L"Mesa D3D12",L"Zink / Vulkan (experimental)"})
          SendMessageW(hDriver,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wszName));
       for(wchar_t const* const wszName : {L"Automatic",L"Intel",L"NVIDIA"})
          SendMessageW(hAdapter,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wszName));
@@ -165,14 +164,17 @@ public:
       if(iDriver<0 || iAdapter<0)
          return false;
       if(iDriver==static_cast<int>(tensor_nebula::MesaDriver::zink)) {
-         MessageBoxW(nullptr,L"Zink/Vulkan is not built in Mesa 26.2.1.",
-            L"Backend unavailable",MB_OK|MB_ICONINFORMATION);
-         SendMessageW(hDriver,CB_SETCURSEL,static_cast<WPARAM>(theDriver),0);
-         return false;
+         // Vulkan device selection is not the Windows DXGI name override.
+         SendMessageW(hAdapter,CB_SETCURSEL,
+            static_cast<WPARAM>(tensor_nebula::PreferredAdapter::automatic),0);
       }
       if(iDriver==static_cast<int>(theDriver) &&
          iAdapter==static_cast<int>(theAdapter))
          return false;
+      ShowWindow(hAdapter,iDriver==static_cast<int>(
+         tensor_nebula::MesaDriver::d3d12)?SW_SHOW:SW_HIDE);
+      ShowWindow(hAdapterLabel,iDriver==static_cast<int>(
+         tensor_nebula::MesaDriver::d3d12)?SW_SHOW:SW_HIDE);
       try {
          bLaunched=LaunchMesaSelection(
             static_cast<tensor_nebula::MesaDriver>(iDriver),
