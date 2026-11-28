@@ -99,3 +99,59 @@ inferred from selected backend labels.
 SDL/WGL cross-context sharing, correct first 3D texture and sustained
 UI responsiveness are pending Windows acceptance. The new code does
 not establish any GPU-compute acceleration of Recast or Detour.
+
+## Immersive viewport and high-resolution GPU regression (28 November 2026)
+
+The updated desktop GUI uses a **hamburger settings control** (three lines)
+in the upper-right toolbar. Click it to hide or restore the entire
+Navigation settings panel. With the panel hidden, the 3D view expands across
+the remaining window. Press **F11** to additionally use the desktop in
+fullscreen mode. The original scene settings and selected backend are
+retained while the panel is hidden.
+
+Mouse capture is attached to exactly one invisible interactive viewport.
+Test that orbit by left/right dragging and zoom by mouse wheel respond
+**only while the pointer is inside the actual 3D scene rectangle**.
+Clicking or dragging the hamburger button, toolbar or sidebar must not
+change the camera. The 2D walkability raster remains available in the
+expanded viewport, without 3D camera rotation.
+
+For real D3D12/Zink hardware drawing, the settings panel now includes
+**Hardware scale**:
+
+| Setting | Requested framebuffer | Expected impact |
+| --- | --- | --- |
+| 100% | Native viewport framebuffer pixels | Baseline image quality |
+| 150% | 1.5x width and height | ~2.25x pixel work before dimension clamp |
+| 200% | 2x width and height | ~4x pixel work before dimension clamp |
+
+The implementation also multiplies by the actual DPI framebuffer scale
+reported by Dear ImGui, and both dimensions are capped at **4096**.
+The native `TerrainGL` framebuffer allocates a genuine `GL_RGBA8`
+texture plus `GL_DEPTH_COMPONENT24` renderbuffer. This is
+real supersampling, not enlargement of a low-resolution source image.
+The interactive Softpipe preview intentionally remains at up to
+320 x 180 and does not offer a hardware-scale selector.
+
+**Developer workstation acceptance:** After rebuilding and installing
+Navigation Reactor, first launch the GPU configuration. Test menu
+open/closed, viewport interactions, F11 fullscreen and the 100/150/200%
+options. Confirm that the active `GL_RENDERER` matches the selected
+GPU backend, that the FBO really changes resolution and that completed
+GPU-pass timing increases or changes measurably under higher output
+resolution. Do not assume faster or slower performance without measuring.
+
+~~~bat
+..\build\Test\navigation-reactor\Release\navigation-reactor.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
+..\build\Test\navigation-reactor\Release\navigation-reactor.exe --mesa-backend=softpipe
+~~~
+
+Run `--verify` to test native Recast and Detour without a graphics
+desktop. The separate opt-in GPU CTest and `--verify-gl`
+still use the original fixed-size verification workload; UI
+fullscreen/supersampling is not a headless substitute for visual
+desktop checks.
+
+**[not verified]** The new UI and supersampling behavior need native
+BCC64X compilation and interactive visual acceptance. A source-level
+implementation does not establish any particular GPU throughput.
