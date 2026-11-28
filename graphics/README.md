@@ -79,6 +79,11 @@ Seven OpenGL applications have now been updated to present native backend select
 | [OpenMP Galaxy](../openmp-galaxy/Description.md) | Win32 comboboxes on SDL2 | Deferred star draw GPU pass; CPU simulation benchmarks remain separate |
 | [GeoSpatial Terrain](../geospatial-skia/Description.md) | Win32 comboboxes on SDL2 | Deferred terrain draw GPU pass |
 
-The separate GeoSpatial Skia/GDI window does not use OpenGL. [VTK Visualization](../vtk-visualization/Description.md) deliberately uses system OpenGL and requires its own staged Mesa/VTK ABI and renderer compatibility proof before a real backend switch could be offered. The current managed Mesa package supports only Softpipe and D3D12; Zink/Vulkan remains **not built** and has no measured benchmark.
+The separate GeoSpatial Skia/GDI window does not use OpenGL. [VTK Visualization](../vtk-visualization/Description.md) deliberately uses system OpenGL and requires its own staged Mesa/VTK ABI and renderer compatibility proof before a real backend switch could be offered. The updated managed Mesa package contract requests Softpipe, D3D12 and Zink with a pinned Vulkan Loader; the native Zink build and Vulkan GPU benchmark remain **[not verified]**.
 
 The verified DirectX Prism median GPU-pass durations were Intel UHD 5.062 ms (105 samples) and NVIDIA RTX 4000 Ada 0.157 ms (210 samples), a 32.24× ratio for this shader workload. These figures must not be recycled as other projects' benchmark results.
+
+
+### Latest GPU caption and backend contracts
+
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
