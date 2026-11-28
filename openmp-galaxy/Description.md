@@ -46,3 +46,11 @@ See [build.md](build.md), [LICENSE.md](LICENSE.md), [SBOM.md](SBOM.md) and the g
 **`galaxy_viewer.exe`** — Interactive SDL2/OpenGL 3.3 star galaxy with CPU OpenMP updates.
 
 Left-drag rotates, right-drag or arrows pan, wheel zooms. F1/F2/F3 select top/edge/oblique cameras; C resets camera; Space pauses; R resets seeded stars; 1/2/3/4 select serial/static/dynamic/guided; +/- changes threads; [ and ] change simulation speed; Esc exits. Window title reports FPS, simulation steps/s, CPU timing and GPU. The star dynamics model an analytic central potential, not N-body gravity.
+
+## Managed GPU backend controls (28 November 2026)
+
+The OpenGL application now includes native Windows combobox controls and a GPU timer for the OpenMP-generated point-cloud draw; its CPU simulation benchmarks remain independent. The selectable managed Gallium paths are **Softpipe (CPU reference)** and **D3D12** with automatic, Intel or NVIDIA device preference. The active renderer must still be confirmed using the actual GL renderer string; a requested GPU name by itself is not evidence. Changing a backend starts a new process because existing SDL/WGL contexts cannot safely change Gallium drivers in place. The native window caption displays the most recently *completed GPU draw-pass duration* in milliseconds, or an explicit pending indication before the first sample. This is neither CPU simulation time nor full frame presentation time.
+
+The current Mesa 26.2.1 package compiles only `softpipe,d3d12`. The Zink/Vulkan choice is shown as **not built** and cannot be launched. Its performance is **[not verified]**. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
+
+The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain **[not verified] on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
