@@ -125,6 +125,22 @@ rendered real stars are added:
 \quad 0\le\lambda\le0.98.
 \]
 
+The feedback is retained in high-dynamic-range GL_RGBA16F textures, but
+the final screen image uses a **separate RGBA8 presentation framebuffer**.
+A GLSL tone-mapping stage prevents bright overlapping trails from simply
+being clipped:
+
+\[
+\mathbf C_{\rm screen}=
+\left(1-\exp(-0.88\,\max(\mathbf C_{\rm HDR},0))\right)^{1/2.2}.
+\]
+
+A gentle radial vignette darkens the extreme screen corners. This is
+an artistic exponential exposure curve, not a spectral/radiometric
+calibration. The point-sprite pixel size is adjusted for hardware
+supersampling so it retains a consistent apparent size on the
+displayed viewport.
+
 The controls **Star size**, **Stellar glow**, **Twinkling**,
 **Nebula intensity**, **Persistent star trails**,
 **Exposure** and **Warm/cool color** apply exclusively
