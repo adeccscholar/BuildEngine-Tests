@@ -5,6 +5,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/BuildEngineTests.cmake")
 include(CTest)
 
 adecc_package_current_root(RECAST_PACKAGE recastnavigation)
+adecc_package_current_root(TBB_PACKAGE onetbb)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
 adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
@@ -21,6 +22,8 @@ if(NOT EXISTS "${OpenGL_RUNTIME_DLL}" OR NOT EXISTS "${OpenGL_GALLIUM_DLL}")
    message(FATAL_ERROR "Managed Mesa runtime pair is unavailable")
 endif()
 find_package(SDL2 CONFIG REQUIRED PATHS "${SDL2_PACKAGE}" NO_DEFAULT_PATH)
+set(TBB_DIR "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
+find_package(TBB 2023.2 CONFIG REQUIRED PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 if(BUILDENGINE_CONFIGURATION STREQUAL "Debug")
    set(_recast_suffix "-d")
    set(_imgui_suffix d)
@@ -51,12 +54,12 @@ target_include_directories(navigation-reactor PRIVATE
    "${SDL2_PACKAGE}/include/SDL2")
 target_link_libraries(navigation-reactor PRIVATE
    "${_recast_import}" "${_detour_import}" "${_imgui_import}" "${_imgui_backend_import}"
-   SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
+   SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW TBB::tbb)
 if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
    target_link_options(navigation-reactor PRIVATE "-Wl,--subsystem,windows")
 endif()
 adecc_test_install(navigation-reactor RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${RECAST_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
+   PACKAGE_ROOTS "${RECAST_PACKAGE}" "${TBB_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
    # Both Mesa DLLs are declared managed runtime modules. Gallium WGL is
    # loaded dynamically and would not appear in the ordinary PE import scan.
