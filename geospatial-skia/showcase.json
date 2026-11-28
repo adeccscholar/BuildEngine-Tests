@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "kind": "showcase",
-  "title": "Geospatial Terrain and Skia Rendering",
-  "summary": "Renders terrain and geographic data while comparing OpenMP and oneTBB processing.",
+  "title": "GeoSpatial Density Observatory / Skia and Mesa",
+  "summary": "Real fast_float address parsing and Gaussian density terrain via oneTBB/OpenMP; immersive Mesa OpenGL3 shader with scientific contours, lighting, menus, GPU backend selection, and independent native Skia 2D viewer.",
   "dependencies": [
     {
       "library": "skia",
@@ -11,12 +11,12 @@
     },
     {
       "library": "onetbb",
-      "version": "active",
+      "version": "2023.2.0",
       "direct": true
     },
     {
       "library": "llvm-openmp",
-      "version": "active",
+      "version": "20.1.7",
       "direct": true
     },
     {
@@ -26,12 +26,12 @@
     },
     {
       "library": "sdl2",
-      "version": "active",
+      "version": "2.32.10",
       "direct": true
     },
     {
       "library": "glew",
-      "version": "active",
+      "version": "2.3.1",
       "direct": true
     },
     {
@@ -68,10 +68,36 @@
       "library": "freetype",
       "version": "active",
       "direct": false
+    },
+    {
+      "library": "imgui",
+      "version": "1.93.0",
+      "direct": true
+    },
+    {
+      "library": "opengl",
+      "version": "26.2.1",
+      "direct": true
+    },
+    {
+      "library": "vulkan-loader",
+      "version": "1.4.368",
+      "direct": true
+    },
+    {
+      "library": "directx-headers",
+      "version": "1.619.1",
+      "direct": true
+    },
+    {
+      "library": "dxil-validator",
+      "version": "1.9.2609",
+      "direct": true
     }
   ],
   "externalDependencies": [
-    "Windows system OpenGL driver"
+    "Windows graphics driver; valid Vulkan ICD required only for Zink GPU backend",
+    "Operator-provided flat or hierarchical CompareTest source addresses for actual-data analysis (synthetic demonstration is explicitly labeled)"
   ],
   "status": "not-verified",
   "applications": [
@@ -89,9 +115,15 @@
     },
     {
       "name": "geospatial_terrain",
-      "summary": "Interactive SDL2/OpenGL synthetic address-density terrain.",
+      "summary": "Real address-density terrain with asynchronous Gaussian CPU computation, GL3.3 scientific contours, selectable Mesa D3D12/Zink/Softpipe, and collapsible interactive controls.",
       "command": "..\\build\\Test\\geospatial-skia\\Release\\geospatial_terrain.exe",
       "interactive": true
+    },
+    {
+      "name": "geospatial_async_test",
+      "summary": "Headless deterministic serial-vs-OpenMP Gaussian density, unit normal and async snapshot regression on clearly labeled synthetic input.",
+      "command": "..\\build\\Test\\geospatial-skia\\Release\\geospatial_async_test.exe",
+      "interactive": false
     }
   ]
 }
