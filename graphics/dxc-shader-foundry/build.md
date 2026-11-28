@@ -47,3 +47,27 @@ cmake --install ../build/Test/dxc-shader-foundry/Release/cmake
 Use a separate Debug directory and configuration-specific package imports; do not mix Release and Debug artifacts. The headless test is safe without a graphics desktop, while `--verify-gl` requires an interactive OpenGL-capable Windows session.
 
 **[not verified]** Native BCC64X compile and interactive GPU acceptance pending.
+
+## Softpipe interactive regression
+
+The updated GUI consumes the managed oneTBB DLL and uses a shared SDL/WGL
+context for the interactive 160 x 90 software preview. From this repository
+root, build and install after synchronizing `main`:
+
+~~~bat
+cmake -S graphics/dxc-shader-foundry -B ../build/Test/dxc-shader-foundry/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/dxc-shader-foundry/Release
+cmake --build ../build/Test/dxc-shader-foundry/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/dxc-shader-foundry/Release/cmake --output-on-failure
+cmake --install ../build/Test/dxc-shader-foundry/Release/cmake
+..\build\Test\dxc-shader-foundry\Release\dxc-shader-foundry.exe --mesa-backend=softpipe
+~~~
+
+Verify that the controls appear before the slow first software frame,
+the final image is visible and the controls remain usable. Confirm that
+`Compile again` still compiles real DXIL and that backend restart/F1/F11
+continue to work. The Direct3D/Vulkan paths retain their original rendering
+workloads. The headless compiler CTest is not a substitute for this visual
+desktop acceptance.
+
+**[not verified]** The new shared-context Softpipe GUI has not yet passed
+native BCC64X compilation and interactive execution.
