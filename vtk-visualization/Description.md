@@ -94,3 +94,24 @@ The viewer shows side-by-side VTK OpenGL2 isosurface and GPU volume rendering, w
 This application's `--backend` flag selects **VTK's CPU/SMP execution backend** (Sequential, TBB, OpenMP), **not** an OpenGL driver or Vulkan backend. VTK 9.7.2 uses its own `RenderingOpenGL2` infrastructure, and this BuildEngine consumer intentionally runs with the system OpenGL driver; its packaging excludes a local Mesa `opengl32.dll`. A correctly functioning D3D12 dropdown cannot be added without separately validating a Mesa-based VTK runtime closure and its imported OpenGL DLL identities. No fake GPU driver choice or DirectX Prism benchmark is displayed in this VTK viewer. The Intel/NVIDIA DirectX Prism results are relevant background but do not establish VTK performance.
 
 **Status:** System OpenGL remains the effective provider, and interactive Mesa D3D12/Zink selection is **not implemented** in VTK. Mesa Zink is not built in the active package and no Vulkan benchmark exists. The VTK-specific Mesa consumer should be designed and natively verified before exposing the control.
+
+## BuildEngine-managed Mesa acceptance mode
+
+The VTK 9.7.2 package **already links against** `opengl@26.2.1`'s managed BCC64X import library. Previously, the showcase consumer excluded the managed `opengl32.dll` and kept the Windows system ICD, making the interactive VTK renderer different from the rest of the showcase stack. The CMake option `VTK_ENABLE_MANAGED_MESA=ON` now provides a **separate, opt-in** runtime-closure acceptance mode. It stages the exact active Mesa WGL pair plus DirectX-Guids, DXIL validator and Vulkan loader, while the existing system-OpenGL mode remains the unchanged default.
+
+The acceptance path must establish (1) which `opengl32.dll` the VTK executable and its `RenderingOpenGL2` module actually load, (2) Mesa dependency closure in Release and Debug, (3) offscreen screenshots and successful `vtkGPUVolumeRayCastMapper` execution, (4) `GL_VENDOR`, `GL_RENDERER`, GPU adapter and OpenGL version, and (5) benchmark results independent of VTK's TBB/OpenMP CPU workload. No user-facing GPU backend selector is claimed for VTK before that acceptance passes. The new CMake option is **[not verified]** by a native BCC64X test.
+
+### Migration without rebuilding VTK first
+
+The existing VTK package already depends on managed Mesa and resolves `OPENGL_gl_LIBRARY` to its import library. Therefore, stage-only validation is the first gate; a VTK library rebuild is required **only if** the runtime demonstrates an OpenGL ABI, WGL entrypoint, driver-selection or shader compatibility problem. Keep separate build/install directories for Windows system OpenGL and managed Mesa, and never mix the two `opengl32.dll` copies. Use one Mesa backend per process, selected before the VTK render context is created. The managed Vulkan loader does not by itself establish a functioning NVIDIA Vulkan ICD or a successful Zink rendering path.
+
+### Proposed showcase evolution (design, not yet implemented)
+
+1. **Scientific multiview theater:** synchronized cameras linking isosurface, wireframe and volume ray casting; detachable or split 3D panels with identical field data.
+2. **Interactive transfer-function studio:** real-time color/opacity curves and iso-value controls, including preset landscapes and animated field perturbations.
+3. **Topology and numerical integrity overlay:** surface area, enclosed volume, number of components, manifold boundary edges and analytical error versus the reference sphere.
+4. **Hybrid CPU/GPU scheduler:** oneTBB or managed OpenMP computes and caches immutable next-generation voxel fields; the VTK/OpenGL presentation context stays on its owning thread, consuming completed snapshots without blocking input.
+5. **Live performance lab:** separate gauges for CPU `FlyingEdges3D`, CPU field generation, GPU volume pass and whole-frame/presentation timing; display rolling means of completed operations rather than instantaneous spikes.
+6. **Cross-backend demonstration:** run *the same dataset and quality settings* under the Windows OpenGL baseline, managed Mesa D3D12 and, after acceptance, Zink/Vulkan; capture actual renderer identity and pixel-equivalence evidence before comparing GPU times.
+
+The first highly visible upgrade should combine synchronized cameras, animated topology changes, multi-hued transfer functions and a clear numerical correctness overlay. That would demonstrate the real value of VTK beyond a static mesh display without inventing performance evidence.
