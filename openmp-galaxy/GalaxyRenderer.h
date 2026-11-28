@@ -199,7 +199,7 @@ void main() {
 out vec2 vUv;
 void main() {
    vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
-   vUv=p*0.5;
+   vUv=p;
    gl_Position=vec4(p*2.0-1.0,0.0,1.0);
 }
 )GLSL";
@@ -223,7 +223,7 @@ void main() {
    nebula+=vec3(0.03,0.09,0.16)*max(cloud,0.0)*uNebula;
    float core=exp(-r*r*45.0);
    nebula+=vec3(0.18,0.15,0.19)*core*uNebula;
-   vec3 previous=texture(uPrevious,vUv).rgb;
+   vec3 previous=uDecay>0.0?texture(uPrevious,vUv).rgb:vec3(0.0);
    aColor=vec4(previous*uDecay+nebula*(1.0-uDecay),1.0);
 }
 )GLSL";
