@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "kind": "showcase",
-  "title": "OpenMP Galaxy Simulation",
-  "summary": "Visualizes a particle galaxy and benchmarks native OpenMP simulations through an SDL2/OpenGL viewer.",
+  "title": "OpenMP Galaxy / Living Cosmos",
+  "summary": "Interactive seeded analytic galaxy: LLVM OpenMP CPU physics, oneTBB asynchronous snapshots, managed Mesa hardware rendering, ImGui parameters, luminous nebula and persistent trails.",
   "dependencies": [
     {
       "library": "llvm-openmp",
@@ -10,19 +10,47 @@
       "direct": true
     },
     {
+      "library": "onetbb",
+      "version": "2023.2.0",
+      "direct": true
+    },
+    {
+      "library": "imgui",
+      "version": "1.93.0",
+      "direct": true
+    },
+    {
       "library": "sdl2",
-      "version": "active",
+      "version": "2.32.10",
       "direct": true
     },
     {
       "library": "glew",
-      "version": "active",
+      "version": "2.3.1",
+      "direct": true
+    },
+    {
+      "library": "opengl",
+      "version": "26.2.1",
+      "direct": true
+    },
+    {
+      "library": "vulkan-loader",
+      "version": "1.4.368",
+      "direct": true
+    },
+    {
+      "library": "directx-headers",
+      "version": "1.619.1",
+      "direct": true
+    },
+    {
+      "library": "dxil-validator",
+      "version": "1.9.2609",
       "direct": true
     }
   ],
-  "externalDependencies": [
-    "Windows system OpenGL driver"
-  ],
+  "externalDependencies": [],
   "status": "not-verified",
   "applications": [
     {
@@ -33,9 +61,15 @@
     },
     {
       "name": "galaxy_viewer",
-      "summary": "Interactive SDL2/OpenGL 3.3 star galaxy with CPU OpenMP updates.",
+      "summary": "Interactive Mesa D3D12/Zink/Softpipe GLSL galaxy with parameter sidebar, camera gestures, bloom-like halos and trails.",
       "command": "..\\build\\Test\\openmp-galaxy\\Release\\galaxy_viewer.exe",
       "interactive": true
+    },
+    {
+      "name": "galaxy_async_test",
+      "summary": "Headless oneTBB/OpenMP snapshot determinism and reconfiguration regression.",
+      "command": "..\\build\\Test\\openmp-galaxy\\Release\\galaxy_async_test.exe",
+      "interactive": false
     }
   ]
 }
