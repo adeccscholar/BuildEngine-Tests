@@ -629,9 +629,30 @@ repeat Full for the three known working hardware backends:
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=3 --benchmark-cases=stable-hardware
 ~~~
 
-**[not verified]** Only the new subset selector awaits native BCC64X
-verification; the above reported Quick and Full timings originate from
-actual operator runs.
+**Operator-verified (2026-11-28):** The stable-hardware subset selector
+and its repeated Full-profile suite completed on the BCC64X workstation:
+9/9 cases PASS, exit 0. The same command above remains the reproducible
+acceptance invocation. See the repeated Full results below.
+
+## Accepted three-trial Full-profile benchmark
+
+The operator ran the `stable-hardware` subset with Full 640x360
+workloads, 30 warm-up frames and 200 synchronized render measurements
+per trial. All three backends completed all three trials successfully.
+
+| Backend | Trial median durations (ms) | Median of medians (ms) | Trial P95 durations (ms) | Median of P95s (ms) |
+| --- | --- | ---: | --- | ---: |
+| D3D12 Intel | 2.223200, 2.069500, 1.931600 | 2.069500 | 4.155600, 2.292100, 2.138900 | 2.292100 |
+| D3D12 NVIDIA | 0.152850, 0.134650, 0.131450 | 0.134650 | 0.202000, 0.183000, 0.167600 | 0.183000 |
+| Zink NVIDIA | 0.164500, 0.162400, 0.170800 | 0.164500 | 0.227600, 0.231800, 0.226700 | 0.227600 |
+
+Suite: `BENCH_SUITE|RESULT|PASS|cases=stable-hardware|profile=full`;
+output: `benchmark-results/20261128T204826Z-26268`.
+For this Full-profile shader workload, Zink NVIDIA's median-of-medians
+wall duration is 22.17% higher than D3D12 NVIDIA. These are synchronized
+render wall-times, not GPU-only timings or a general API speed ranking.
+Intel Zink was excluded only from this known-stable subset and remains
+an independently unresolved start timeout.
 
 ## Vulkan Zink capability diagnostics, 28 November 2026
 
