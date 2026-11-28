@@ -57,6 +57,10 @@ namespace {
       int iIterations { 4 };
       std::string strBackend { "TBB" };
       std::string strScreenshot;
+      std::string strGraphicsDriver {"d3d12"};
+      std::string strGraphicsAdapter {"auto"};
+      bool bGraphicsDriverSelected {};
+      bool bGraphicsAdapterSelected {};
       bool bVerify { false };
       bool bStress { false };
    };
@@ -76,12 +80,21 @@ namespace {
          if(svArg == "--verify") theOptions.bVerify = true;
          else if(svArg == "--stress") theOptions.bStress = true;
          else if(svArg == "--resolution" || svArg == "--iterations" ||
-                 svArg == "--backend" || svArg == "--screenshot") {
+                 svArg == "--backend" || svArg == "--screenshot" ||
+                 svArg == "--gl-driver" || svArg == "--gl-adapter") {
             if(i + 1 >= argc) throw std::invalid_argument("Missing value for option");
             std::string const strValue { argv[++i] };
             if(svArg == "--resolution") theOptions.iResolution = std::stoi(strValue);
             else if(svArg == "--iterations") theOptions.iIterations = std::stoi(strValue);
             else if(svArg == "--backend") theOptions.strBackend = strValue;
+            else if(svArg == "--gl-driver") {
+               theOptions.strGraphicsDriver = strValue;
+               theOptions.bGraphicsDriverSelected = true;
+            }
+            else if(svArg == "--gl-adapter") {
+               theOptions.strGraphicsAdapter = strValue;
+               theOptions.bGraphicsAdapterSelected = true;
+            }
             else theOptions.strScreenshot = strValue;
          }
          else throw std::invalid_argument(std::format("Unknown option: {}", svArg));
@@ -92,7 +105,45 @@ namespace {
       if(theOptions.strBackend != "TBB" && theOptions.strBackend != "OpenMP" &&
          theOptions.strBackend != "Sequential")
          throw std::invalid_argument("Backend must be TBB, OpenMP or Sequential");
+      if(theOptions.strGraphicsDriver!="softpipe" &&
+         theOptions.strGraphicsDriver!="d3d12" &&
+         theOptions.strGraphicsDriver!="zink")
+         throw std::invalid_argument("GL driver must be softpipe, d3d12 or zink");
+      if(theOptions.strGraphicsAdapter!="auto" &&
+         theOptions.strGraphicsAdapter!="intel" &&
+         theOptions.strGraphicsAdapter!="nvidia")
+         throw std::invalid_argument("GL adapter must be auto, intel or nvidia");
+      if(theOptions.strGraphicsDriver=="zink" &&
+         theOptions.strGraphicsAdapter!="auto")
+         throw std::invalid_argument(
+            "Zink Vulkan device selection is not yet wired to a named GPU");
       return theOptions;
+   }
+
+   /**
+    \brief Configures the managed Gallium driver before VTK creates a WGL context.
+    \details CPU/SMP backend selection remains separate from this GL provider.
+    \param theOptions User-selected GL backend and device preference.
+    \returns Nothing.
+    \throw std::runtime_error If the Windows environment is not writable.
+    */
+   void SelectGraphicsProvider(Options const& theOptions) {
+#if defined(VTK_MANAGED_MESA_RUNTIME)
+      wchar_t const* const wszDriver=theOptions.strGraphicsDriver=="softpipe"?
+         L"softpipe":theOptions.strGraphicsDriver=="zink"?L"zink":L"d3d12";
+      wchar_t const* const wszAdapter=theOptions.strGraphicsAdapter=="intel"?
+         L"Intel":theOptions.strGraphicsAdapter=="nvidia"?L"NVIDIA":nullptr;
+      if(!SetEnvironmentVariableW(L"GALLIUM_DRIVER",wszDriver))
+         throw std::runtime_error("Cannot select managed Mesa Gallium driver");
+      if(!SetEnvironmentVariableW(L"MESA_D3D12_DEFAULT_ADAPTER_NAME",
+         theOptions.strGraphicsDriver=="d3d12"?wszAdapter:nullptr) &&
+         GetLastError()!=ERROR_ENVVAR_NOT_FOUND)
+         throw std::runtime_error("Cannot select managed Mesa DXGI adapter");
+#else
+      if(theOptions.bGraphicsDriverSelected || theOptions.bGraphicsAdapterSelected)
+         throw std::invalid_argument(
+            "--gl-driver and --gl-adapter require VTK_ENABLE_MANAGED_MESA=ON");
+#endif
    }
 
    /**
@@ -402,6 +453,7 @@ namespace {
 int main(int const argc, char const* const* const argv) {
    try {
       Options const theOptions = ParseOptions(argc, argv);
+      SelectGraphicsProvider(theOptions);
       if(!vtkSMPTools::SetBackend(theOptions.strBackend.c_str())) {
          std::println(stderr, "VTK|RESULT|FAIL|SMP backend {} unavailable", theOptions.strBackend);
          return 2;
