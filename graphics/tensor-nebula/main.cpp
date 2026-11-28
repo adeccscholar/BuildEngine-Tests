@@ -477,7 +477,7 @@ void Interactive(MesaDriver const theSelectedDriver,
       }
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
          "Tensor Nebula / Wave Observatory",theSelectedDriver,
-         aGpuTimer.LastMilliseconds());
+         aGpuTimer);
       aApp.EndFrame();
    }
 }
