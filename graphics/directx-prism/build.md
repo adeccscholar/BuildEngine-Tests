@@ -677,3 +677,35 @@ These are **diagnostic subsets**, not Mesa's complete upstream Zink profile:
 a completed inventory cannot be treated as a blanket Zink compatibility
 PASS. Do not infer Intel Zink support from an API version or vkCreateDevice.
 This source change is [not verified] until native BCC64X execution.
+
+## Interactive Softpipe GUI regression (2026-11-28)
+
+The non-benchmark Softpipe executable now uses a separately owned shared
+SDL/WGL context dispatched by the managed oneTBB package. Its preview is
+160x90 pixels, not the Full benchmark's 640x360 fixed workload. The SDL
+event thread keeps the control panel available and initially displays a
+preparation status. Clicking **Verify DirectXMath** displays numerical
+PASS/FAIL feedback and records `SHOWCASE|GUI_MATH` in
+`directx-prism-diagnostic.log`.
+
+Build and install the edited Release project with the exact managed package
+dependencies:
+
+~~~bat
+cmake -S graphics/directx-prism -B ../build/Test/directx-prism/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/directx-prism/Release
+cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/directx-prism/Release/cmake --output-on-failure
+cmake --install ../build/Test/directx-prism/Release/cmake
+..\build\Test\directx-prism\Release\directx-prism.exe --mesa-backend=softpipe
+~~~
+
+Visual desktop acceptance must confirm: the controls appear before the first
+software ray-marching frame, the worker produces a visibly nonblack shared
+texture, F1/F11/backend selection and Verify DirectXMath remain functional,
+the rolling average advances from completed samples only, and closing or
+switching the backend leaves no running worker. Compare the GUI behavior
+with the already accepted independent CLI Full benchmark, which has not been
+changed by this GUI-only adaptation.
+
+**[not verified]** The new multi-context interactive path has not yet
+been compiled or visually accepted with BCC64X.
