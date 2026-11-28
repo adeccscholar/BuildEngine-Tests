@@ -274,6 +274,16 @@ foreach(_missing IN LISTS _unresolved)
       EXISTS "$ENV{SystemRoot}/System32/${_missing}")
       continue()
    endif()
+   # A managed import can remain in CMake's unresolved list even after
+   # its exact artifact was explicitly seeded. It is already part of the
+   # recursively scanned and staged closure; do not report a false failure.
+   _adecc_find_managed_import("${_missing}" _managed)
+   if(NOT _managed STREQUAL "")
+      list(FIND _seed "${_managed}" _managed_index)
+      if(NOT _managed_index EQUAL -1)
+         continue()
+      endif()
+   endif()
    _adecc_trace_pe_import("${_missing}" _import_diagnostic)
    message(FATAL_ERROR "Unresolved PE import: ${_missing}.\n"
       "${_import_diagnostic}\n"
