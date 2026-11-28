@@ -7,6 +7,7 @@ adecc_package_current_root(TBB_PACKAGE onetbb)
 adecc_package_current_root(OPENMP_PACKAGE llvm-openmp)
 adecc_package_current_root(FASTFLOAT_PACKAGE fast_float)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
+adecc_package_current_root(IMGUI_PACKAGE imgui)
 adecc_package_current_root(GLEW_PACKAGE glew)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
 adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
@@ -19,6 +20,18 @@ find_package(SDL2 CONFIG REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 set(OpenGL_DIR "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/OpenGL")
 find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
+if(BUILDENGINE_CONFIGURATION STREQUAL "Debug")
+   set(_imgui_suffix d)
+else()
+   set(_imgui_suffix "")
+endif()
+set(_imgui_core "${IMGUI_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libimgui${_imgui_suffix}.lib")
+set(_imgui_backend "${IMGUI_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libimgui_sdl2_opengl3${_imgui_suffix}.lib")
+foreach(_imgui_lib IN ITEMS "${_imgui_core}" "${_imgui_backend}")
+   if(NOT EXISTS "${_imgui_lib}")
+      message(FATAL_ERROR "Required managed ImGui DLL import missing: ${_imgui_lib}")
+   endif()
+endforeach()
 find_package(TBB CONFIG REQUIRED COMPONENTS tbb
    PATHS "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB"
    NO_DEFAULT_PATH)
@@ -51,7 +64,10 @@ add_executable(geospatial_terrain WIN32 terrain_viewer.cpp)
 set_property(TARGET geospatial_terrain PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(geospatial_terrain PRIVATE cxx_std_23)
 target_compile_definitions(geospatial_terrain PRIVATE SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX ADECC_MESA_OPENGL_DLL="${OpenGL_RUNTIME_DLL}")
-target_link_libraries(geospatial_terrain PRIVATE geospatial_core SDL2::SDL2 GLEW::GLEW OpenGL::OpenGL shell32 user32)
+target_include_directories(geospatial_terrain PRIVATE
+   "${IMGUI_PACKAGE}/include" "${SDL2_PACKAGE}/include/SDL2"
+   "${OPENGL_PACKAGE}/include" "${GLEW_PACKAGE}/include")
+target_link_libraries(geospatial_terrain PRIVATE geospatial_core SDL2::SDL2 GLEW::GLEW OpenGL::OpenGL TBB::tbb "${_imgui_core}" "${_imgui_backend}" shell32 user32 comdlg32 ole32)
 target_link_options(geospatial_terrain PRIVATE "-Wl,--subsystem,windows")
 foreach(_id IN ITEMS zlib bzip2 brotli libjpeg-turbo libpng harfbuzz freetype)
    adecc_package_current_root(_root "${_id}")
@@ -61,7 +77,7 @@ list(APPEND _runtime_roots "${SKIA_PACKAGE}" "${TBB_PACKAGE}" "${OPENMP_PACKAGE}
 foreach(_target IN ITEMS geospatial_benchmark geospatial_viewer geospatial_terrain)
    if(_target STREQUAL "geospatial_terrain")
       adecc_test_install(${_target} RUNTIME_CLOSURE
-         PACKAGE_ROOTS ${_runtime_roots} "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+         PACKAGE_ROOTS ${_runtime_roots} "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
          TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
          DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
    else()
