@@ -40,6 +40,9 @@ class GalaxyRenderer final {
    std::array<Frame,2> arrFrames {};
    GLuint uPointProgram {};
    GLuint uBackdropProgram {};
+   GLuint uToneMapProgram {};
+   GLuint uPresentationFbo {};
+   GLuint uPresentationTexture {};
    GLuint uStarVao {};
    GLuint uStarVbo {};
    GLuint uFullscreenVao {};
@@ -119,6 +122,9 @@ class GalaxyRenderer final {
          if(aFrame.uFramebuffer)glDeleteFramebuffers(1,&aFrame.uFramebuffer);
          aFrame={};
       }
+      if(uPresentationTexture)glDeleteTextures(1,&uPresentationTexture);
+      if(uPresentationFbo)glDeleteFramebuffers(1,&uPresentationFbo);
+      uPresentationTexture=uPresentationFbo=0;
       iWidth=iNewWidth;
       iHeight=iNewHeight;
       for(Frame& aFrame:arrFrames) {
@@ -137,6 +143,22 @@ class GalaxyRenderer final {
          if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
             throw std::runtime_error {"Galaxy RGBA16F framebuffer incomplete"};
       }
+      // The UI displays a separately tone-mapped LDR image rather than
+      // clipping the HDR trail buffer directly in the default framebuffer.
+      glGenFramebuffers(1,&uPresentationFbo);
+      glGenTextures(1,&uPresentationTexture);
+      glBindTexture(GL_TEXTURE_2D,uPresentationTexture);
+      glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,iWidth,iHeight,0,
+         GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+      glBindFramebuffer(GL_FRAMEBUFFER,uPresentationFbo);
+      glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
+         GL_TEXTURE_2D,uPresentationTexture,0);
+      if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+         throw std::runtime_error {"Galaxy presentation RGBA8 framebuffer incomplete"};
       glBindFramebuffer(GL_FRAMEBUFFER,0);
       bHistoryValid=false;
       iFront=0;
@@ -228,7 +250,21 @@ void main() {
 }
 )GLSL";
       uPointProgram=Compile(szStarVertex,szStarFragment);
+      constexpr char const* szToneMapFragment=R"GLSL(#version 330 core
+in vec2 vUv;
+uniform sampler2D uHDR;
+out vec4 aColor;
+void main() {
+   vec3 hdr=max(texture(uHDR,vUv).rgb,vec3(0.0));
+   vec3 mapped=vec3(1.0)-exp(-hdr*0.88);
+   mapped=pow(mapped,vec3(1.0/2.2));
+   float radius=length((vUv-0.5)*vec2(1.22,0.94));
+   mapped*=1.0-0.25*smoothstep(0.38,0.84,radius);
+   aColor=vec4(clamp(mapped,vec3(0.0),vec3(1.0)),1.0);
+}
+)GLSL";
       uBackdropProgram=Compile(szBackdropVertex,szBackdropFragment);
+      uToneMapProgram=Compile(szBackdropVertex,szToneMapFragment);
       glGenVertexArrays(1,&uStarVao);
       glGenBuffers(1,&uStarVbo);
       glBindVertexArray(uStarVao);
@@ -251,6 +287,8 @@ void main() {
 
    /** \brief Releases programs, VBO, VAOs and both FBO textures. */
    ~GalaxyRenderer() {
+      if(uPresentationTexture)glDeleteTextures(1,&uPresentationTexture);
+      if(uPresentationFbo)glDeleteFramebuffers(1,&uPresentationFbo);
       for(Frame& aFrame:arrFrames) {
          if(aFrame.uColor)glDeleteTextures(1,&aFrame.uColor);
          if(aFrame.uFramebuffer)glDeleteFramebuffers(1,&aFrame.uFramebuffer);
@@ -258,6 +296,7 @@ void main() {
       if(uFullscreenVao)glDeleteVertexArrays(1,&uFullscreenVao);
       if(uStarVbo)glDeleteBuffers(1,&uStarVbo);
       if(uStarVao)glDeleteVertexArrays(1,&uStarVao);
+      if(uToneMapProgram)glDeleteProgram(uToneMapProgram);
       if(uBackdropProgram)glDeleteProgram(uBackdropProgram);
       if(uPointProgram)glDeleteProgram(uPointProgram);
    }
@@ -338,11 +377,19 @@ void main() {
       glBindVertexArray(uStarVao);
       glDrawArrays(GL_POINTS,0,iStarCount);
       glDisable(GL_BLEND);
+      glBindFramebuffer(GL_FRAMEBUFFER,uPresentationFbo);
+      glViewport(0,0,iWidth,iHeight);
+      glUseProgram(uToneMapProgram);
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D,arrFrames[iNext].uColor);
+      glUniform1i(glGetUniformLocation(uToneMapProgram,"uHDR"),0);
+      glBindVertexArray(uFullscreenVao);
+      glDrawArrays(GL_TRIANGLES,0,3);
       glBindVertexArray(0);
       glBindFramebuffer(GL_FRAMEBUFFER,0);
       iFront=iNext;
       bHistoryValid=true;
-      return arrFrames[iFront].uColor;
+      return uPresentationTexture;
    }
 };
 
