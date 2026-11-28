@@ -786,7 +786,7 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
       bool const bViewportActive=ImGui::IsItemActive();
       if(bView3D) {
          ImGuiIO const& aIO=ImGui::GetIO();
-         if(bViewportActive &&
+         if(bViewportHovered && bViewportActive &&
             (ImGui::IsMouseDragging(ImGuiMouseButton_Left) ||
              ImGui::IsMouseDragging(ImGuiMouseButton_Right))) {
             theCamera.flAzimuth+=aIO.MouseDelta.x*0.007F;
