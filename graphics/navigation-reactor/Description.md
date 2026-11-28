@@ -52,6 +52,129 @@ Recast performs walkability classification, rasterization, compact heightfield c
 
 Sliders for agent slope and terrain relief rebuild the Recast/Detour navigation, while the **Central obstacle** checkbox removes triangle areas from navigation and visualizes the exclusion zone. **Animate agent** controls the route traversal indicator. The overlay is a visualization of returned Detour coordinates, not a separately calculated shortest path.
 
+## Immersive graphics workspace and collapsible controls
+
+Navigation Reactor now opens with the full-height 3D visualization below a
+compact top toolbar. A **three-line hamburger button in the top-right
+corner** shows or hides the separate **Navigation settings** sidebar.
+When the sidebar is hidden, the actual graphics viewport expands to fill
+the available application width, excluding only a small outer margin.
+The settings and the current scene are preserved when the panel is
+hidden and restored. Press **F11** to combine this expanded view with the
+existing SDL fullscreen mode; **F1** continues to open the standard
+About dialog.
+
+The graphics viewport is represented by exactly **one ImGui
+InvisibleButton** for hit-testing. The genuine OpenGL framebuffer image is
+drawn *on that rectangle* using `ImDrawList::AddImage`,
+rather than introducing a second overlapping image widget.
+This design keeps the interface controls, the toolbar and the viewport
+in distinct hit-test regions.
+
+| Pointer operation | Scope | Result |
+| --- | --- | --- |
+| Left-button drag | Only while pressed **and hovered inside the 3D viewport** | Changes orbit azimuth and elevation |
+| Right-button drag | Only while pressed **and hovered inside the 3D viewport** | Changes the same orbit controls |
+| Mouse wheel | Only when the 3D viewport is hovered | Adjusts camera distance |
+| Click the top-right three-line icon | Toolbar only | Toggles the separate settings panel |
+| Click or scroll a settings control | Settings panel only | Changes its selected setting; does not rotate or zoom the scene |
+| F1 / F11 | Application-level shortcuts | Opens About / toggles fullscreen |
+
+The camera remains defined by `TerrainCamera` and is shared by
+the renderers. Its values do not reset when the settings sidebar is
+hidden. The 2D Recast walkability view still uses the same enlarged
+viewport and does not interpret mouse dragging as a 3D camera action.
+
+### Real hardware rendering resolution
+
+The **Hardware scale** combobox is available for the GPU-capable
+D3D12 and Zink paths. It controls the *actual offscreen color/depth
+framebuffer dimensions*, not merely the CSS-like size or ImGui
+scaling of an already rendered image.
+
+Let \(V_x,V_y\) be the viewport extent in ImGui coordinates,
+\(D_x,D_y\) the corresponding positive framebuffer scale factors,
+and \(s\in\{1,1.5,2\}\) the user-selected scale. The requested
+render target dimensions are
+
+\[
+W=\operatorname{clamp}\!
+  \left(\left\lceil V_x\max(1,D_x)s\right\rceil,1,4096\right),
+\quad
+H=\operatorname{clamp}\!
+  \left(\left\lceil V_y\max(1,D_y)s\right\rceil,1,4096\right).
+\]
+
+The source caps each dimension at **4096 pixels** in
+`TerrainGL::EnsureFramebuffer`. Its `GL_RGBA8`
+color texture and `GL_DEPTH_COMPONENT24` depth
+renderbuffer are recreated only when the requested resolution
+changes. ImGui then scales the completed texture into the scene
+rectangle. Choosing 200% instead of 100% can generate about
+**four times as many render-target pixels** in the absence of
+the per-axis cap. It is therefore a deliberate quality/performance
+tradeoff, not a free GPU acceleration.
+
+The resolution selector is deliberately not offered for Softpipe:
+its oneTBB shared-context CPU-rendering preview remains capped at
+**320 × 180 pixels**. The Recast input triangulation, Detour
+polygon/detail meshes and calculated path retain their full
+native geometrical precision across every rendering scale.
+
+The GPU pass indicator reports the mean of up to 64 completed
+OpenGL timestamp-query durations, not full frame latency.
+A higher selected output resolution changes the GPU shader and
+depth-test workload. The actual `GL_RENDERER` identity is
+displayed in the sidebar so the user can verify whether the
+requested D3D12/Intel, D3D12/NVIDIA or Zink driver was actually
+selected. The same hardware and output resolution must be used
+for fair comparisons.
+
+### Libraries, exact responsibility and modular runtime
+
+The showcase deliberately consumes BuildEngine-managed package
+artifacts, not system-discovered substitute headers or libraries:
+
+| Installed library | Version | Responsibility in Navigation Reactor |
+| --- | --- | --- |
+| Recast Navigation | 1.6.0 | `Recast` classifies walkable triangles, rasterizes heightfields and constructs polygons; `Detour` computes the native corridor and surface-following route |
+| oneTBB | 2023.2.0 | Schedules the independent Recast/Detour CPU worker and interactive Softpipe GL-worker tasks |
+| Mesa OpenGL | 26.2.1 | Supplies the managed OpenGL/WGL runtime with selectable Softpipe, D3D12 or Zink translation |
+| GLEW | 2.3.1 | Loads OpenGL extension entry points for framebuffer, shader, timer and buffer operations |
+| SDL2 | 2.32.10 | Creates the native window and WGL contexts; delivers window and input events |
+| Dear ImGui | 1.93.0 | Produces the toolbar, hamburger button, optional settings sidebar and GPU-image draw list using the official SDL2/OpenGL3 backends |
+| Vulkan Loader | 1.4.368 | Managed runtime dependency for Zink/Vulkan device discovery |
+| DirectX-Headers | 1.619.1 | Managed graphics interoperability and D3D12 header dependency |
+| DXIL Validator | 1.9.2609 | Shared DXIL validation runtime for the Mesa D3D12 dependency closure |
+
+The program is built as native **C++23** with Embarcadero
+**BCC64X/Clang 20.1.7** and uses managed, dynamically linked
+libraries. A real Direct3D 12 or Vulkan renderer does *not* turn
+Recast or Detour into a GPU-compute task. Native pathfinding
+continues on the CPU; the graphics backend accelerates triangle
+transformation, rasterization, shading and depth-buffer work.
+
+The actual navigation stages remain
+`rcMarkWalkableTriangles`,
+`rcRasterizeTriangles`,
+`rcBuildCompactHeightfield`,
+`rcErodeWalkableArea`,
+`rcBuildRegionsMonotone`,
+`rcBuildContours`,
+`rcBuildPolyMesh`, and
+`rcBuildPolyMeshDetail`. Detour's nearest-polygon,
+corridor and straight-path functions use the generated native
+navigation mesh. The floating-point terrain model and
+slope/obstacle equations below describe **those same vertex
+coordinates**, not a decorative substitute.
+
+**[not verified]** Native BCC64X compilation and interactive
+acceptance of the hamburger menu, viewport-only mouse behavior,
+hardware 150/200% render targets, the Softpipe context handoff
+and per-backend response times remain pending. The existing
+`--verify` and `--verify-gl` modes are unchanged by
+this layout enhancement.
+
 ## Revised architecture: responsive Recast, Detour and Mesa presentation
 
 The original interactive implementation called `BuildField` and
