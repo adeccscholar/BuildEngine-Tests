@@ -150,3 +150,31 @@ The executable loads the managed Mesa WGL library. Gallium backend choices are a
 The Mesa 26.2.1 XML integration currently attempts `softpipe,d3d12`; Zink remains a separately staged integration blocked by Vulkan Loader/Detours and native build evidence. The application offers it for explicit diagnostics, **not** as a working verified feature.
 
 **[not verified]** D3D12 compilation, Windows native adapter selection, physical GPU execution, and Zink are not yet verified with BCC64X.
+
+## Interactive Softpipe worker regression (28 November 2026)
+
+The interactive Softpipe application uses managed oneTBB both for the
+numerical computation and for a second SDL/WGL shared-context renderer.
+The window initially presents the controls, then a real 320x180 maximum
+software preview. D3D12, Zink, headless numerical tests and the original
+OpenGL check retain their previous workloads.
+
+After synchronizing `main`, rebuild the existing Release tree:
+
+~~~bat
+cmake --build ../build/Test/tensor-nebula/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/tensor-nebula/Release/cmake --output-on-failure
+cmake --install ../build/Test/tensor-nebula/Release/cmake
+..\build\Test\tensor-nebula\Release\tensor-nebula.exe --mesa-backend=softpipe
+~~~
+
+Acceptance: controls must be visible before the first expensive GL frame;
+a genuine colored field must appear afterwards; switching through all
+four mathematical modes and the four visualization modes must not stall
+mouse/keyboard input, including the 3D terrain mode. The 64-frame caption
+must advance with completed GL samples. The BMP capture must contain the
+actual visible scientific field. F1, F11 and backend restart must work.
+Closing the application must drain the worker without deadlocking.
+
+**[not verified]** New native BCC64X build, cross-context rendering,
+actual image and UI latency are still awaiting desktop acceptance.
