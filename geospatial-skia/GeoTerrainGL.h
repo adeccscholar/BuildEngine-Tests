@@ -143,14 +143,17 @@ void main() {
    float cy=cos(uYaw),sy=sin(uYaw),cp=cos(uPitch),sp=sin(uPitch);
    vec3 p=aPosition;
    p.z*=uElevation;
-   vec3 n=normalize(vec3(aNormal.xy/uElevation,aNormal.z));
+   vec3 n=normalize(vec3(aNormal.xy,aNormal.z/uElevation));
    mat3 spin=mat3(cy,sy,0.0,-sy,cy,0.0,0.0,0.0,1.0);
    mat3 tilt=mat3(1.0,0.0,0.0,0.0,cp,sp,0.0,-sp,cp);
    p=tilt*spin*p;
    n=tilt*spin*n;
    float z=max(1.0,uDistance-p.z);
    vec2 projected=vec2((p.x+uPan.x)/uAspect,p.y+uPan.y);
-   gl_Position=vec4(projected*1.65,0.3*z,z);
+   float nearPlane=0.1,farPlane=250.0;
+   float clipZ=((farPlane+nearPlane)/(farPlane-nearPlane))*z-
+      (2.0*farPlane*nearPlane)/(farPlane-nearPlane);
+   gl_Position=vec4(projected*1.65,clipZ,z);
    vNormal=normalize(n);
    vDensity=aDensity;
    vDepth=z;
