@@ -1,5 +1,6 @@
 #include "../common/GraphicsDllImports.h"
 #include "../common/OpenGLShowcase.h"
+#include "../common/ManagedMesaControls.h"
 #include "TensorField.h"
 #include "AsyncField.h"
 #include "MesaBackend.h"
@@ -238,6 +239,8 @@ void Interactive(MesaDriver const theSelectedDriver,
       ADECC_MESA_OPENGL_DLL, 1620, 980};
    std::string const strActualRenderer=tensor_nebula::ActualOpenGLRenderer();
    NebulaGL theRenderer;
+   adecc::graphics::GpuPassTimer aGpuTimer;
+   adecc::graphics::MesaBackendControls aBackendControls(theSelectedDriver,theSelectedAdapter);
    AsyncField theComputer;
    std::shared_ptr<TensorField<float> const> pDisplayedField;
    FieldSettings aSettings;
@@ -252,8 +255,6 @@ void Interactive(MesaDriver const theSelectedDriver,
    bool bDirty = true;
    bool bSaveScreenshot = false;
    bool bContinue = true;
-   int iRequestedDriver=static_cast<int>(theSelectedDriver);
-   int iRequestedAdapter=static_cast<int>(theSelectedAdapter);
    float flSpeed = .65F;
    float flRenderScale = .75F;
    int iMaxComputeHz = 24;
@@ -293,28 +294,8 @@ void Interactive(MesaDriver const theSelectedDriver,
 
       float const flPanelWidth = std::clamp(ImGui::GetContentRegionAvail().x*.255F,305.0F,420.0F);
       ImGui::BeginChild("Nebula Controls",{flPanelWidth,0},true);
-      ImGui::TextColored({.44F,.91F,.96F,1.0F},"MESA DRIVER / DEVICE");
-      ImGui::Combo("Gallium backend",&iRequestedDriver,
-         tensor_nebula::arrMesaDrivers.data(),
-         static_cast<int>(tensor_nebula::arrMesaDrivers.size()));
-      ImGui::Combo("D3D12 GPU preference",&iRequestedAdapter,
-         tensor_nebula::arrAdapters.data(),
-         static_cast<int>(tensor_nebula::arrAdapters.size()));
-      ImGui::TextWrapped("Active request: %s",
-         tensor_nebula::arrMesaDrivers.at(
-            static_cast<std::size_t>(theSelectedDriver)));
-      ImGui::TextWrapped("Actual OpenGL renderer: %s",
-         strActualRenderer.c_str());
-      if(iRequestedDriver!=static_cast<int>(theSelectedDriver) ||
-         iRequestedAdapter!=static_cast<int>(theSelectedAdapter)) {
-         ImGui::TextColored({.99F,.78F,.40F,1.0F},
-            "Switching Gallium drivers requires a new process.");
-         if(ImGui::Button("Apply backend and restart")) {
-            bContinue=!LaunchBackend(
-               static_cast<MesaDriver>(iRequestedDriver),
-               static_cast<PreferredAdapter>(iRequestedAdapter));
-         }
-      }
+      if(aBackendControls.Draw(strActualRenderer))
+         bContinue=false;
       ImGui::Separator();
       ImGui::TextColored({.44F,.91F,.96F,1.0F},"WAVE EXPERIMENTS");
       bDirty = ImGui::Combo("Experiment",&iExperiment,arrExperiments.data(),
@@ -419,7 +400,10 @@ void Interactive(MesaDriver const theSelectedDriver,
          // between 25Hz presentation ticks while ImGui handles input each frame.
          auto const theGpuNow=std::chrono::steady_clock::now();
          if(!uLastTexture || theGpuNow-theLastGpuFrame>=std::chrono::milliseconds {40}) {
+            bool const bTimed=aGpuTimer.Begin();
             uLastTexture=theRenderer.Render(aVisual,iWidth,iHeight);
+            if(bTimed)
+               aGpuTimer.End();
             theLastGpuFrame=theGpuNow;
          }
          ImGui::Image(static_cast<ImTextureID>(uLastTexture),aPanel,{0,1},{1,0});
@@ -491,6 +475,9 @@ void Interactive(MesaDriver const theSelectedDriver,
          std::println("SHOWCASE|CAPTURE|{}|{}",bSaved?"PASS":"FAIL",strFilename);
          bSaveScreenshot=false;
       }
+      adecc::graphics::UpdateGpuCaption(aApp.Window(),
+         "Tensor Nebula / Wave Observatory",theSelectedDriver,
+         aGpuTimer.LastMilliseconds());
       aApp.EndFrame();
    }
 }
