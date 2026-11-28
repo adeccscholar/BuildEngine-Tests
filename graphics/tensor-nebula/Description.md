@@ -237,3 +237,11 @@ flowchart TD
 
 
 Headless `--verify` does not load OpenGL. Desktop verification accepts `--verify-gl --mesa-backend=d3d12 --mesa-adapter=nvidia` and records both the requested mode and actual renderer. Known software rasterizer fallback is reported as failed evidence, not successful GPU use.
+
+## Managed GPU backend controls (28 November 2026)
+
+The OpenGL application now includes official Dear ImGui combobox and an asynchronously measured GPU pass during actual field/terrain updates. The selectable managed Gallium paths are **Softpipe (CPU reference)** and **D3D12** with automatic, Intel or NVIDIA device preference. The active renderer must still be confirmed using the actual GL renderer string; a requested GPU name by itself is not evidence. Changing a backend starts a new process because existing SDL/WGL contexts cannot safely change Gallium drivers in place. The native window caption displays the most recently *completed GPU draw-pass duration* in milliseconds, or an explicit pending indication before the first sample. This is neither CPU simulation time nor full frame presentation time.
+
+The current Mesa 26.2.1 package compiles only `softpipe,d3d12`. The Zink/Vulkan choice is shown as **not built** and cannot be launched. Its performance is **[not verified]**. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
+
+The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain **[not verified] on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
