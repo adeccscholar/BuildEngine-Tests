@@ -8,6 +8,96 @@ A luminous, endlessly moving toroidal cathedral rises out of a spectral star fie
 
 This is **a native OpenGL visual laboratory** with DirectXMath CPU-side mathematics, not a Direct3D 12 swap-chain or an HLSL application. The renderer can request Mesa Gallium `softpipe` or `d3d12` at process start. A requested backend is not proof of GPU hardware use: the actual `GL_RENDERER` and measured times must be recorded. The D3D12 Gallium backend has passed native device-specific verification on Intel UHD Graphics and NVIDIA RTX 4000 Ada; testing other drivers and host machines remains necessary.
 
+## What the visualization is intended to show
+
+The central exhibit is **Living Geometry**: a continuously animated, luminous
+three-dimensional torus resembling a circular architectural structure. The ring
+has small sinusoidal ribs rather than a perfectly smooth surface. Its contours
+and apparent orientation change with the animation phase and the interactive
+orbit control. The ring is surrounded by spectral halo effects and small,
+procedurally generated star-like highlights on a predominantly dark
+blue-black background. This is a procedural scene, not a loaded mesh, image,
+video, or native Direct3D 12 draw.
+
+The original GLSL 3.30 fragment shader implements the entire visual scene.
+It performs signed-distance-field (SDF) **ray marching** independently for
+each pixel and uses up to **75 distance steps** per ray. An early hit occurs
+when the absolute surface distance falls below `0.006`; rays also stop beyond
+a travel distance of `12.0`. The camera begins at `(0, 0, 4.8)`.
+The torus has a major radius of `1.5` and a tube radius of `0.22`. The
+wave displacement has amplitude `0.065`; its angular frequency is selected
+by `9 + floor(uComplexity * 9)`, with an additional time-dependent phase.
+
+For a point \(\mathbf p=(x,y,z)\) in the transformed model coordinates,
+the signed-distance approximation is:
+
+\[
+d(\mathbf p,t) =
+\sqrt{\left(\sqrt{x^2+y^2}-1.5\right)^2+z^2}-0.22
++0.065\sin\left((9+\lfloor 9c\rfloor)
+\,\operatorname{atan2}(y,x)+0.55t\right),
+\]
+
+where \(c=\texttt{uComplexity}\) and \(t=\texttt{uTime}\).
+The shader additionally rotates the sample position as the scene evolves.
+This expression is a signed-distance **approximation** after modulation,
+so the sphere-tracing step is conservatively scaled rather than treated as
+an exact distance everywhere.
+
+### Visible effects and how they are produced
+
+| Visual feature | Implemented shader operation | What to look for |
+| --- | --- | --- |
+| Torus and ribs | Distance to a torus plus a sinusoidal angular displacement | A circular 3D structure with a corrugated surface |
+| Animated orientation | Rotations of sampled 3D points and orbit phase | The apparent ring geometry changes over time or when the orbit control moves |
+| Surface shading | Finite-difference SDF normal and directional diffuse lighting | Lit and shaded regions that reveal the three-dimensional form |
+| Spectral coloration | Three phase-shifted cosine channels in `spectrum()` | Cyan, blue, violet and warm color transitions rather than a flat material |
+| Glow | Distance-dependent exponential halo accumulated along the ray | Colored light surrounding the torus edges and nearby space |
+| Star-like points | Deterministic pseudo-random pattern in screen-space coordinates | Sparse bright points in the dark background |
+| Final tone mapping | `1 - exp(-1.3 * color)` followed by a power curve | Bright accents without a uniformly saturated white image |
+
+The halo is an **artistic screen-space accumulation** along ray-marching
+samples, not a physically simulated participating medium. The star pattern
+is likewise procedural and does not correspond to an astronomical dataset.
+
+### Expected result and visual acceptance
+
+When the interactive renderer works, the **GPU Scene** pane should display
+the colored, illuminated torus and its surrounding spectral field against
+the dark background. The separate left-hand ImGui pane should display
+the controls, actual renderer identity, and measured GL-pass duration.
+Changing **Lattice complexity** changes the rib structure; changing
+**DirectXMath orbit** alters the orientation parameter; **Animated light
+field** enables or pauses time-dependent scene animation.
+
+A completely black client area is **not** the intended output. In the
+reported pre-fix Softpipe run the title displayed
+`GPU pass 10528.868 ms` (approximately 10.53 seconds) while the window
+remained black. Source inspection found that the expensive full-resolution
+software ray marcher ran synchronously on the thread that also processed SDL
+events and submitted ImGui's draw data: a completed OpenGL time query did
+not prove that a window frame had actually been presented. The newly
+separated oneTBB/SDL-WGL Softpipe preview path described below is intended
+to address this; its first visible frame and UI responsiveness remain
+**[not verified]** until a new native visual test.
+
+### What this image does and does not validate
+
+DirectXMath provides CPU-side vector and matrix operations, including the
+interactive orbit transformation. The button **Verify DirectXMath** checks
+a 90-degree Z-axis rotation of `(2, 0, 0)`, its inverse round-trip, and the
+64-sample rolling-average/reset bookkeeping. It does **not** draw the torus,
+test a GPU, execute HLSL, or validate a Direct3D 12 swap chain.
+
+The visualization itself is drawn through **OpenGL 3.3** using the same
+GLSL shader for each selected managed Mesa backend: `softpipe` executes
+software rendering on the CPU, `d3d12` translates through Direct3D 12, and
+`zink` translates OpenGL through Vulkan. Backend selection is not proof
+of hardware acceleration: the actual `GL_RENDERER`, a completed image and
+comparable timings provide that evidence. The **interactive Softpipe
+160 x 90 preview** deliberately uses a smaller workload than the fixed
+**640 x 360 Full benchmark**; their absolute durations are not comparable.
+
 ## Computation and real GPU rendering
 
 The headless check calls `XMMatrixRotationZ`, `XMVector3TransformCoord`, `XMMatrixInverse` and `XMStoreFloat3` from the installed DirectXMath package, verifying a quarter-turn and inverse roundtrip. It never passes only a header-presence check.
