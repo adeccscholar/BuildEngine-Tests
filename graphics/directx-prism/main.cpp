@@ -1,5 +1,6 @@
 #include "../common/GraphicsDllImports.h"
 #include "../common/OpenGLShowcase.h"
+#include "../common/ManagedMesaControls.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
 
@@ -357,6 +358,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    bool bContinue=true;
    auto const theStart=std::chrono::steady_clock::now();
    int iFrames {};
+   adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
    std::vector<double> vecGpuSamples;
    std::uint64_t uLastSample {};
 
@@ -390,8 +392,8 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       ImGui::TextWrapped("%s",strRenderer.c_str());
       ImGui::Text("Last completed GPU pass: %.3f ms",aScene.GpuMilliseconds());
       ImGui::TextDisabled("GPU time is deferred; no synchronous query stall.");
-      ImGui::TextDisabled("Requested driver: %s",
-         tensor_nebula::arrMesaDrivers.at(static_cast<std::size_t>(theDriver)));
+      if(aBackendControls.Draw(strRenderer))
+         bContinue=false;
       ImGui::Separator();
       if(ImGui::Button("Verify DirectXMath"))
          VerifyMath();
@@ -431,6 +433,8 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       ImGui::End();
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-start",iFrames+1));
+      adecc::graphics::UpdateGpuCaption(aApp.Window(),
+         "DirectX Prism / Living Geometry",theDriver,aScene.GpuMilliseconds());
       aApp.EndFrame(bTraceFrame ? +[](std::string_view const svStage) {
          RecordDiagnostic(svStage);
       } : nullptr);
