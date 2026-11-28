@@ -9,6 +9,7 @@ adecc_package_current_root(FASTFLOAT_PACKAGE fast_float)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(GLEW_PACKAGE glew)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 list(PREPEND CMAKE_PREFIX_PATH "${SKIA_PACKAGE}")
@@ -60,9 +61,9 @@ list(APPEND _runtime_roots "${SKIA_PACKAGE}" "${TBB_PACKAGE}" "${OPENMP_PACKAGE}
 foreach(_target IN ITEMS geospatial_benchmark geospatial_viewer geospatial_terrain)
    if(_target STREQUAL "geospatial_terrain")
       adecc_test_install(${_target} RUNTIME_CLOSURE
-         PACKAGE_ROOTS ${_runtime_roots} "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+         PACKAGE_ROOTS ${_runtime_roots} "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
          TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-         DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
+         DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
    else()
       adecc_test_install(${_target}
          PACKAGE_ROOTS ${_runtime_roots}
