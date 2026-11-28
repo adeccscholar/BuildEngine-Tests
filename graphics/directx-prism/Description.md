@@ -38,8 +38,24 @@ flowchart LR
 
 ## Evidence and constraints
 
-`--verify` is headless and validates DirectXMath. `--verify-gl` opens a real desktop GL context and validates completion of GPU frames and a timer result. The `--benchmark-gl` mode records a warm-up followed by GPU-timer samples, reporting median and p95; it is the reproducible performance reference for later acceleration experiments. The default run requests software `softpipe` as a reproducible reference. `--mesa-backend=d3d12 --mesa-adapter=nvidia` (or `intel`) requests the experimental Gallium GPU route. The actual renderer must be inspected before claiming hardware execution.
+`--verify` is headless and validates DirectXMath. `--verify-gl` opens a real desktop GL context and validates completion of GPU frames and a timer result. The `--benchmark-gl` mode records a warm-up followed by GPU-timer samples, reporting median and p95; it is the reproducible performance reference for later acceleration experiments. The current default interactive run requests `d3d12`; `softpipe` remains an explicitly selectable CPU reference. `--mesa-backend=d3d12 --mesa-adapter=nvidia` (or `intel`) requests the experimental Gallium GPU route. The actual renderer must be inspected before claiming hardware execution.
 
-The application is **[not verified]** until C++Builder 13 BCC64X builds and native Windows visual checks complete. This new showcase has not changed existing working library contracts or older showcase sources.
+The native C++Builder 13 BCC64X GPU test and benchmark are **verified for the operator-tested Intel UHD and NVIDIA RTX 4000 Ada adapters**. Zink/Vulkan remains [not verified].
 
 [Build commands](build.md) · [Microsoft integration retrospective](/news/2026-11-28/) · [Showcase gallery](/showcases/)
+
+## Verified GPU acceleration and adapter selection — 28 November 2026
+
+DirectX Prism has now passed **both** the full 30-frame OpenGL/ImGui/WGL verification and the shader benchmark on the developer workstation, using Mesa 26.2.1 over D3D12 and a managed `dxil-validator@1.9.2609`. Intel UHD Graphics exposed OpenGL 4.1 / GLSL 4.10; NVIDIA RTX 4000 Ada Generation Laptop GPU exposed OpenGL 4.6 / GLSL 4.60. The GPU was selected by the actual DXGI adapter name and independently confirmed by `GL_RENDERER`.
+
+| Measured result | Intel UHD Graphics | NVIDIA RTX 4000 Ada Laptop GPU |
+| --- | ---: | ---: |
+| 30-frame OpenGL verification | PASS | PASS |
+| Benchmark samples | 105 | 210 |
+| Median completed GPU pass | 5.062 ms | 0.157 ms |
+| P95 completed GPU pass | 5.524 ms | 0.162 ms |
+| Benchmark exit code | 0 | 0 |
+
+NVIDIA's median shader-pass duration is **32.24× shorter**, and its P95 duration **34.10× shorter**, for these two observed runs. These are OpenGL timer-query GPU durations for this scene, not full frame times, and the sample counts differ. They do not establish CPU speedup or a Vulkan performance result. The diagnostic journey also established why the explicit DLL closure matters: Mesa's first shader synchronization failed until the official `DXIL.dll` validator was included; the first-adapter DXGI behavior then required a version-pinned Mesa adapter-selection patch.
+
+The interface will expose the requested backend and adapter separately from the *actual* renderer and display a live pass-time measurement in the native window title. Switching Gallium drivers must restart the executable before SDL/WGL context creation. `zink` denotes the OpenGL-to-Vulkan Gallium path, **not a completed Vulkan benchmark**: the current Mesa build contains `softpipe,d3d12` only, so Zink cannot be claimed as supported without rebuilding and validating that package.
