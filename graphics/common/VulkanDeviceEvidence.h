@@ -1,6 +1,6 @@
 #pragma once
 
-#include <windows.h>
+#include "ManagedVulkanLoader.h"
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 
@@ -48,17 +48,9 @@ struct VulkanDeviceEvidence final {
 \throw std::runtime_error On missing loader exports, Vulkan errors or no ICD devices.
 */
 [[nodiscard]] inline std::vector<VulkanDeviceEvidence> EnumerateManagedVulkanDevices() {
-   struct ModuleGuard final {
-      HMODULE hModule {LoadLibraryExW(
-         L"vulkan-1.dll",nullptr,LOAD_LIBRARY_SEARCH_APPLICATION_DIR)};
-      ~ModuleGuard() { if(hModule) FreeLibrary(hModule); }
-   } theModule;
-   if(!theModule.hModule)
-      throw std::runtime_error {std::format(
-         "Managed Vulkan loader not staged (Win32 error {})",GetLastError())};
-
+   ManagedVulkanModule const theModule;
    auto const fnGetProcAddr=reinterpret_cast<PFN_vkGetInstanceProcAddr>(
-      GetProcAddress(theModule.hModule,"vkGetInstanceProcAddr"));
+      theModule.Proc("vkGetInstanceProcAddr"));
    if(!fnGetProcAddr)
       throw std::runtime_error {"Managed Vulkan loader has no vkGetInstanceProcAddr"};
 

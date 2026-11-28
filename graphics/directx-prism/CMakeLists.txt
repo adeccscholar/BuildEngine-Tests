@@ -48,6 +48,21 @@ adecc_test_install(directx-prism RUNTIME_CLOSURE
    PACKAGE_ROOTS "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${VULKAN_HEADERS_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
    DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
+# Verify the installed consumer, not just the build-tree staging directory.
+# Fail the installation when the explicitly managed Vulkan DLL is absent.
+install(CODE [[
+   foreach(_required IN ITEMS
+      directx-prism.exe
+      vulkan-1.dll
+      opengl32.dll
+      libgallium_wgl.dll
+      dxil.dll)
+      if(NOT EXISTS "${CMAKE_INSTALL_PREFIX}/${_required}")
+         message(FATAL_ERROR
+            "DirectX Prism installed runtime incomplete: ${CMAKE_INSTALL_PREFIX}/${_required}")
+      endif()
+   endforeach()
+]])
 if(BUILD_TESTING)
    add_test(NAME DirectXPrismMath COMMAND "$<TARGET_FILE:directx-prism>" --verify)
    set_tests_properties(DirectXPrismMath PROPERTIES LABELS "native;directxmath;headless;showcase" TIMEOUT 30)

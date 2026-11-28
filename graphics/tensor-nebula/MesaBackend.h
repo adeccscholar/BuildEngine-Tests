@@ -1,7 +1,7 @@
 #pragma once
 
 #include <GL/glew.h>
-#include <windows.h>
+#include "../common/ManagedVulkanLoader.h"
 
 #include <array>
 #include <cstddef>
@@ -75,14 +75,8 @@ inline void SelectMesaBackend(MesaDriver const theDriver,
    if(theDriver==MesaDriver::zink) {
       // Do not accept the current Mesa build as sufficient evidence: the
       // Vulkan loader must be staged and expose vkGetInstanceProcAddr.
-      HMODULE const hVulkan=LoadLibraryExW(L"vulkan-1.dll",nullptr,
-         LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
-      if(!hVulkan)
-         throw std::runtime_error {
-            "Managed Vulkan loader missing: vulkan-1.dll must be staged"};
-      bool const bEntry=GetProcAddress(hVulkan,"vkGetInstanceProcAddr")!=nullptr;
-      FreeLibrary(hVulkan);
-      if(!bEntry)
+      adecc::graphics::ManagedVulkanModule const theModule;
+      if(!theModule.Proc("vkGetInstanceProcAddr"))
          throw std::runtime_error {
             "Managed Vulkan loader does not export vkGetInstanceProcAddr"};
    }

@@ -66,3 +66,49 @@ Vulkan devices are enumerated separately; a Zink PASS requires a matching
 physical Vulkan GPU name in the actual Zink OpenGL renderer.
 
 **[not verified]** Vulkan/Zink runtime and benchmark pending native BCC64X tests.
+
+
+## Diagnose: Vulkan Loader startup error 126
+
+Windows error 126 during LoadLibraryExW does **not** prove whether vulkan-1.dll
+itself is missing or whether one of its PE imports cannot be resolved.
+The application now checks the **exact executable directory** first and prints
+its expected loader path. If the file exists but loading fails, the diagnostic
+explicitly identifies the dependency-closure investigation, preserving the
+actual Win32 error. No PATH, unrelated SDK or system Vulkan DLL is substituted.
+
+Build and install the current native executable from the BuildEngine-Tests root
+using the already configured Release tree. Do not run an old installed EXE
+before the install step has completed:
+
+~~~bat
+cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+cmake --install ../build/Test/directx-prism/Release/cmake
+~~~
+
+Verify that the installed application and its managed loader are side by side:
+
+~~~bat
+dir ..\build\Test\directx-prism\Release\directx-prism.exe
+dir ..\build\Test\directx-prism\Release\vulkan-1.dll
+~~~
+
+The closure manifest is generated in the **build-tree runtime output**, not
+necessarily in the installed directory; absence beside the installed EXE is
+not itself a failure. For the authoritative manifest, use the location
+reported by the stage target below the Release CMake build tree.
+
+The install now validates the presence of directx-prism.exe, vulkan-1.dll,
+opengl32.dll, libgallium_wgl.dll and dxil.dll in the install prefix.
+If staging cannot find vulkan-1.dll in the active package, rebuild and
+verify vulkan-loader@1.4.368 in BuildEngine first; never copy an arbitrary
+Windows SDK or system Vulkan runtime as a workaround.
+
+Only after installation succeeds, run:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism.exe --probe-vulkan
+~~~
+
+**[not verified]** Requires a BCC64X Release build/install and actual
+Windows Vulkan ICD execution on the development machine.
