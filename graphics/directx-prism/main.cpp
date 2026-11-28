@@ -134,6 +134,44 @@ void main() {
 })";
 
 /**
+\brief Verifies the Windows DXIL validator used by Mesa's D3D12 shader path.
+\details Resolves only the application directory and Windows System32, without
+   probing PATH, SDK installations, or unrelated development environments.
+\returns True if DXIL.dll exports the required factory.
+\throw No C++ exception intentionally.
+*/
+bool InspectDxilValidator() noexcept {
+   HMODULE hValidator=LoadLibraryExW(L"DXIL.dll",nullptr,
+      LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+   if(!hValidator) {
+      RecordDiagnostic(std::format(
+         "SHOWCASE|DXIL|FAIL|module=DXIL.dll win32_error={}",GetLastError()));
+      return false;
+   }
+   std::array<wchar_t,MAX_PATH> arrPath {};
+   DWORD const uLength=GetModuleFileNameW(
+      hValidator,arrPath.data(),static_cast<DWORD>(arrPath.size()));
+   bool const bFactory=GetProcAddress(hValidator,"DxcCreateInstance")!=nullptr;
+   std::string strPath;
+   if(uLength>0 && uLength<arrPath.size()) {
+      int const iSize=WideCharToMultiByte(CP_UTF8,0,arrPath.data(),
+         static_cast<int>(uLength),nullptr,0,nullptr,nullptr);
+      if(iSize>0) {
+         strPath.resize(static_cast<std::size_t>(iSize));
+         WideCharToMultiByte(CP_UTF8,0,arrPath.data(),
+            static_cast<int>(uLength),strPath.data(),iSize,nullptr,nullptr);
+      }
+   }
+   RecordDiagnostic(std::format(
+      "SHOWCASE|DXIL|{}|module={} factory={}",
+      bFactory?"AVAILABLE":"INVALID",
+      strPath.empty()?"(unavailable)":strPath,
+      bFactory?"DxcCreateInstance":"missing"));
+   FreeLibrary(hValidator);
+   return bFactory;
+}
+
+/**
 \brief Runs a bounded GPU execution probe without drawing the ImGui interface.
 \details Distinguishes a basic D3D12 command submission failure from a shader
    execution failure. The original raymarching shader remains unchanged.
@@ -150,6 +188,10 @@ bool ProbeGpu(MesaDriver const theDriver, PreferredAdapter const theAdapter) {
    RecordDiagnostic("SHOWCASE|PROBE|context-complete");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    RecordDiagnostic(std::format("SHOWCASE|PROBE|renderer|{}",strRenderer));
+   if(theDriver==MesaDriver::d3d12 && !InspectDxilValidator()) {
+      RecordDiagnostic("SHOWCASE|RESULT|FAIL|Mesa DXIL validator unavailable");
+      return false;
+   }
 
    // A clear uses the GPU without the original scene or the ImGui draw loop.
    glBindFramebuffer(GL_FRAMEBUFFER,0);
