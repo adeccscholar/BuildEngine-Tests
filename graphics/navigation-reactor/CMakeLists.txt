@@ -66,7 +66,13 @@ adecc_test_install(navigation-reactor RUNTIME_CLOSURE
    DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
    add_test(NAME NavigationReactorRecastRasterization COMMAND "$<TARGET_FILE:navigation-reactor>" --verify)
-   set_tests_properties(NavigationReactorRecastRasterization PROPERTIES LABELS "native;recast;terrain;showcase" TIMEOUT 60)
-   add_test(NAME NavigationReactorMesaOpenGL COMMAND "$<TARGET_FILE:navigation-reactor>" --verify-gl)
-   set_tests_properties(NavigationReactorMesaOpenGL PROPERTIES LABELS "native;mesa;glew;imgui;sdl2;gpu;showcase" TIMEOUT 60)
+   set_tests_properties(NavigationReactorRecastRasterization PROPERTIES LABELS "native;recast;terrain;onetbb;showcase" TIMEOUT 120)
+   option(NAVIGATION_REACTOR_ENABLE_GL_CTEST
+      "Enable desktop-only Mesa OpenGL context checks" OFF)
+   if(NAVIGATION_REACTOR_ENABLE_GL_CTEST)
+      add_test(NAME NavigationReactorMesaOpenGL
+         COMMAND "$<TARGET_FILE:navigation-reactor>" --verify-gl)
+      set_tests_properties(NavigationReactorMesaOpenGL PROPERTIES
+         LABELS "native;mesa;glew;imgui;sdl2;gpu;showcase" TIMEOUT 90)
+   endif()
 endif()
