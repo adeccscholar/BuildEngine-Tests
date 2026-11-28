@@ -49,6 +49,14 @@ foreach(_file IN ITEMS "${_imgui_lib}" "${_imgui_backend}")
       message(FATAL_ERROR "Missing managed Dear ImGui DLL import: ${_file}")
    endif()
 endforeach()
+# Validate the real asynchronous oneTBB snapshot producer without a desktop.
+add_executable(galaxy_async_test async_test.cpp)
+set_property(TARGET galaxy_async_test PROPERTY CXX_SCAN_FOR_MODULES OFF)
+target_compile_features(galaxy_async_test PRIVATE cxx_std_23)
+target_link_libraries(galaxy_async_test PRIVATE galaxy_core TBB::tbb)
+adecc_test_install(galaxy_async_test
+   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${TBB_PACKAGE}"
+   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 add_executable(galaxy_viewer WIN32 viewer.cpp)
 set_property(TARGET galaxy_viewer PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(galaxy_viewer PRIVATE cxx_std_23)
@@ -72,7 +80,10 @@ if(BUILD_TESTING)
       COMMAND galaxy_benchmark 2048 12 4 6 1.35 0.32 0.45 0.09)
    add_test(NAME GalaxyBulgeOpenMP
       COMMAND galaxy_benchmark 2048 12 4 5 1.12 0.62 1.40 0.36)
+   add_test(NAME GalaxyAsyncSnapshotOpenMP
+      COMMAND galaxy_async_test)
    set_tests_properties(GalaxyDeterministicOpenMP
-      GalaxySpiralSixArmsOpenMP GalaxyBulgeOpenMP PROPERTIES
+      GalaxySpiralSixArmsOpenMP GalaxyBulgeOpenMP
+      GalaxyAsyncSnapshotOpenMP PROPERTIES
       LABELS "native;openmp;galaxy;reproducible" TIMEOUT 120)
 endif()
