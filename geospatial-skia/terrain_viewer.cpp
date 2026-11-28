@@ -1,291 +1,430 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
 #include "GeoData.h"
-#include "../graphics/common/NativeMesaSelector.h"
-#include <GL/glew.h>
-#include <SDL.h>
+#include "AsyncGeoTerrain.h"
+#include "GeoTerrainGL.h"
+#include "../graphics/common/OpenGLShowcase.h"
+#include "../graphics/common/ManagedMesaControls.h"
+#include "../graphics/common/MesaSelection.h"
+#include "../graphics/common/MesaRuntime.h"
+
 #include <windows.h>
-#include <shellapi.h>
-#include <shlobj.h>
 #include <commdlg.h>
+#include <shlobj.h>
+#include <shellapi.h>
+
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
-#include <cstdio>
+#include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <format>
 #include <memory>
-#include <string_view>
-#include <filesystem>
+#include <optional>
 #include <string>
-#include <vector>
-using namespace adecc::geo;
+
 namespace {
-struct Vertex {float x,y,z,h;};
-GLuint Shader(GLenum type,char const* source) {
-   GLuint shader=glCreateShader(type);
-   glShaderSource(shader,1,&source,nullptr);
-   glCompileShader(shader);
-   GLint status=0;glGetShaderiv(shader,GL_COMPILE_STATUS,&status);
-   if(!status) {
-      char log[2048]{};
-      glGetShaderInfoLog(shader,sizeof(log),nullptr,log);
-      OutputDebugStringA(log);glDeleteShader(shader);return 0;
-   }
-   return shader;
+using adecc::geo::AsyncGeoTerrain;
+using adecc::geo::GeoTerrainGL;
+using adecc::geo::Method;
+using adecc::geo::TerrainAppearance;
+using adecc::geo::TerrainSnapshot;
+
+/**
+\brief Opens the original native Windows data-file chooser.
+\returns User-approved file path, or an empty path when canceled.
+\throw Nothing intentionally.
+*/
+[[nodiscard]] std::filesystem::path ChooseFile() {
+   wchar_t wszFile[32768] {};
+   OPENFILENAMEW theDialog {};
+   theDialog.lStructSize=sizeof(theDialog);
+   theDialog.lpstrFile=wszFile;
+   theDialog.nMaxFile=32768;
+   theDialog.lpstrFilter=L"Address data (*.dat;*.txt)\0*.dat;*.txt\0All files\0*.*\0";
+   theDialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST;
+   return GetOpenFileNameW(&theDialog)?
+      std::filesystem::path(wszFile):std::filesystem::path{};
 }
-GLuint CreateProgram() {
-   char const* vertex=R"GLSL(#version 330 core
-layout(location=0) in vec3 position;
-layout(location=1) in float heightValue;
-uniform float yaw;
-uniform float pitch;
-uniform float distance;
-uniform float aspect;
-out float heightColor;
-out vec3 normalColor;
-void main() {
-   float cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
-   // World axes: x=East, y=North, z=address-density height (up).
-   vec3 p=vec3(position.x*cy-position.y*sy,position.x*sy+position.y*cy,position.z);
-   float screenY=p.y*cp+p.z*sp;
-   float viewDepth=p.y*sp-p.z*cp;
-   float depth=max(1.0,distance-viewDepth);
-   float nearPlane=0.1,farPlane=250.0;
-   float clipZ=((farPlane+nearPlane)/(farPlane-nearPlane))*depth-
-      (2.0*farPlane*nearPlane)/(farPlane-nearPlane);
-   gl_Position=vec4(1.7*p.x/aspect,1.7*screenY,clipZ,depth);
-   heightColor=heightValue;
-   normalColor=position;
+
+/**
+\brief Opens a native folder chooser for CompareTest hierarchy roots.
+\returns User-approved directory path, or empty on cancel.
+\throw Nothing intentionally.
+*/
+[[nodiscard]] std::filesystem::path ChooseDirectory() {
+   BROWSEINFOW theDialog {};
+   theDialog.lpszTitle=
+      L"Choose CompareTest hierarchy root containing city directories";
+   theDialog.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
+   PIDLIST_ABSOLUTE const pResult=SHBrowseForFolderW(&theDialog);
+   if(!pResult)
+      return {};
+   wchar_t wszDirectory[MAX_PATH] {};
+   bool const bOk=SHGetPathFromIDListW(pResult,wszDirectory)!=FALSE;
+   CoTaskMemFree(pResult);
+   return bOk?std::filesystem::path(wszDirectory):
+      std::filesystem::path{};
 }
-)GLSL";
-   char const* fragment=R"GLSL(#version 330 core
-in float heightColor;
-in vec3 normalColor;
-out vec4 pixel;
-void main() {
-   float h=clamp(heightColor,0.0,1.0);
-   vec3 low=vec3(0.035,0.15,0.30);
-   vec3 mid=vec3(0.12,0.66,0.61);
-   vec3 high=vec3(0.97,0.68,0.27);
-   vec3 top=vec3(0.99,0.88,0.69);
-   vec3 c=h<0.40?mix(low,mid,h/0.4):
-      h<0.80?mix(mid,high,(h-0.4)/0.4):mix(high,top,(h-0.8)/0.2);
-   pixel=vec4(c,1.0);
-}
-)GLSL";
-   GLuint vs=Shader(GL_VERTEX_SHADER,vertex),fs=Shader(GL_FRAGMENT_SHADER,fragment);
-   if(!vs||!fs)return 0;
-   GLuint prog=glCreateProgram();
-   glAttachShader(prog,vs);glAttachShader(prog,fs);glLinkProgram(prog);
-   glDeleteShader(vs);glDeleteShader(fs);
-   GLint status=0;glGetProgramiv(prog,GL_LINK_STATUS,&status);
-   if(!status){glDeleteProgram(prog);return 0;}
-   return prog;
-}
-}
-int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR const pszArgs,int) {
-   adecc::graphics::MesaSelection aSelection {};
-   try {
-      aSelection=adecc::graphics::ParseMesaSelection(pszArgs);
-      tensor_nebula::SelectMesaBackend(aSelection.theDriver,aSelection.theAdapter);
-   }
-   catch(std::exception const& aError) {
-      MessageBoxA(nullptr,aError.what(),"GeoSpatial Mesa selection",MB_OK|MB_ICONERROR);
-      return 10;
-   }
-   int argc=0;
-   LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
-   std::filesystem::path initial;
-   if(argv && argc>1) {
-      for(int i=1;i<argc;++i) {
-         std::wstring_view const svArg {argv[i]};
-         if(svArg.starts_with(L"--mesa-backend=") ||
-            svArg.starts_with(L"--mesa-adapter="))
-            continue;
-         initial=argv[i];
-         break;
-      }
-   }
-   if(argv)LocalFree(argv);
-   Dataset dataset;
-   std::filesystem::path currentPath;
-   Bounds bounds{};
-   constexpr int gridW=256,gridH=192;
-   Terrain terrain;
-   std::vector<Vertex> vertices;
-   std::vector<std::uint32_t> indices;
-   indices.reserve((gridW-1)*(gridH-1)*6);
-   for(int y=0;y<gridH-1;++y)for(int x=0;x<gridW-1;++x) {
-      auto const a=static_cast<std::uint32_t>(y*gridW+x);
-      indices.insert(indices.end(),{a,a+gridW,a+1,a+1,a+gridW,a+gridW+1});
-   }
-   auto build=[&](std::filesystem::path const& source) {
-      bool const directory=std::filesystem::is_directory(source);
-      Dataset next=directory?LoadDirectory(source.string(),true):Load(source.string(),true);
-      Bounds const nextBounds=ProjectBounds(next.points,true);
-      Terrain nextTerrain=BuildTerrain(next.points,nextBounds,gridW,gridH,2.8,
-         Method::OpenMP,8);
-      std::vector<Vertex> nextVertices;
-      nextVertices.reserve(gridW*gridH);
-      for(int y=0;y<gridH;++y)for(int x=0;x<gridW;++x) {
-         float const normalized=nextTerrain.peak>0?
-            nextTerrain.heightField[static_cast<std::size_t>(y)*gridW+x]/nextTerrain.peak:0;
-         nextVertices.push_back({(x/(gridW-1.0f)-0.5f)*16.0f,
-            (0.5f-y/(gridH-1.0f))*12.0f,
-            5.0f*std::sqrt((std::max)(0.0f,normalized)),normalized});
-      }
-      dataset=std::move(next);
-      bounds=nextBounds;
-      terrain=std::move(nextTerrain);
-      vertices=std::move(nextVertices);
-      currentPath=source;
+
+/**
+\brief Starts the 3D density laboratory using the existing managed Mesa DLL.
+\details Only mathematical data processing occurs on oneTBB/OpenMP workers.
+   SDL/ImGui and GL remain on the UI thread. Without input the startup scene
+   is a clearly labeled deterministic synthetic demonstration.
+\param theSelection Mesa driver and adapter parsed before creating WGL.
+\param theInitial Optional genuine user input file or hierarchy root.
+\returns Nothing.
+\throw std::exception On GL or numerical setup failures.
+*/
+void Interactive(adecc::graphics::MesaSelection const& theSelection,
+   std::filesystem::path const& theInitial) {
+   OpenGLShowcase aApp {"BuildEngine | GeoSpatial / Density Observatory",
+      ADECC_MESA_OPENGL_DLL,1540,930};
+   GeoTerrainGL theRenderer;
+   adecc::graphics::GpuPassTimer theGpuTimer;
+   adecc::graphics::MesaBackendControls theBackendControls(
+      theSelection.theDriver,theSelection.theAdapter);
+   AsyncGeoTerrain theWorker;
+
+   GLubyte const* const pRenderer=glGetString(GL_RENDERER);
+   std::string const strRenderer=pRenderer?
+      reinterpret_cast<char const*>(pRenderer):"Unknown OpenGL renderer";
+   bool const bSoftpipe=
+      theSelection.theDriver==tensor_nebula::MesaDriver::softpipe;
+
+   std::filesystem::path theDataPath=theInitial;
+   bool bSynthetic=theInitial.empty();
+   double flSigma=2.8;
+   int iMethod=2;
+   int iThreads=std::clamp(SDL_GetCPUCount()-2,1,16);
+   TerrainAppearance theAppearance;
+   bool bSettingsOpen=true;
+   bool bRunning=true;
+   bool bContours=true;
+   bool bPendingChange=false;
+   float flYaw=.22F;
+   float flPitch=.58F;
+   float flDistance=26.0F;
+   float flPanX {},flPanY {};
+   int iHardwareScale=0;
+   constexpr std::array<float,3> arrScale {1.0F,1.5F,2.0F};
+   constexpr std::array<char const*,3> arrQuality {
+      "100% / native pixels","150% / supersampled","200% / supersampled"
    };
-   if(!initial.empty()) {
-      try {build(initial);}
-      catch(std::exception const& e) {MessageBoxA(nullptr,e.what(),"Loading failed",MB_ICONERROR);}
-   }
-   SDL_SetMainReady();
-   if(SDL_Init(SDL_INIT_VIDEO)!=0)return 4;
-   if(SDL_GL_LoadLibrary(ADECC_MESA_OPENGL_DLL)!=0) {
-      SDL_Quit();
-      return 11;
-   }
-   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
-   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
-   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
-   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
-   SDL_Window* window=SDL_CreateWindow("GeoSpatial Density Terrain",
-      SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1280,850,
-      SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);
-   if(!window){SDL_Quit();return 5;}
-   SDL_GLContext context=SDL_GL_CreateContext(window);
-   if(!context){SDL_DestroyWindow(window);SDL_Quit();return 6;}
-   glewExperimental=GL_TRUE;
-   if(glewInit()!=GLEW_OK){SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 7;}
-   glGetError();
-   adecc::graphics::NativeMesaSelector aBackendSelector(
-      window,aSelection.theDriver,aSelection.theAdapter);
-   auto pGpuTimer=std::make_unique<adecc::graphics::GpuPassTimer>();
-   GLuint program=CreateProgram();
-   if(!program){SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 8;}
-   GLuint vao=0,vbo=0,ibo=0;
-   glGenVertexArrays(1,&vao);glBindVertexArray(vao);
-   glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);
-   glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(Vertex),vertices.data(),GL_DYNAMIC_DRAW);
-   glGenBuffers(1,&ibo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ibo);
-   glBufferData(GL_ELEMENT_ARRAY_BUFFER,indices.size()*sizeof(std::uint32_t),indices.data(),GL_STATIC_DRAW);
-   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
-   glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),
-      reinterpret_cast<void*>(3*sizeof(float)));
-   glEnableVertexAttribArray(0);glEnableVertexAttribArray(1);
-   glEnable(GL_DEPTH_TEST);
-   float yaw=0.22f,pitch=0.58f,distance=24.0f;
-   bool running=true,dragging=false;
-   std::string renderer=reinterpret_cast<char const*>(glGetString(GL_RENDERER));
-   auto upload=[&]() {
-      glBindBuffer(GL_ARRAY_BUFFER,vbo);
-      glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(Vertex),
-         vertices.data(),GL_DYNAMIC_DRAW);
-      char title[512];
-      std::snprintf(title,sizeof(title),
-         "GeoSpatial Terrain | %zu addresses | %s | %.1f ms | F=flat D=directory L=reload | %s",
-         dataset.points.size(),currentPath.empty()?"No data":
-         std::filesystem::is_directory(currentPath)?"hierarchy":"flat file",
-         terrain.buildMs,renderer.c_str());
-      SDL_SetWindowTitle(window,title);
+   constexpr std::array<char const*,3> arrMethods {
+      "Serial reference","oneTBB","LLVM OpenMP"
    };
-   upload();
-   auto selectFile=[&]() -> std::filesystem::path {
-      wchar_t filename[32768]{};
-      OPENFILENAMEW dialog{};
-      dialog.lStructSize=sizeof(dialog);dialog.lpstrFile=filename;
-      dialog.nMaxFile=32768;
-      dialog.lpstrFilter=L"CompareTest data (*.dat)\0*.dat\0All files\0*.*\0";
-      dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST;
-      return GetOpenFileNameW(&dialog)?std::filesystem::path(filename):std::filesystem::path{};
+   constexpr std::array<char const*,3> arrPalettes {
+      "Ocean / jade / amber","Ocean / aurora","Plasma / topaz"
    };
-   auto selectDirectory=[&]() -> std::filesystem::path {
-      BROWSEINFOW info{};
-      info.lpszTitle=L"Select the CompareTest hierarchy ROOT (contains city directories)";
-      info.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
-      PIDLIST_ABSOLUTE selected=SHBrowseForFolderW(&info);
-      if(!selected)return {};
-      wchar_t name[MAX_PATH]{};
-      bool const ok=SHGetPathFromIDListW(selected,name)!=FALSE;
-      CoTaskMemFree(selected);
-      return ok?std::filesystem::path(name):std::filesystem::path{};
-   };
-   SDL_GL_SetSwapInterval(1);
-   SDL_EventState(SDL_DROPFILE,SDL_ENABLE);
-   while(running) {
-      aBackendSelector.Layout();
-      if(aBackendSelector.Poll())
-         running=false;
-      SDL_Event event;
-      while(SDL_PollEvent(&event)) {
-         if(event.type==SDL_DROPFILE) {
-            try {build(std::filesystem::path(event.drop.file));upload();}
-            catch(std::exception const& e){MessageBoxA(nullptr,e.what(),"Load failed",MB_ICONERROR);}
-            SDL_free(event.drop.file);
-         }
-         if(event.type==SDL_QUIT)running=false;
-         if(event.type==SDL_MOUSEBUTTONDOWN&&event.button.button==SDL_BUTTON_LEFT)dragging=true;
-         if(event.type==SDL_MOUSEBUTTONUP&&event.button.button==SDL_BUTTON_LEFT)dragging=false;
-         if(event.type==SDL_MOUSEMOTION&&dragging) {
-            yaw+=event.motion.xrel*0.008f;
-            pitch=(std::clamp)(pitch+event.motion.yrel*0.006f,0.0f,1.48f);
-         }
-         if(event.type==SDL_MOUSEWHEEL&&event.wheel.y)
-            distance=(std::clamp)(distance*std::pow(0.88f,static_cast<float>(event.wheel.y)),9.0f,90.0f);
-         if(event.type==SDL_KEYDOWN) {
-            if(event.key.repeat==0 && event.key.keysym.sym==SDLK_F11)
-               SDL_SetWindowFullscreen(window,
-                  (SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN_DESKTOP)?
-                     0:SDL_WINDOW_FULLSCREEN_DESKTOP);
-            if(event.key.repeat==0 && event.key.keysym.sym==SDLK_F1)
-               SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,
-                  "About GeoSpatial Terrain",
-                  "adecc Scholar | GeoSpatial Terrain\n"
-                  "C++23 / SDL2 / OpenGL / oneTBB / OpenMP\n"
-                  "Synthetic terrain from spatial density.\n"
-                  "F1: About    F11: Fullscreen / windowed",window);
-            if(event.key.keysym.sym==SDLK_ESCAPE)running=false;
-            if(event.key.keysym.sym==SDLK_f || event.key.keysym.sym==SDLK_d ||
-               event.key.keysym.sym==SDLK_l) {
-               try {
-                  auto const path=event.key.keysym.sym==SDLK_f?selectFile():
-                     event.key.keysym.sym==SDLK_d?selectDirectory():currentPath;
-                  if(!path.empty()){build(path);upload();}
-               } catch(std::exception const& e) {
-                  MessageBoxA(nullptr,e.what(),"Load failed",MB_ICONERROR);
-               }
+   std::shared_ptr<TerrainSnapshot const> pDisplayed;
+   std::string strError;
+   std::uint64_t uLatestRequest=theWorker.RequestBuild(
+      theDataPath,flSigma,static_cast<Method>(iMethod),iThreads,bSynthetic);
+   std::uint64_t uAccepted {};
+   auto theLastEdit=std::chrono::steady_clock::now();
+
+   while(bRunning && aApp.Running()) {
+      aApp.BeginFrame();
+      if(auto pNew=theWorker.TakeCompleted()) {
+         if(pNew->uRevision==uLatestRequest) {
+            if(!pNew->strError.empty())
+               strError=pNew->strError;
+            else {
+               theRenderer.Upload(*pNew);
+               pDisplayed=std::move(pNew);
+               uAccepted=pDisplayed->uRevision;
+               strError.clear();
             }
-            if(event.key.keysym.sym==SDLK_1){yaw=0;pitch=0.0f;}
-            if(event.key.keysym.sym==SDLK_2){yaw=0;pitch=1.42f;}
-            if(event.key.keysym.sym==SDLK_3){yaw=0.22f;pitch=0.58f;distance=24;}
          }
       }
-      int w=0,h=0;SDL_GL_GetDrawableSize(window,&w,&h);
-      glViewport(0,0,w,h);
-      glClearColor(0.008f,0.014f,0.036f,1.0f);
-      glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-      glUseProgram(program);
-      glUniform1f(glGetUniformLocation(program,"yaw"),yaw);
-      glUniform1f(glGetUniformLocation(program,"pitch"),pitch);
-      glUniform1f(glGetUniformLocation(program,"distance"),distance);
-      glUniform1f(glGetUniformLocation(program,"aspect"),
-         static_cast<float>(w)/(std::max)(1,h));
-      glBindVertexArray(vao);
-      bool const bTimed=pGpuTimer->Begin();
-      glDrawElements(GL_TRIANGLES,static_cast<GLsizei>(indices.size()),GL_UNSIGNED_INT,nullptr);
-      if(bTimed)
-         pGpuTimer->End();
-      adecc::graphics::UpdateGpuCaption(window,"GeoSpatial Density Terrain",
-         aSelection.theDriver,*pGpuTimer);
-      SDL_GL_SwapWindow(window);
+
+      ImGuiIO const& theIO=ImGui::GetIO();
+      float const flW=std::max(1.0F,theIO.DisplaySize.x);
+      float const flH=std::max(1.0F,theIO.DisplaySize.y);
+      constexpr float flToolbar=54.0F;
+      constexpr float flMargin=10.0F;
+      constexpr float flGutter=8.0F;
+      float const flSidebar=bSettingsOpen?
+         std::min(405.0F,std::max(290.0F,flW*.32F)):0.0F;
+      ImVec2 const aOrigin {flMargin,flToolbar+flMargin};
+      ImVec2 const aSize {
+         std::max(1.0F,flW-2.0F*flMargin-
+            (bSettingsOpen?flSidebar+flGutter:0.0F)),
+         std::max(1.0F,flH-flToolbar-2.0F*flMargin)
+      };
+      ImVec2 const aEnd {aOrigin.x+aSize.x,aOrigin.y+aSize.y};
+
+      ImGui::SetNextWindowPos({0.0F,0.0F});
+      ImGui::SetNextWindowSize(theIO.DisplaySize);
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0.0F,0.0F});
+      ImGui::Begin("GeoSpatial Observatory stage",nullptr,
+         ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|
+         ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoSavedSettings|
+         ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+      ImGui::PopStyleVar();
+      ImDrawList* const pDraw=ImGui::GetWindowDrawList();
+      pDraw->AddRectFilled({0.0F,0.0F},{flW,flToolbar},
+         IM_COL32(6,20,39,255));
+      pDraw->AddText({20.0F,18.0F},IM_COL32(109,234,235,255),
+         "GEOSPATIAL / DENSITY OBSERVATORY");
+      ImGui::SetCursorScreenPos({flW-58.0F,8.0F});
+      if(ImGui::InvisibleButton("##geospatial-settings-toggle",{46.0F,36.0F}))
+         bSettingsOpen=!bSettingsOpen;
+      ImVec2 const aMenuMin=ImGui::GetItemRectMin();
+      ImVec2 const aMenuMax=ImGui::GetItemRectMax();
+      pDraw->AddRectFilled(aMenuMin,aMenuMax,
+         ImGui::IsItemHovered()?IM_COL32(45,105,123,255):
+            IM_COL32(23,62,85,255),6.0F);
+      for(int i=0;i<3;++i) {
+         float const y=aMenuMin.y+10.5F+i*7.5F;
+         pDraw->AddLine({aMenuMin.x+12.0F,y},{aMenuMin.x+34.0F,y},
+            IM_COL32(235,253,253,255),2.5F);
+      }
+
+      ImGui::SetCursorScreenPos(aOrigin);
+      ImGui::InvisibleButton("##geospatial-viewport",aSize,
+         ImGuiButtonFlags_MouseButtonLeft|ImGuiButtonFlags_MouseButtonRight);
+      bool const bHovered=ImGui::IsItemHovered();
+      bool const bActive=ImGui::IsItemActive();
+      if(bActive && bHovered &&
+         ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+         flYaw+=theIO.MouseDelta.x*.007F;
+         flPitch=std::clamp(flPitch+theIO.MouseDelta.y*.005F,
+            .05F,1.48F);
+      }
+      if(bActive && bHovered &&
+         ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+         flPanX+=theIO.MouseDelta.x*.02F;
+         flPanY-=theIO.MouseDelta.y*.02F;
+      }
+      if(bHovered && theIO.MouseWheel!=0.0F)
+         flDistance=std::clamp(
+            flDistance*std::pow(.88F,theIO.MouseWheel),9.0F,95.0F);
+
+      if(pDisplayed) {
+         float const flDpiX=std::max(1.0F,theIO.DisplayFramebufferScale.x);
+         float const flDpiY=std::max(1.0F,theIO.DisplayFramebufferScale.y);
+         float const flScale=bSoftpipe?1.0F:
+            arrScale[static_cast<std::size_t>(iHardwareScale)];
+         float const flSoftware=std::min({
+            1.0F,320.0F/std::max(1.0F,aSize.x),
+            180.0F/std::max(1.0F,aSize.y)
+         });
+         int const iRW=bSoftpipe?
+            std::max(1,static_cast<int>(aSize.x*flSoftware)):
+            std::clamp(static_cast<int>(std::ceil(aSize.x*flDpiX*flScale)),
+               1,4096);
+         int const iRH=bSoftpipe?
+            std::max(1,static_cast<int>(aSize.y*flSoftware)):
+            std::clamp(static_cast<int>(std::ceil(aSize.y*flDpiY*flScale)),
+               1,4096);
+         bool const bTimed=theGpuTimer.Begin();
+         GLuint const uTexture=theRenderer.Render(iRW,iRH,
+            theAppearance,flYaw,flPitch,flDistance,flPanX,flPanY);
+         if(bTimed)
+            theGpuTimer.End();
+         pDraw->AddImage(static_cast<ImTextureID>(uTexture),aOrigin,aEnd,
+            {0.0F,1.0F},{1.0F,0.0F});
+      }
+      else {
+         pDraw->AddRectFilled(aOrigin,aEnd,IM_COL32(5,13,29,255));
+         pDraw->AddText({aOrigin.x+26.0F,aOrigin.y+28.0F},
+            IM_COL32(196,228,238,255),
+            "Preparing Gaussian-smoothed density with oneTBB / OpenMP...");
+      }
+      pDraw->AddRectFilled({aOrigin.x+10.0F,aEnd.y-35.0F},
+         {std::min(aOrigin.x+610.0F,aEnd.x-3.0F),aEnd.y-7.0F},
+         IM_COL32(6,17,35,206),5.0F);
+      pDraw->AddText({aOrigin.x+20.0F,aEnd.y-29.0F},
+         IM_COL32(217,236,247,255),
+         "Left drag: orbit | Right drag: pan | Wheel: zoom | F11: fullscreen");
+      if(pDisplayed && pDisplayed->bSynthetic)
+         pDraw->AddText({aOrigin.x+24.0F,aOrigin.y+22.0F},
+            IM_COL32(255,187,106,255),
+            "SYNTHETIC EXAMPLE / NOT REAL GEOGRAPHIC ADDRESSES");
+      ImGui::End();
+
+      if(bSettingsOpen) {
+         ImGui::SetNextWindowPos({aEnd.x+flGutter,aOrigin.y});
+         ImGui::SetNextWindowSize({flSidebar,aSize.y});
+         ImGui::Begin("Geospatial settings",nullptr,
+            ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|
+            ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoCollapse);
+         ImGui::TextColored({.33F,.91F,.93F,1.0F},
+            "GEO / NUMERICAL DENSITY ANALYSIS");
+         ImGui::TextDisabled("Hide controls with the top-right three-line icon.");
+         if(theBackendControls.Draw(strRenderer))
+            bRunning=false;
+         ImGui::SeparatorText("INPUT AND SCIENTIFIC DATA");
+         ImGui::TextWrapped("Source: %s",bSynthetic?
+            "Synthetic demonstration, no measured addresses":
+            theDataPath.string().c_str());
+         if(ImGui::Button("Open address file")) {
+            auto const theSelected=ChooseFile();
+            if(!theSelected.empty()) {
+               theDataPath=theSelected;
+               bSynthetic=false;
+               bPendingChange=true;
+            }
+         }
+         ImGui::SameLine();
+         if(ImGui::Button("Open hierarchy")) {
+            auto const theSelected=ChooseDirectory();
+            if(!theSelected.empty()) {
+               theDataPath=theSelected;
+               bSynthetic=false;
+               bPendingChange=true;
+            }
+         }
+         if(ImGui::Button("Synthetic test data")) {
+            bSynthetic=true;
+            bPendingChange=true;
+         }
+         ImGui::SameLine();
+         if(ImGui::Button("Reload/recalculate"))
+            bPendingChange=true;
+         ImGui::TextDisabled("Elevation encodes address density, not altitude.");
+         ImGui::SeparatorText("GAUSSIAN DENSITY");
+         float flSigmaEdit=static_cast<float>(flSigma);
+         if(ImGui::SliderFloat("Gaussian sigma (cells)",&flSigmaEdit,
+            .7F,9.0F,"%.2f")) {
+            flSigma=flSigmaEdit;
+            bPendingChange=true;
+         }
+         if(ImGui::Combo("Compute implementation",&iMethod,
+            arrMethods.data(),static_cast<int>(arrMethods.size())))
+            bPendingChange=true;
+         if(ImGui::SliderInt("OpenMP workers",&iThreads,1,16))
+            bPendingChange=true;
+         if(pDisplayed) {
+            ImGui::Text("Addresses: %zu | Rejected: %zu",
+               pDisplayed->uAddresses,pDisplayed->uRejected);
+            ImGui::Text("Grid: %d x %d | Peak %.5f",
+               pDisplayed->iGridWidth,pDisplayed->iGridHeight,
+               pDisplayed->flPeak);
+            ImGui::Text("Source load: %.2f ms | Smoothing: %.2f ms",
+               pDisplayed->flReadMs,pDisplayed->flBuildMs);
+         }
+         ImGui::Text("Revision: requested %llu / accepted %llu",
+            static_cast<unsigned long long>(uLatestRequest),
+            static_cast<unsigned long long>(uAccepted));
+         if(!strError.empty())
+            ImGui::TextWrapped("Input processing error: %s",strError.c_str());
+
+         ImGui::SeparatorText("3D GRAPHICS EFFECTS");
+         ImGui::Combo("Height palette",&theAppearance.iPalette,
+            arrPalettes.data(),static_cast<int>(arrPalettes.size()));
+         ImGui::SliderFloat("Visual height",&theAppearance.flElevation,
+            .15F,3.0F,"%.2fx");
+         ImGui::Checkbox("Iso-density contours",&theAppearance.bContours);
+         if(theAppearance.bContours) {
+            ImGui::SliderFloat("Contour interval",&theAppearance.flContourSpacing,
+               .035F,.35F,"%.3f");
+            ImGui::SliderFloat("Contour intensity",
+               &theAppearance.flContourStrength,0.0F,1.0F,"%.2f");
+         }
+         ImGui::Checkbox("Wireframe overlay",&theAppearance.bWireframe);
+         ImGui::SliderFloat("Light azimuth",&theAppearance.flLightAzimuth,
+            -3.14F,3.14F);
+         ImGui::SliderFloat("Light elevation",&theAppearance.flLightElevation,
+            .0F,1.57F);
+         ImGui::SliderFloat("Ambient light",&theAppearance.flAmbient,
+            .05F,.90F);
+         ImGui::SliderFloat("Atmospheric haze",&theAppearance.flFog,
+            0.0F,1.0F);
+         ImGui::SliderFloat("Exposure",&theAppearance.flExposure,
+            .4F,2.4F);
+
+         ImGui::SeparatorText("CAMERA AND BACKEND");
+         ImGui::SliderFloat("Yaw",&flYaw,-3.14F,3.14F);
+         ImGui::SliderFloat("Pitch",&flPitch,.05F,1.48F);
+         ImGui::SliderFloat("Distance",&flDistance,9.0F,95.0F);
+         if(ImGui::Button("Reset camera")) {
+            flYaw=.22F;flPitch=.58F;flDistance=26.0F;
+            flPanX=flPanY=0;
+         }
+         if(bSoftpipe)
+            ImGui::TextDisabled("Softpipe: 320 x 180 CPU pixel preview.");
+         else
+            ImGui::Combo("Hardware render resolution",&iHardwareScale,
+               arrQuality.data(),static_cast<int>(arrQuality.size()));
+         ImGui::Text("GL pass (last 64): %.3f ms",
+            theGpuTimer.AverageMilliseconds());
+         ImGui::TextWrapped("Actual GL_RENDERER: %s",strRenderer.c_str());
+         ImGui::End();
+      }
+      if(bPendingChange &&
+         std::chrono::steady_clock::now()-theLastEdit>=
+            std::chrono::milliseconds {120}) {
+         uLatestRequest=theWorker.RequestBuild(theDataPath,flSigma,
+            static_cast<Method>(iMethod),iThreads,bSynthetic);
+         bPendingChange=false;
+         theLastEdit=std::chrono::steady_clock::now();
+      }
+      adecc::graphics::UpdateGpuCaption(aApp.Window(),
+         std::format("GeoSpatial Density | {} | {} points | {}",
+            bSynthetic?"synthetic preview":"input data",
+            pDisplayed?pDisplayed->uAddresses:0,
+            iMethod==0?"Serial":iMethod==1?"oneTBB":"OpenMP"),
+         theSelection.theDriver,theGpuTimer);
+      aApp.EndFrame();
    }
-   pGpuTimer.reset();
-   glDeleteBuffers(1,&ibo);glDeleteBuffers(1,&vbo);
-   glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
-   SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();
-   return 0;
+}
+
+/**
+\brief Windows entrypoint for the BuildEngine managed Mesa GeoSpatial terrain.
+\details Parses backend selection before opening WGL; optional source path
+   is accepted only after consuming explicit Mesa arguments.
+\param hInstance Executable module.
+\param hPrevious Previous instance (unused).
+\param pszArguments WinMain arguments without executable path.
+\param iShow Window show hint.
+\returns Zero after normal termination; nonzero on startup failure.
+\throw Nothing to Windows.
+*/
+int WINAPI RunWinMain([[maybe_unused]] HINSTANCE const hInstance,
+   [[maybe_unused]] HINSTANCE const hPrevious,
+   char const* const pszArguments,[[maybe_unused]] int const iShow) {
+   try {
+      auto const theSelection=adecc::graphics::ParseMesaSelection(pszArguments);
+      tensor_nebula::SelectMesaBackend(
+         theSelection.theDriver,theSelection.theAdapter);
+      std::filesystem::path theInitial;
+      int iCount {};
+      LPWSTR* const pArgs=CommandLineToArgvW(GetCommandLineW(),&iCount);
+      if(pArgs) {
+         for(int i=1;i<iCount;++i) {
+            std::wstring_view const svArgument=pArgs[i];
+            if(svArgument.starts_with(L"--mesa-backend=") ||
+               svArgument.starts_with(L"--mesa-adapter="))
+               continue;
+            theInitial=pArgs[i];
+            break;
+         }
+         LocalFree(pArgs);
+      }
+      SDL_SetMainReady();
+      Interactive(theSelection,theInitial);
+      return 0;
+   }
+   catch(std::exception const& theError) {
+      MessageBoxA(nullptr,theError.what(),"GeoSpatial Density Observatory",
+         MB_OK|MB_ICONERROR);
+      return 1;
+   }
+}
+} // namespace
+
+extern "C" {
+   __declspec(dllexport) unsigned long NvOptimusEnablement=1UL;
+   __declspec(dllexport) int AmdPowerXpressRequestHighPerformance=1;
+}
+
+int WINAPI WinMain(HINSTANCE const hInstance,HINSTANCE const hPrevious,
+   LPSTR const pszArguments,int const iShow) {
+   return RunWinMain(hInstance,hPrevious,pszArguments,iShow);
 }
