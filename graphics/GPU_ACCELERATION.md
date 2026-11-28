@@ -44,3 +44,18 @@ The new measurements in DirectX Prism are a reference instrument for the same Me
 ## Verifiability
 
 **[not verified]** This report provides a reproducible measurement contract and new native source code, but does not establish successful BCC64X executable output, Mesa D3D12 driver availability, or a numerical GPU speedup. A full library FSM run and native visual acceptance are separate evidence.
+
+## Operator-verified Intel versus NVIDIA D3D12 reference — 2026-11-28
+
+The missing managed `DXIL.dll` validator and Mesa's native DXGI adapter-name selection were corrected without MSVC, external SDK DLL copies or static products. DirectX Prism's minimal shader pixel readback, full 30-frame verification and benchmark all passed on Intel UHD Graphics and on NVIDIA RTX 4000 Ada Generation Laptop GPU.
+
+| Adapter | OpenGL | Samples | GPU median | GPU P95 | Benchmark |
+| --- | --- | ---: | ---: | ---: | --- |
+| Intel UHD Graphics | Mesa D3D12 / GL 4.1 | 105 | 5.062 ms | 5.524 ms | PASS |
+| NVIDIA RTX 4000 Ada Laptop | Mesa D3D12 / GL 4.6 | 210 | 0.157 ms | 0.162 ms | PASS |
+
+The NVIDIA-to-Intel **GPU-pass duration ratio** is **32.24× by median** and **34.10× by P95**. Timings come from two actual operator-provided native logs and are specific to this DirectX Prism GPU workload. They are not overall FPS, CPU acceleration or cross-API comparisons; sample counts and device characteristics differ. GPU probes also confirmed the requested DXGI device name matched the actual Mesa renderer.
+
+### Vulkan / Zink is a separate unverified configuration
+
+Mesa Zink translates OpenGL to Vulkan, potentially using the NVIDIA Vulkan ICD. The managed Mesa 26.2.1 package currently configures `-Dgallium-drivers=softpipe,d3d12` and `-Dvulkan-drivers=` (empty). Zink must be built, staged and tested with a managed Vulkan loader before claiming any result. There is no measured Vulkan/Zink benchmark for this workstation. The existing D3D12 results must never be presented as Vulkan performance.
