@@ -236,3 +236,34 @@ Interpret the last incomplete checkpoint:
 The CLI parent will return 124 on its bounded child timeout.
 
 **[not verified]** The new DLL isolation has not been run natively on BCC64X.
+
+
+## Native WGL proof before another SDL Zink attempt
+
+SDL 2.32.10's WIN_GL_LoadLibrary calls WIN_GL_InitExtensions during loading,
+which itself creates a temporary Win32 window and invokes WGL functions.
+The earlier test proves that Mesa and Gallium DLL loads and all WGL symbol
+lookups return successfully. The first WGL context operation remains untested.
+
+The new isolated --probe-wgl-native runs a real, SDL-independent Win32
+WGL context test against the existing staged Mesa DLL pair. It traces
+RegisterClassW, CreateWindowExW, GetDC, ChoosePixelFormat, SetPixelFormat,
+wglCreateContext, wglMakeCurrent, glGetString, and cleanup. All steps are
+flushed immediately. The existing external process supervisor limits the
+probe to 60 seconds, and a timeout returns status 124.
+
+After updating the repository and rebuilding/installing DirectX Prism:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-wgl-native --mesa-backend=zink --mesa-adapter=auto
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+If the native probe hangs at wglCreateContext or wglMakeCurrent, the blocking
+operation is inside the native Mesa/Zink path, not just SDL's loader bookkeeping.
+If native WGL succeeds while SDL_GL_LoadLibrary still hangs, investigate
+SDL's WIN_GL_InitExtensions integration against Mesa, with no global
+SDL/Toolchain change until a reproducible incompatibility is established.
+
+**[not verified]** The native BCC64X probe has not been run on this host.

@@ -85,6 +85,16 @@ class ManagedMesaWglProbe final {
                szExport,GetLastError())};
          pTrace(std::format("SHOWCASE|WGL_EXPORT|{}|ok",szExport));
       }
+      /**
+      \brief Resolves an already loaded module's exported function.
+      \details Does not alter module load state or reference counts.
+      \param szExport Null-terminated symbol name.
+      \returns Win32 export address or nullptr.
+      \throw Nothing.
+      */
+      [[nodiscard]] FARPROC Proc(char const* const szExport) const noexcept {
+         return hModule?GetProcAddress(hModule,szExport):nullptr;
+      }
    };
 
    ManagedVulkanModule theVulkan;
@@ -123,6 +133,18 @@ public:
          "wglGetPixelFormat","wglSetPixelFormat"})
          theOpenGL.VerifyExport(szExport,pTrace);
       pTrace("SHOWCASE|WGL_DLL|native-preflight|PASS");
+   }
+
+   /**
+   \brief Gets an export of the verified exact application-local Mesa DLL.
+   \details Used by the diagnostic native WGL-context probe to avoid loading
+      any different DLL instance through the process module-name table.
+   \param szExport Null-terminated exported symbol name.
+   \returns Native export address or nullptr when unavailable.
+   \throw Nothing.
+   */
+   [[nodiscard]] FARPROC GetOpenGLExport(char const* const szExport) const noexcept {
+      return theOpenGL.Proc(szExport);
    }
 
    ManagedMesaWglProbe(ManagedMesaWglProbe const&)=delete;

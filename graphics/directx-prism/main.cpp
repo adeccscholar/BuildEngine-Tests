@@ -2,6 +2,7 @@
 #include "../common/OpenGLShowcase.h"
 #include "../common/ManagedMesaControls.h"
 #include "../common/ManagedMesaWglProbe.h"
+#include "../common/NativeWglContextProbe.h"
 #include "../common/VulkanDeviceEvidence.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
@@ -698,6 +699,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bBenchmark=false;
       bool bProbeGpu=false;
       bool bProbeVulkan=false;
+      bool bProbeNativeWgl=false;
       bool bIsolatedChild=false;
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
@@ -705,6 +707,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
          else if(svArg=="--verify-gl") bVerifyGL=true;
          else if(svArg=="--probe-gpu") bProbeGpu=true;
          else if(svArg=="--probe-vulkan") bProbeVulkan=true;
+         else if(svArg=="--probe-wgl-native") bProbeNativeWgl=true;
          else if(svArg=="--isolated-child") bIsolatedChild=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
          else if(svArg.starts_with("--mesa-backend="))
@@ -717,7 +720,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
       }
 #if defined(ADECC_PRISM_CLI)
       // The supervisor never creates a Vulkan or OpenGL context.
-      if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan))
+      if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl))
          return SuperviseGpuTest(bBenchmark,bProbeVulkan);
 #endif
       if(bVerify) {
@@ -750,6 +753,16 @@ int main(int const iArgc,char const* const* const pszArgv) {
             bHasHardware?"PASS":"FAIL",vecDevices.size()));
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bHasHardware?0:1));
          return bHasHardware?0:1;
+      }
+      if(bProbeNativeWgl) {
+         RecordDiagnostic("SHOWCASE|DISPATCH|native-wgl-probe|begin");
+         tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
+         RecordDiagnostic("SHOWCASE|DISPATCH|native-wgl-probe|mesa-selected");
+         bool const bPassed=adecc::graphics::ProbeNativeMesaWgl(&RecordDiagnostic);
+         RecordDiagnostic(std::format("SHOWCASE|RESULT|{}|Native Mesa WGL probe",
+            bPassed?"PASS":"FAIL"));
+         RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
+         return bPassed?0:1;
       }
       RecordDiagnostic(std::format(
          "SHOWCASE|DISPATCH|{}|driver={} adapter={}",

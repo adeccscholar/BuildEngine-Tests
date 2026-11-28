@@ -154,3 +154,16 @@ resolving SDL's WGL exports. The staged application-local files are used
 and retained until the SDL GL context has been destroyed. Existing D3D12
 and Softpipe paths remain unchanged. Zink remains [not verified] until
 native execution confirms the exact blocking module and first GPU pass.
+
+
+### Native WGL boundary isolation
+
+SDL 2.32.10 performs WIN_GL_InitExtensions inside SDL_GL_LoadLibrary, before
+returning. Thus success of LoadLibraryExW and GetProcAddress is not sufficient
+to rule out a blocked WGL context operation. DirectX Prism now provides a
+separately supervised --probe-wgl-native mode. It loads only exact managed
+local Mesa/Vulkan runtimes and performs native context creation, activation
+and GL_RENDERER interrogation without SDL or ImGui. Each native boundary
+has a flushed begin/ok checkpoint. Run this before repeating a full Zink
+benchmark; no Vulkan performance claims follow from the device inventory
+alone. Native acceptance remains [not verified].
