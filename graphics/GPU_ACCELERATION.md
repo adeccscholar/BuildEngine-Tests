@@ -263,3 +263,24 @@ figures cannot be compared directly with this new wall-time metric.
 
 **[not verified]** BCC64X native build and execution of the adapted CLI
 require operator acceptance before publishing a quantitative speedup.
+
+### Benchmark execution visibility and workload profiles
+
+The operator's first Google Benchmark suite stopped visibly at
+BENCH_SUITE|START|case=softpipe-cpu. The prior process supervisor redirected
+all child diagnostics into a file and did not report progress for up to six
+minutes; no actual driver blockage is established by that one line.
+
+To avoid hiding the remaining hardware results, cases now execute D3D12
+Intel/NVIDIA, Zink NVIDIA/Intel, and Softpipe CPU last. The parent polls the
+active child diagnostic log every two seconds and reports the last stage,
+while timeouts remain per case.
+
+Use --benchmark-profile=quick (default, 160x90, five warm-up and 40 measured
+synchronized passes) for a first comparable survey; use
+--benchmark-profile=full (640x360, 30 warm-up and 200 measured passes)
+for the original workload. Profiles are distinct experimental workloads:
+do not compare durations between them. Softpipe's GPU timer queries are
+disabled in this framework; wall durations remain actual synchronized
+renderpass measurements. Results.csv and comparison.csv record the profile.
+Both new profiles require native validation [not verified].

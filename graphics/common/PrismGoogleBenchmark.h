@@ -34,6 +34,32 @@
 namespace adecc::graphics {
 
 /**
+\brief Defines one comparable workload shared by all Mesa drivers.
+\details Quick and full are separate profiles. Never combine their timings.
+*/
+struct PrismBenchmarkProfile final {
+   std::string_view svName;
+   int iWidth;
+   int iHeight;
+   int iWarmupFrames;
+   int iSamples;
+};
+
+/**
+\brief Selects an identical workload for every backend under comparison.
+\param svName Profile identifier quick or full.
+\returns Fixed resolution, warm-up, and sample counts.
+\throw std::invalid_argument For an unknown benchmark profile.
+*/
+[[nodiscard]] inline PrismBenchmarkProfile PrismSelectProfile(
+   std::string_view const svName) {
+   if(svName=="quick") return {"quick",160,90,5,40};
+   if(svName=="full") return {"full",640,360,30,200};
+   throw std::invalid_argument {"Benchmark profile must be quick or full"};
+}
+
+
+/**
 \brief Records a robust distribution of actual completed render operations.
 \details No zero values are synthesized for missing measurements.
 */
@@ -100,7 +126,8 @@ public:
    \pre Vulkan ICD selection has been verified when requesting Zink.
    */
    PrismHiddenGlContext(tensor_nebula::MesaDriver const theDriver,
-      std::string const& strMesaDll,void (*pTrace)(std::string_view)) {
+      std::string const& strMesaDll,void (*pTrace)(std::string_view),
+      int const iWidth,int const iHeight) {
       std::string strEffectiveMesaDll=strMesaDll;
       if(theDriver==tensor_nebula::MesaDriver::zink) {
          pTrace("SHOWCASE|GOOGLE_BENCHMARK|mesa-preflight|begin");
@@ -127,7 +154,7 @@ public:
 
       pTrace("SHOWCASE|GOOGLE_BENCHMARK|hidden-window|begin");
       pWindow=SDL_CreateWindow("BuildEngine GPU Benchmark",
-         SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,640,360,
+         SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,iWidth,iHeight,
          SDL_WINDOW_OPENGL|SDL_WINDOW_HIDDEN);
       if(!pWindow)
          throw std::runtime_error {SDL_GetError()};
@@ -180,9 +207,16 @@ public:
    tensor_nebula::MesaDriver const theDriver,
    tensor_nebula::PreferredAdapter const theAdapter,
    std::string_view const svShader,std::string const& strMesaDll,
-   void (*pTrace)(std::string_view)) {
+   void (*pTrace)(std::string_view),
+   std::string_view const svProfile) {
+   PrismBenchmarkProfile const theProfile=PrismSelectProfile(svProfile);
+   pTrace(std::format(
+      "SHOWCASE|GOOGLE_BENCHMARK|PROFILE|name={} resolution={}x{} warmup={} samples={}",
+      theProfile.svName,theProfile.iWidth,theProfile.iHeight,
+      theProfile.iWarmupFrames,theProfile.iSamples));
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
-   PrismHiddenGlContext const theContext {theDriver,strMesaDll,pTrace};
+   PrismHiddenGlContext const theContext {theDriver,strMesaDll,pTrace,
+      theProfile.iWidth,theProfile.iHeight};
    GLubyte const* const pRenderer=glGetString(GL_RENDERER);
    if(!pRenderer)
       throw std::runtime_error {"Google Benchmark GL_RENDERER unavailable"};
@@ -216,32 +250,46 @@ public:
       throw std::runtime_error {
          "Requested GPU backend does not match actual renderer"};
 
-   FullscreenEffect aScene {svShader,true,false};
-   constexpr int iWarmupFrames=30;
-   constexpr int iSamples=200;
+   // Softpipe is compared using real synchronized wall time, not GPU timers.
+   FullscreenEffect aScene {svShader,!bSoftpipe,false};
+   pTrace("SHOWCASE|GOOGLE_BENCHMARK|shader-compiled|ok");
    pTrace("SHOWCASE|GOOGLE_BENCHMARK|warmup|begin");
-   for(int iFrame=0;iFrame<iWarmupFrames;++iFrame) {
-      (void)aScene.Render(640,360,0.0F,0.65F,0.55F);
+   for(int iFrame=0;iFrame<theProfile.iWarmupFrames;++iFrame) {
+      pTrace(std::format(
+         "SHOWCASE|GOOGLE_BENCHMARK|warmup|frame={}/{}|begin",
+         iFrame+1,theProfile.iWarmupFrames));
+      (void)aScene.Render(theProfile.iWidth,theProfile.iHeight,
+         0.0F,0.65F,0.55F);
       glFinish();
+      pTrace(std::format(
+         "SHOWCASE|GOOGLE_BENCHMARK|warmup|frame={}/{}|ok",
+         iFrame+1,theProfile.iWarmupFrames));
       SDL_PumpEvents();
    }
    aScene.StartMeasurement();
    pTrace("SHOWCASE|GOOGLE_BENCHMARK|warmup|complete");
    std::vector<double> vecWallMs;
    std::vector<double> vecGpuMs;
-   vecWallMs.reserve(iSamples);
-   vecGpuMs.reserve(iSamples);
+   vecWallMs.reserve(theProfile.iSamples);
+   vecGpuMs.reserve(theProfile.iSamples);
 
    char szProgram[]="directx-prism-cli.exe";
    char* pszArguments[] {szProgram,nullptr};
    int iArgumentCount=1;
    benchmark::Initialize(&iArgumentCount,pszArguments);
    benchmark::Benchmark* const pRegistered=benchmark::RegisterBenchmark(
-      "DirectXPrism/640x360/SyncRenderPass",
+      std::format("DirectXPrism/{}/{}x{}/SyncRenderPass",
+         theProfile.svName,theProfile.iWidth,theProfile.iHeight),
       [&](benchmark::State& aState) {
          for(auto const _ : aState) {
+            std::size_t const uFrame=vecWallMs.size()+1;
+            if(uFrame==1 || uFrame%10==0)
+               pTrace(std::format(
+                  "SHOWCASE|GOOGLE_BENCHMARK|measure|frame={}/{}|begin",
+                  uFrame,theProfile.iSamples));
             auto const theStarted=std::chrono::steady_clock::now();
-            GLuint uTexture=aScene.Render(640,360,0.0F,0.65F,0.55F);
+            GLuint uTexture=aScene.Render(theProfile.iWidth,
+               theProfile.iHeight,0.0F,0.65F,0.55F);
             benchmark::DoNotOptimize(uTexture);
             glFinish();
             auto const theFinished=std::chrono::steady_clock::now();
@@ -250,13 +298,19 @@ public:
             vecWallMs.push_back(flElapsed);
             if(aScene.PollCompletedSample())
                vecGpuMs.push_back(aScene.GpuMilliseconds());
+            if(uFrame==1 || uFrame%10==0 ||
+               uFrame==static_cast<std::size_t>(theProfile.iSamples))
+               pTrace(std::format(
+                  "SHOWCASE|GOOGLE_BENCHMARK|measure|frame={}/{}|ok|wall_ms={:.3f}",
+                  uFrame,theProfile.iSamples,flElapsed));
          }
          aState.SetItemsProcessed(aState.iterations());
-         aState.counters["pixels_per_pass"]=640.0*360.0;
+         aState.counters["pixels_per_pass"]=static_cast<double>(
+            theProfile.iWidth*theProfile.iHeight);
          aState.counters["valid_gpu_queries"]=
             static_cast<double>(vecGpuMs.size());
       });
-   pRegistered->Iterations(iSamples)->UseRealTime()->Unit(benchmark::kMillisecond);
+   pRegistered->Iterations(theProfile.iSamples)->UseRealTime()->Unit(benchmark::kMillisecond);
    std::ofstream aJson {"google-benchmark.json",std::ios::trunc};
    if(!aJson)
       throw std::runtime_error {"Cannot create google-benchmark.json"};
@@ -275,7 +329,8 @@ public:
       PrismTimingDistribution::Calculate(vecWallMs);
    PrismTimingDistribution const theGpu=
       PrismTimingDistribution::Calculate(vecGpuMs);
-   bool const bPassed=uBenchmarks==1 && theWall.uCount==iSamples &&
+   bool const bPassed=uBenchmarks==1 &&
+      theWall.uCount==static_cast<std::size_t>(theProfile.iSamples) &&
       glGetError()==GL_NO_ERROR;
    double const flWallSeconds=std::accumulate(vecWallMs.begin(),
       vecWallMs.end(),0.0)/1000.0;
@@ -283,21 +338,23 @@ public:
       static_cast<double>(theWall.uCount)/flWallSeconds:0.0;
    std::string const strBackend=bSoftpipe?"softpipe":bD3D12?"d3d12":"zink";
    std::string const strResult=std::format(
-      "SHOWCASE|BENCHMARK|{}|backend={}|resolution=640x360"
+      "SHOWCASE|BENCHMARK|{}|backend={}|profile={}|resolution={}x{}"
       "|warmup_frames={}|samples={}|mean_ms={:.6f}|median_ms={:.6f}"
       "|p95_ms={:.6f}|min_ms={:.6f}|max_ms={:.6f}"
       "|wall_seconds={:.6f}|frames={}|fps={:.3f}"
       "|gpu_samples={}|gpu_mean_ms={:.6f}|gpu_median_ms={:.6f}"
       "|gpu_p95_ms={:.6f}|metric=synchronized_wall"
       "|framework=google-benchmark-1.10.0|renderer={}",
-      bPassed?"PASS":"FAIL",strBackend,iWarmupFrames,theWall.uCount,
+      bPassed?"PASS":"FAIL",strBackend,theProfile.svName,
+      theProfile.iWidth,theProfile.iHeight,theProfile.iWarmupFrames,
+      theWall.uCount,
       theWall.flMean,theWall.flMedian,theWall.flP95,theWall.flMinimum,
       theWall.flMaximum,flWallSeconds,theWall.uCount,flFps,
       theGpu.uCount,theGpu.flMean,theGpu.flMedian,theGpu.flP95,
       strRenderer);
    pTrace(strResult);
-   pTrace(std::format("SHOWCASE|RESULT|{}|Google Benchmark 640x360",
-      bPassed?"PASS":"FAIL"));
+   pTrace(std::format("SHOWCASE|RESULT|{}|Google Benchmark {}",
+      bPassed?"PASS":"FAIL",theProfile.svName));
    return bPassed;
 }
 

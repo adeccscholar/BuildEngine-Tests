@@ -757,6 +757,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bIsolatedChild=false;
       bool bBenchmarkSuite=false;
       unsigned uSuiteTrials=1;
+      std::string_view svBenchmarkProfile="quick";
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
          if(svArg=="--verify") bVerify=true;
@@ -773,6 +774,9 @@ int main(int const iArgc,char const* const* const pszArgv) {
          else if(svArg=="--isolated-child") bIsolatedChild=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
          else if(svArg=="--benchmark-suite") bBenchmarkSuite=true;
+         else if(svArg.starts_with("--benchmark-profile="))
+            svBenchmarkProfile=svArg.substr(
+               std::string_view{"--benchmark-profile="}.size());
          else if(svArg.starts_with("--benchmark-trials=")) {
             std::string const strValue {svArg.substr(
                std::string_view{"--benchmark-trials="}.size())};
@@ -795,7 +799,8 @@ int main(int const iArgc,char const* const* const pszArgv) {
          if(bIsolatedChild||bBenchmark||bVerifyGL||bProbeGpu||
             bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice)
             throw std::invalid_argument {"Benchmark suite cannot combine GPU test flags"};
-         return adecc::graphics::RunPrismBenchmarkSuite(uSuiteTrials);
+         return adecc::graphics::RunPrismBenchmarkSuite(uSuiteTrials,
+            svBenchmarkProfile);
       }
       // The supervisor never creates a Vulkan or OpenGL context.
       if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice))
@@ -924,7 +929,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
       if(bBenchmark) {
          bool const bPassed=adecc::graphics::RunPrismGoogleBenchmark(
             theDriver,theAdapter,svPrismShader,ADECC_MESA_OPENGL_DLL,
-            &RecordDiagnostic);
+            &RecordDiagnostic,svBenchmarkProfile);
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
          return bPassed?0:1;
       }

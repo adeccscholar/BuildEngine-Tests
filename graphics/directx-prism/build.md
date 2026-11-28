@@ -510,3 +510,55 @@ the four other cases have valid timing evidence.
 
 **[not verified]** The new Google Benchmark integration has not yet been
 compiled or executed with native BCC64X on this workstation.
+
+## Softpipe first-case stall: bounded and observable benchmark profiles
+
+The initial Google Benchmark suite launched softpipe-cpu and then appeared
+silent because each child writes to its own file and the parent previously
+waited for 360 seconds without reading it. This is **not** evidence that
+Softpipe was definitely hung: a synchronized CPU raymarch pass may be very
+slow and diagnostic logs may contain the exact blocked step.
+
+The suite now runs D3D12 Intel, D3D12 NVIDIA, Zink NVIDIA, Zink Intel and
+**finally Softpipe**. Every case remains independently supervised; the parent
+polls the child diagnostic file every two seconds and emits changes as
+BENCH_SUITE|PROGRESS and a bounded heartbeat after ten seconds without changes.
+A slow Softpipe test can no longer hide the progress of all hardware tests.
+
+Two separate, non-interchangeable profiles now exist:
+* quick (default): **160x90, 5 warm-up frames, 40 measured passes**. This
+  is an initial functional/performance survey for all five backends.
+* full: **640x360, 30 warm-up frames, 200 measured passes**. This is the
+  original high-workload comparison and should run after the quick survey.
+
+Within each profile, all backends use identical shader, inputs and
+measurement method. Results.csv records the profile per trial and only
+accepts the correct number of completed measurements. Measurements from
+quick and full must **not** be compared against each other. Time limits for
+the quick survey currently are 120 seconds per hardware case, 30 seconds
+for the known blocking Intel Zink case, and 60 seconds for Softpipe.
+A timed-out CPU case is reported as TIMEOUT, not as a zero duration.
+
+Run one quick trial after synchronizing and rebuilding:
+
+~~~bat
+cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+cmake --install ../build/Test/directx-prism/Release/cmake
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=quick --benchmark-trials=1
+~~~
+
+Only after verifying actual quick output, run the full profile:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=1
+~~~
+
+The Google Benchmark hidden context now traces every warm-up frame's
+begin/completion and every tenth measured frame, with an additional first
+and final measurement checkpoint. CPU Softpipe does not issue GPU timer
+queries; synchronized wall-time is the mandatory measurement for all cases.
+No driver or shader changes were introduced for this diagnostic correction.
+
+**[not verified]** Native BCC64X build/execution of the revised suite is
+still required. The user's preceding output only proves suite launch and
+Softpipe trial start.

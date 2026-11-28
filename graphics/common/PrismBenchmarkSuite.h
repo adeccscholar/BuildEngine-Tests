@@ -56,6 +56,7 @@ public:
 */
 struct PrismBenchmarkResult final {
    std::string strCase;
+   std::string strProfile;
    unsigned uTrial {};
    std::string strStatus {"FAIL"};
    DWORD uExitCode {125};
@@ -177,6 +178,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
          "no complete GPU benchmark result":strBenchmark;
       return;
    }
+   aResult.strProfile=PrismField(strBenchmark,"profile");
    aResult.strSamples=PrismField(strBenchmark,"samples");
    aResult.strMean=PrismField(strBenchmark,"mean_ms");
    aResult.strMedian=PrismField(strBenchmark,"median_ms");
@@ -191,14 +193,17 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    aResult.strGpuMedian=PrismField(strBenchmark,"gpu_median_ms");
    aResult.strGpuP95=PrismField(strBenchmark,"gpu_p95_ms");
    aResult.strRenderer=PrismField(strBenchmark,"renderer");
-   if(aResult.strSamples!="200" || aResult.strMean.empty() ||
+   std::string const strExpectedSamples=aResult.strProfile=="quick"?"40":
+      aResult.strProfile=="full"?"200":"";
+   if(strExpectedSamples.empty()||aResult.strSamples!=strExpectedSamples ||
+      aResult.strMean.empty() ||
       aResult.strMedian.empty() || aResult.strP95.empty() ||
       aResult.strRenderer.empty()) {
       aResult.strReason="incomplete or noncanonical benchmark sample set";
       return;
    }
    aResult.strStatus="PASS";
-   aResult.strReason="200 synchronized Google Benchmark wall-time samples";
+   aResult.strReason="Completed Google Benchmark synchronized wall-time samples";
 }
 
 /**
@@ -215,11 +220,12 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
 */
 [[nodiscard]] inline PrismBenchmarkResult PrismRunOne(
    PrismBenchmarkCase const& theCase,unsigned const uTrial,
-   std::filesystem::path const& theRoot) {
+   std::filesystem::path const& theRoot,std::string_view const svProfile) {
    PrismBenchmarkResult aResult;
    aResult.strCase=std::string {
       theCase.wszId.begin(),theCase.wszId.end()};
    aResult.uTrial=uTrial+1;
+   aResult.strProfile=std::string {svProfile};
 
    std::filesystem::path const theCaseDir=theRoot/
       (std::wstring {theCase.wszId}+L"-"+std::to_wstring(uTrial+1));
@@ -245,6 +251,8 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    strCommand+=theCase.wszBackend;
    strCommand+=L" --mesa-adapter=";
    strCommand+=theCase.wszAdapter;
+   strCommand+=L" --benchmark-profile=";
+   strCommand+=std::wstring {svProfile.begin(),svProfile.end()};
    if(!theCase.wszIcd.empty()) {
       strCommand+=L" --zink-icd=";
       strCommand+=theCase.wszIcd;
@@ -296,8 +304,35 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
       return aResult;
    }
 
-   DWORD const uWait=WaitForSingleObject(theProcess.Get(),
-      theCase.uTimeoutMilliseconds);
+   DWORD uWait=WAIT_TIMEOUT;
+   DWORD uElapsed {};
+   std::string strLastStage;
+   while(uElapsed<theCase.uTimeoutMilliseconds) {
+      DWORD const uSlice=std::min<DWORD>(
+         2000UL,theCase.uTimeoutMilliseconds-uElapsed);
+      uWait=WaitForSingleObject(theProcess.Get(),uSlice);
+      if(uWait!=WAIT_TIMEOUT)
+         break;
+      uElapsed+=uSlice;
+      std::ifstream aProgress {theDiagnostic};
+      std::string strCurrent;
+      std::string strLine;
+      while(std::getline(aProgress,strLine))
+         if(!strLine.empty()) strCurrent=strLine;
+      if(strCurrent!=strLastStage && !strCurrent.empty()) {
+         strLastStage=strCurrent;
+         std::fprintf(stderr,"BENCH_SUITE|PROGRESS|case=%s trial=%u %s\n",
+            aResult.strCase.c_str(),aResult.uTrial,strCurrent.c_str());
+         std::fflush(stderr);
+      }
+      else if(uElapsed%10000UL==0) {
+         std::fprintf(stderr,
+            "BENCH_SUITE|HEARTBEAT|case=%s trial=%u elapsed_ms=%lu last=%s\n",
+            aResult.strCase.c_str(),aResult.uTrial,
+            static_cast<unsigned long>(uElapsed),strLastStage.c_str());
+         std::fflush(stderr);
+      }
+   }
    if(uWait==WAIT_TIMEOUT) {
       aResult.uExitCode=124;
       aResult.strStatus="TIMEOUT";
@@ -350,15 +385,18 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
 \returns Zero when every case passes, one for any failed or timed-out case.
 \throw std::runtime_error For invalid trials, filesystem or native failures.
 */
-[[nodiscard]] inline int RunPrismBenchmarkSuite(unsigned const uTrials) {
+[[nodiscard]] inline int RunPrismBenchmarkSuite(unsigned const uTrials,
+   std::string_view const svProfile) {
+   if(svProfile!="quick"&&svProfile!="full")
+      throw std::invalid_argument {"Benchmark profile must be quick or full"};
    if(uTrials<1||uTrials>10)
       throw std::invalid_argument {"Benchmark trials must be 1..10"};
    static constexpr std::array<PrismBenchmarkCase,5> arrCases {{
-      {L"softpipe-cpu",L"softpipe",L"auto",L"",360000UL},
-      {L"d3d12-intel",L"d3d12",L"intel",L"",360000UL},
-      {L"d3d12-nvidia",L"d3d12",L"nvidia",L"",360000UL},
-      {L"zink-nvidia",L"zink",L"auto",L"nvidia",360000UL},
-      {L"zink-intel",L"zink",L"auto",L"intel",45000UL}
+      {L"d3d12-intel",L"d3d12",L"intel",L"",120000UL},
+      {L"d3d12-nvidia",L"d3d12",L"nvidia",L"",120000UL},
+      {L"zink-nvidia",L"zink",L"auto",L"nvidia",120000UL},
+      {L"zink-intel",L"zink",L"auto",L"intel",30000UL},
+      {L"softpipe-cpu",L"softpipe",L"auto",L"",60000UL}
    }};
    SYSTEMTIME theUtc {};
    GetSystemTime(&theUtc);
@@ -370,7 +408,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
       std::filesystem::current_path()/L"benchmark-results"/strRunId;
    std::filesystem::create_directories(theRoot);
    std::ofstream aCsv {theRoot/L"results.csv",std::ios::trunc};
-   aCsv<<"case,trial,status,exit_code,samples,mean_wall_ms,"
+   aCsv<<"case,profile,trial,status,exit_code,samples,mean_wall_ms,"
       "median_wall_ms,p95_wall_ms,min_wall_ms,max_wall_ms,"
       "wall_seconds,frames,wall_fps,gpu_samples,gpu_mean_ms,"
       "gpu_median_ms,gpu_p95_ms,renderer,reason,diagnostic_log,google_json\n";
@@ -379,7 +417,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    for(PrismBenchmarkCase const& theCase : arrCases) {
       for(unsigned uTrial=0;uTrial<uTrials;++uTrial) {
          PrismBenchmarkResult aResult=PrismRunOne(
-            theCase,uTrial,theRoot);
+            theCase,uTrial,theRoot,svProfile);
          std::fprintf(stderr,
             "BENCH_SUITE|RESULT|case=%s trial=%u status=%s "
             "exit=%lu median_ms=%s p95_ms=%s\n",
@@ -388,8 +426,9 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
             static_cast<unsigned long>(aResult.uExitCode),
             aResult.strMedian.c_str(),aResult.strP95.c_str());
          std::fflush(stderr);
-         std::array<std::string,21> const arrFields {
-            aResult.strCase,std::to_string(aResult.uTrial),
+         std::array<std::string,22> const arrFields {
+            aResult.strCase,aResult.strProfile,
+            std::to_string(aResult.uTrial),
             aResult.strStatus,std::to_string(aResult.uExitCode),
             aResult.strSamples,aResult.strMean,aResult.strMedian,
             aResult.strP95,aResult.strMinimum,aResult.strMaximum,
@@ -412,7 +451,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    aCsv.flush();
 
    std::ofstream aSummary {theRoot/L"comparison.csv",std::ios::trunc};
-   aSummary<<"case,trials,pass,median_of_medians_wall_ms,"
+   aSummary<<"case,profile,trials,pass,median_of_medians_wall_ms,"
       "median_p95_wall_ms,comparison_status\n";
    bool bAllPassed=true;
    for(PrismBenchmarkCase const& theCase : arrCases) {
@@ -430,7 +469,8 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
       }
       bool const bComplete=vecMedians.size()==uTrials;
       bAllPassed=bAllPassed && bComplete;
-      aSummary<<PrismCsvField(strCase)<<','<<uTrials<<','
+      aSummary<<PrismCsvField(strCase)<<','<<PrismCsvField(svProfile)<<','
+         <<uTrials<<','
          <<vecMedians.size()<<',';
       if(bComplete) {
          aSummary<<std::format("{:.6f},{:.6f},PASS",
