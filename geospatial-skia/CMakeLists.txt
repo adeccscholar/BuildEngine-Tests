@@ -32,9 +32,11 @@ foreach(_imgui_lib IN ITEMS "${_imgui_core}" "${_imgui_backend}")
       message(FATAL_ERROR "Required managed ImGui DLL import missing: ${_imgui_lib}")
    endif()
 endforeach()
-find_package(TBB CONFIG REQUIRED COMPONENTS tbb
-   PATHS "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB"
-   NO_DEFAULT_PATH)
+# CMake may retain TBB_DIR from an older project configuration.
+# Bind the imported target to the sole active BuildEngine package instead.
+set(TBB_DIR "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
+find_package(TBB 2023.2 CONFIG REQUIRED COMPONENTS tbb
+   PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 set(_omp "${OPENMP_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libomp.lib")
 if(NOT EXISTS "${_omp}" OR NOT EXISTS "${OPENMP_PACKAGE}/include/omp.h")
    message(FATAL_ERROR "Missing installed LLVM OpenMP shared runtime")
@@ -58,9 +60,6 @@ add_executable(geospatial_async_test geo_async_test.cpp)
 set_property(TARGET geospatial_async_test PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(geospatial_async_test PRIVATE cxx_std_23)
 target_link_libraries(geospatial_async_test PRIVATE geospatial_core TBB::tbb)
-adecc_test_install(geospatial_async_test
-   PACKAGE_ROOTS "${TBB_PACKAGE}" "${OPENMP_PACKAGE}"
-   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 if(BUILD_TESTING)
    add_test(NAME GeoSpatialAsyncDensity
       COMMAND "$<TARGET_FILE:geospatial_async_test>")
@@ -84,20 +83,37 @@ target_include_directories(geospatial_terrain PRIVATE
    "${OPENGL_PACKAGE}/include" "${GLEW_PACKAGE}/include")
 target_link_libraries(geospatial_terrain PRIVATE geospatial_core SDL2::SDL2 GLEW::GLEW OpenGL::OpenGL TBB::tbb "${_imgui_core}" "${_imgui_backend}" shell32 user32 comdlg32 ole32)
 target_link_options(geospatial_terrain PRIVATE "-Wl,--subsystem,windows")
+# Every executable has an isolated PE-import closure and its own runtime
+# output directory. In particular, numerical tools must not import Skia's
+# zlib and graphics package runtime DLLs merely because they share a project.
+# The file conflict diagnostics in StageRuntimeClosure.cmake stay enabled.
+set(_skia_dependency_roots)
 foreach(_id IN ITEMS zlib bzip2 brotli libjpeg-turbo libpng harfbuzz freetype)
    adecc_package_current_root(_root "${_id}")
-   list(APPEND _runtime_roots "${_root}")
+   list(APPEND _skia_dependency_roots "${_root}")
 endforeach()
-list(APPEND _runtime_roots "${SKIA_PACKAGE}" "${TBB_PACKAGE}" "${OPENMP_PACKAGE}")
-foreach(_target IN ITEMS geospatial_benchmark geospatial_viewer geospatial_terrain)
-   if(_target STREQUAL "geospatial_terrain")
-      adecc_test_install(${_target} RUNTIME_CLOSURE
-         PACKAGE_ROOTS ${_runtime_roots} "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
-         TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-         DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
-   else()
-      adecc_test_install(${_target}
-         PACKAGE_ROOTS ${_runtime_roots}
-         TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
-   endif()
-endforeach()
+
+# Benchmark: CPU parsing, TBB and LLVM OpenMP only.
+adecc_test_install(geospatial_benchmark RUNTIME_CLOSURE
+   PACKAGE_ROOTS "${TBB_PACKAGE}" "${OPENMP_PACKAGE}"
+   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+
+# Headless worker regression: exactly the same numerical package roots.
+adecc_test_install(geospatial_async_test RUNTIME_CLOSURE
+   PACKAGE_ROOTS "${TBB_PACKAGE}" "${OPENMP_PACKAGE}"
+   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+
+# The original native Skia viewer requires its own explicit imaging stack.
+adecc_test_install(geospatial_viewer RUNTIME_CLOSURE
+   PACKAGE_ROOTS "${SKIA_PACKAGE}" ${_skia_dependency_roots}
+      "${TBB_PACKAGE}" "${OPENMP_PACKAGE}"
+   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+
+# The 3D application is an SDL2/ImGui/Mesa consumer and has no Skia imports.
+adecc_test_install(geospatial_terrain RUNTIME_CLOSURE
+   PACKAGE_ROOTS "${TBB_PACKAGE}" "${OPENMP_PACKAGE}"
+      "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}"
+      "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}"
+      "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
+   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
