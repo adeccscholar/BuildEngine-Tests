@@ -166,9 +166,14 @@ out vec4 FragColor;
 void main() {
    FragColor=vec4(0.25,0.50,0.75,1.0);
 })";
-   FullscreenEffect aScene(svProbeShader);
+   RecordDiagnostic("SHOWCASE|PROBE|timer-query=disabled");
+   FullscreenEffect aScene(svProbeShader,false);
    RecordDiagnostic("SHOWCASE|PROBE|simple-draw-start");
    GLuint const uTexture=aScene.Render(16,16,0.0F,0.0F,0.0F);
+   GLenum const eSubmissionError=glGetError();
+   RecordDiagnostic(std::format(
+      "SHOWCASE|PROBE|simple-draw-submitted|gl_error=0x{:04X}",
+      static_cast<unsigned int>(eSubmissionError)));
    RecordDiagnostic("SHOWCASE|PROBE|simple-draw-finish-start");
    glFinish();
    GLenum const eDrawError=glGetError();
@@ -208,7 +213,8 @@ void main() {
       (theAdapter==PreferredAdapter::intel &&
        strRendererLower.find("intel")!=std::string::npos);
    bool const bGpuPass=eClearError==GL_NO_ERROR &&
-      eDrawError==GL_NO_ERROR && eReadbackError==GL_NO_ERROR && bPixels;
+      eSubmissionError==GL_NO_ERROR && eDrawError==GL_NO_ERROR &&
+      eReadbackError==GL_NO_ERROR && bPixels;
    RecordDiagnostic(std::format("SHOWCASE|CHECK|gpu-execution|{}",
       bGpuPass?"PASS":"FAIL"));
    RecordDiagnostic(std::format("SHOWCASE|CHECK|mesa-adapter|{}|requested={}",
