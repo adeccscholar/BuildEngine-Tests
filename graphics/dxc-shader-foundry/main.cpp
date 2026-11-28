@@ -125,7 +125,7 @@ CompilerResult CompileHlsl() {
       throw std::runtime_error {"Unable to create managed IDxcCompiler3"};
    std::unique_ptr<IDxcCompiler3,ComReleaser<IDxcCompiler3>> const theCompiler {pCompiler};
    DxcBuffer const aBuffer {svHlsl.data(),svHlsl.size(),DXC_CP_UTF8};
-   wchar_t const* const arrArguments[] {L"-E",L"main",L"-T",L"cs_6_0"};
+   wchar_t const* arrArguments[] {L"-E",L"main",L"-T",L"cs_6_0"};
    IDxcResult* pResult {};
    auto const theStart=std::chrono::steady_clock::now();
    HRESULT const hCompile=theCompiler->Compile(&aBuffer,
