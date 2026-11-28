@@ -413,3 +413,23 @@ Each runs in an independently bounded process and reports device extensions,
 features, limits, formats and precise Vulkan API checkpoints. Missing
 features do not block the BuildEngine. The capability subset is not a
 complete Zink requirements profile; native results remain [not verified].
+
+### Softpipe interactive responsiveness versus benchmark throughput
+
+An observed DirectX Prism interactive Softpipe window showed a fully black
+client area with `GPU pass 10528.868 ms` in the native caption. Source
+inspection established that the original code submitted a full-window,
+expensive ray-marched render on the same thread that later processed SDL
+events and presented ImGui draw data. Thus having a completed GL timer
+sample did not establish that an ImGui frame had reached the display.
+
+DirectX Prism now isolates the *interactive* Softpipe ray-marching task in
+a shared SDL/WGL context scheduled by **oneTBB**, with a 160x90 software
+preview and an immediate ImGui preparation display. The fixed Quick/Full
+benchmark remains untouched; the interactive preview is a different
+workload and cannot be compared directly with the reference benchmark
+numbers.
+
+**[not verified]** Real BCC64X compilation, first-frame image visibility,
+native SDL/WGL context sharing and UI responsiveness remain subject to a
+visual workstation acceptance test.
