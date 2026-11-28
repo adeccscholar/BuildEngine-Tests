@@ -56,7 +56,7 @@ public:
 
    /**
     \brief Verarbeitet ereignisbasierte Eingaben fuer die Logo Szene.
-    \details Das Mausrad veraendert den Kameraabstand; nach oben wird herangezoomt, nach unten herausgezoomt.
+    \details Linkes Mausziehen dreht die Orbitkamera, rechtes Mausziehen den gerichteten Scheinwerfer; das Mausrad zoomt. Der SDL-Dispatcher filtert Menue- und Einstellungsbereiche.
     \param aEvent Zu verarbeitendes SDL Ereignis.
     \returns Nichts.
     \throw Nichts.
