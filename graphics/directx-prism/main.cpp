@@ -3,6 +3,7 @@
 #include "../common/ManagedMesaControls.h"
 #include "../common/ManagedMesaWglProbe.h"
 #include "../common/NativeWglContextProbe.h"
+#include "../common/VulkanLogicalDeviceProbe.h"
 #include "../common/VulkanDeviceEvidence.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
@@ -700,6 +701,8 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bProbeGpu=false;
       bool bProbeVulkan=false;
       bool bProbeNativeWgl=false;
+      bool bProbeVulkanDevice=false;
+      std::string_view svVulkanVendor;
       bool bIsolatedChild=false;
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
@@ -708,6 +711,10 @@ int main(int const iArgc,char const* const* const pszArgv) {
          else if(svArg=="--probe-gpu") bProbeGpu=true;
          else if(svArg=="--probe-vulkan") bProbeVulkan=true;
          else if(svArg=="--probe-wgl-native") bProbeNativeWgl=true;
+         else if(svArg.starts_with("--probe-vulkan-device=")) {
+            bProbeVulkanDevice=true;
+            svVulkanVendor=svArg.substr(std::string_view{"--probe-vulkan-device="}.size());
+         }
          else if(svArg=="--isolated-child") bIsolatedChild=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
          else if(svArg.starts_with("--mesa-backend="))
@@ -720,7 +727,7 @@ int main(int const iArgc,char const* const* const pszArgv) {
       }
 #if defined(ADECC_PRISM_CLI)
       // The supervisor never creates a Vulkan or OpenGL context.
-      if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl))
+      if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice))
          return SuperviseGpuTest(bBenchmark,bProbeVulkan);
 #endif
       if(bVerify) {
@@ -753,6 +760,16 @@ int main(int const iArgc,char const* const* const pszArgv) {
             bHasHardware?"PASS":"FAIL",vecDevices.size()));
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bHasHardware?0:1));
          return bHasHardware?0:1;
+      }
+      if(bProbeVulkanDevice) {
+         RecordDiagnostic(std::format(
+            "SHOWCASE|DISPATCH|vulkan-logical-device|vendor={}",svVulkanVendor));
+         bool const bPassed=adecc::graphics::ProbeManagedVulkanLogicalDevice(
+            svVulkanVendor,&RecordDiagnostic);
+         RecordDiagnostic(std::format("SHOWCASE|RESULT|{}|Vulkan logical device {}",
+            bPassed?"PASS":"FAIL",svVulkanVendor));
+         RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
+         return bPassed?0:1;
       }
       if(bProbeNativeWgl) {
          RecordDiagnostic("SHOWCASE|DISPATCH|native-wgl-probe|begin");

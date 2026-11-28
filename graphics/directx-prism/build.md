@@ -267,3 +267,36 @@ SDL's WIN_GL_InitExtensions integration against Mesa, with no global
 SDL/Toolchain change until a reproducible incompatibility is established.
 
 **[not verified]** The native BCC64X probe has not been run on this host.
+
+## Vulkan logical device diagnostic after native WGL hangs
+
+Native SDL-independent WGL reached wglCreateContext successfully and blocked
+at wglMakeCurrent. The SDL loader is not the initiating operation. Physical
+Vulkan device enumeration succeeded for Intel 0x8086 and NVIDIA 0x10DE, but
+that alone does not prove successful vkCreateDevice.
+
+The new SDL/GL/Mesa-independent probe uses only the application-local Vulkan
+loader, creates a Vulkan 1.0 instance, chooses an actual physical device by
+vendor, finds a graphics queue family, calls vkCreateDevice and vkGetDeviceQueue,
+then destroys the native objects. Each vendor is tested in a separate,
+supervised process.
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan-device=intel
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan-device=nvidia
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+The process supervisor retains the 60-second diagnostic deadline and exit
+code 124 for a timeout. Read the last SHOWCASE|VK_DEVICE|...|begin stage.
+A device PASS proves basic graphics-queue initialization, not every Zink
+extension requirement. Do not change the working D3D12 implementation based
+on the Vulkan device inventory alone.
+
+**[not verified]** Native BCC64X build and execution remain outstanding.

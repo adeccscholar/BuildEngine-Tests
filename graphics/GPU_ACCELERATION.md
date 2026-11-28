@@ -167,3 +167,15 @@ and GL_RENDERER interrogation without SDL or ImGui. Each native boundary
 has a flushed begin/ok checkpoint. Run this before repeating a full Zink
 benchmark; no Vulkan performance claims follow from the device inventory
 alone. Native acceptance remains [not verified].
+
+### Confirmed native WGL blocker and independent ICD verification
+
+The latest native WGL probe completed context creation and blocked at
+wglMakeCurrent. SDL and ImGui were absent. This rules out the SDL loader
+as the direct origin. BuildEngine-Tests now provides supervised native
+Vulkan 1.0 logical-device probes for the Intel and NVIDIA devices, without
+using Mesa, SDL, GL, external Vulkan SDK binaries, or PATH fallback.
+Run --probe-vulkan-device=intel and --probe-vulkan-device=nvidia in
+separate CLI processes before investigating Vulkan ICD/Gallium integration.
+Physical-device enumeration success alone does not establish vkCreateDevice.
+Native logical-device results are [not verified].
