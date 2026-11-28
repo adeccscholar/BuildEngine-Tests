@@ -144,7 +144,7 @@ public:
    /** \brief Returns one complete immutable snapshot without GPU or CPU waiting. */
    [[nodiscard]] std::shared_ptr<FrameSnapshot const> TakeComplete() {
       std::scoped_lock theLock {theMutex};
-      return std::exchange(pComplete,{});
+      return std::exchange(pComplete,std::shared_ptr<FrameSnapshot const>{});
    }
 
    /** \brief Reports whether OpenMP work has not yet completed. */
