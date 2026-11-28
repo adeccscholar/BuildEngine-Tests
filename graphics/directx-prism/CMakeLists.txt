@@ -5,6 +5,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/BuildEngineTests.cmake")
 include(CTest)
 
 adecc_package_current_root(DIRECTXMATH_PACKAGE directxmath)
+adecc_package_current_root(TBB_PACKAGE onetbb)
 adecc_package_current_root(IMGUI_PACKAGE imgui)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
@@ -23,6 +24,8 @@ set(GLEW_DIR "${GLEW_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/GLEW"
 find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
 find_package(GLEW CONFIG REQUIRED PATHS "${GLEW_DIR}" NO_DEFAULT_PATH)
 find_package(SDL2 CONFIG REQUIRED PATHS "${SDL2_PACKAGE}" NO_DEFAULT_PATH)
+set(TBB_DIR "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
+find_package(TBB 2023.2 CONFIG REQUIRED PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 set(benchmark_DIR "${GOOGLE_BENCHMARK_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/benchmark")
 find_package(benchmark CONFIG REQUIRED PATHS "${benchmark_DIR}" NO_DEFAULT_PATH)
 if(NOT EXISTS "${OpenGL_RUNTIME_DLL}" OR NOT EXISTS "${OpenGL_GALLIUM_DLL}")
@@ -59,10 +62,10 @@ function(_adecc_configure_directx_prism target)
       "${SDL2_PACKAGE}/include/SDL2")
    target_link_libraries(${target} PRIVATE
       Microsoft::DirectXMath "${_imgui}" "${_backend}"
-      SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
+      SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW TBB::tbb)
    set(_package_roots
       "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}"
-      "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}"
+      "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${TBB_PACKAGE}"
       "${VULKAN_LOADER_PACKAGE}" "${VULKAN_HEADERS_PACKAGE}"
       "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
       "${GLEW_PACKAGE}")
