@@ -389,7 +389,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
 \brief Checks whether one benchmark case belongs to a requested suite subset.
 \details Filtering does not alter shader parameters, trial count, or timing.
 \param theCase Named backend/GPU combination.
-\param svCases One of all, hardware, cpu.
+\param svCases One of all, hardware, stable-hardware, cpu.
 \returns True only when the case belongs to the selected subset.
 \throw Nothing.
 */
@@ -398,6 +398,10 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    bool const bCpu=theCase.wszBackend==L"softpipe";
    if(svCases=="all") return true;
    if(svCases=="hardware") return !bCpu;
+   if(svCases=="stable-hardware")
+      return theCase.wszId==L"d3d12-intel" ||
+         theCase.wszId==L"d3d12-nvidia" ||
+         theCase.wszId==L"zink-nvidia";
    return svCases=="cpu" && bCpu;
 }
 
@@ -407,16 +411,19 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    unselected cases are omitted from the CSV and aggregate, not marked FAIL.
 \param uTrials Number of repetitions per selected case.
 \param svProfile quick or full fixed workload.
-\param svCases all, hardware or cpu, without changing individual workloads.
+\param svCases all, hardware, stable-hardware or cpu, without changing
+   individual workloads. stable-hardware excludes the currently blocked Intel
+   Zink path but does not reclassify it as a working benchmark.
 \returns Zero when all selected cases passed.
 \throw std::invalid_argument On an unsupported selection or count.
 \throw std::runtime_error On native or filesystem setup errors.
 */
 [[nodiscard]] inline int RunPrismBenchmarkSuite(unsigned const uTrials,
    std::string_view const svProfile,std::string_view const svCases) {
-   if(svCases!="all"&&svCases!="hardware"&&svCases!="cpu")
+   if(svCases!="all"&&svCases!="hardware"&&
+      svCases!="stable-hardware"&&svCases!="cpu")
       throw std::invalid_argument {
-         "Benchmark case selector must be all, hardware or cpu"};
+         "Benchmark case selector must be all, hardware, stable-hardware or cpu"};
    if(svProfile!="quick"&&svProfile!="full")
       throw std::invalid_argument {"Benchmark profile must be quick or full"};
    if(uTrials<1||uTrials>10)

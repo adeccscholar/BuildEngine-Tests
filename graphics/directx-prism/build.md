@@ -599,3 +599,36 @@ The 60-second Softpipe limit is not sufficient evidence that a full
 640x360 CPU trial can finish. A timeout stays a timeout, never a speed
 measurement. Intel Zink also remains a timeout until the driver path
 passes. New selected-case execution is [not verified].
+
+## Hardware measurements: repeated Quick and first Full pass
+
+Native results (28 November 2026) under Google Benchmark's synchronized
+wall-time contract:
+
+| Case | Quick median-of-medians (3 trials) | Quick median P95 | Full median (1 trial) | Full P95 |
+| --- | ---: | ---: | ---: | ---: |
+| D3D12 NVIDIA | 0.089050 | 0.149100 | 0.140400 | 0.201300 |
+| Zink NVIDIA | 0.112250 | 0.215100 | 0.145250 | 0.212900 |
+| D3D12 Intel | 0.744000 | 0.909300 | 2.485800 | 3.461000 |
+| Zink Intel | TIMEOUT (3/3) | — | TIMEOUT | — |
+
+All durations are milliseconds. The Quick rows aggregate trial medians
+at 160x90; Full records one 640x360 trial. Do not compare Quick and Full
+numbers directly. The Quick NVIDIA Zink duration is 26.05% longer than
+NVIDIA D3D12. Full is 3.45% longer on one trial, not a robust conclusion
+about every workload. Three Intel Zink Quick attempts and its Full
+attempt timed out at Mesa load; no render-time value exists.
+
+The selectable subset --benchmark-cases=stable-hardware adds a convenient
+repeatable three-case benchmark excluding the blocked Intel Zink startup.
+The existing --benchmark-cases=hardware and --benchmark-cases=all still
+retain that failing diagnostic case. After updating and building the CLI,
+repeat Full for the three known working hardware backends:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=3 --benchmark-cases=stable-hardware
+~~~
+
+**[not verified]** Only the new subset selector awaits native BCC64X
+verification; the above reported Quick and Full timings originate from
+actual operator runs.

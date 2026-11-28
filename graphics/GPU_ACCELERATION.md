@@ -317,3 +317,56 @@ Run quick hardware at three trials and full hardware at one trial:
 Do not compare quick synchronized wall-time measurements with earlier
 640x360 GPU-timer durations. Quick results are operator-verified; the new
 selection filter and future full-profile results remain [not verified].
+
+### Repeated Quick measurements and first Full hardware run (2026-11-28)
+
+Operator-supplied native Google Benchmark results from the same development
+machine confirm the following **synchronized wall-time** measurements.
+All numbers below are in milliseconds; Quick and Full have different workload
+sizes and must not be compared against each other as a single benchmark.
+
+| Case | Quick trial medians (3 independent trials) | Median of medians | Median trial P95 |
+| --- | --- | ---: | ---: |
+| D3D12 NVIDIA | 0.095250, 0.088200, 0.089050 | 0.089050 | 0.149100 |
+| Zink NVIDIA | 0.101150, 0.117400, 0.112250 | 0.112250 | 0.215100 |
+| D3D12 Intel | 0.638700, 0.754950, 0.744000 | 0.744000 | 0.909300 |
+| Zink Intel | timeout, timeout, timeout | unavailable | unavailable |
+
+Quick profile: 160 x 90, five warm-up frames and 40 measured iterations
+per trial. Three separate NVIDIA D3D12 trials have lower median durations
+than all three NVIDIA Zink trials. The median-of-medians D3D12 advantage
+corresponds to 20.67% shorter time versus Zink, equivalently Zink takes
+26.05% longer than D3D12. This is a repeated observation within this
+workload, not a universal GPU or Vulkan performance statement. The
+median trial P95 for Zink is 44.27% higher than D3D12.
+
+First Full profile (640 x 360, 30 warm-up and 200 measured iterations):
+D3D12 NVIDIA median 0.140400 / P95 0.201300; Zink NVIDIA median
+0.145250 / P95 0.212900; D3D12 Intel median 2.485800 / P95 3.461000.
+NVIDIA Zink thus takes 3.45% longer than NVIDIA D3D12 in this one
+full-profile trial. More full trials are needed to judge repeatability.
+
+Intel Zink consistently timed out at the managed Mesa load boundary,
+after 30 seconds for each Quick attempt and the Full attempt. This is a
+driver/backend startup issue, not a measured rendering time. Softpipe
+was not included in the new selected hardware runs; retain its earlier
+Quick 993.568150 ms median separately.
+
+The suite adds --benchmark-cases=stable-hardware, selecting only D3D12
+Intel, D3D12 NVIDIA and Zink NVIDIA. It intentionally excludes the
+reproducibly hanging Intel Zink path without claiming that path passed
+or removing it from the full diagnostic hardware selection.
+
+To obtain repeated Full comparisons without three known Intel Zink
+timeouts, use:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=3 --benchmark-cases=stable-hardware
+~~~
+
+Three trial medians are descriptive evidence, not a formal confidence
+interval. Run order and thermal / power-state effects may influence a
+small difference; additional interleaved trials could improve confidence.
+
+**[not verified]** The stable-hardware selector is committed but has not
+yet been tested in a native BCC64X execution.

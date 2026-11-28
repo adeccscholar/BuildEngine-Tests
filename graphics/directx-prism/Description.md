@@ -166,3 +166,18 @@ The new --benchmark-cases=hardware|cpu|all suite selector allows
 separate hardware and CPU runs for long workloads. It does not change
 the rendering shader or measurement contract. Selection remains
 [nicht verifiziert] until native execution.
+
+## Updated native performance comparison
+
+Repeated Quick (160x90) Google Benchmark runs on 28 November 2026
+show median-of-medians wall durations of 0.089050 ms for NVIDIA D3D12,
+0.112250 ms for NVIDIA Zink, and 0.744000 ms for Intel D3D12. All
+three Intel Zink attempts timed out. On one Full (640x360) trial, the
+medians were NVIDIA D3D12 0.140400 ms, NVIDIA Zink 0.145250 ms and
+Intel D3D12 2.485800 ms. Intel Zink again timed out.
+
+The optional stable-hardware case selector permits repeated comparisons
+of the three currently working hardware paths without restarting the
+known Intel Zink hang every trial. This filter has not yet been natively
+verified. These measurements describe the specific shader workloads, not
+a universal API performance ranking.
