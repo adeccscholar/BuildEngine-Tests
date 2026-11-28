@@ -202,3 +202,41 @@ Direct3D/Vulkan ranking. Intel Zink remains a separate unresolved Mesa
 startup timeout and was not included in the stable-hardware subset.
 The full individual measurements and limitations are documented in
 `../GPU_ACCELERATION.md`.
+
+## Interactive Softpipe presentation and DirectXMath verification (2026-11-28)
+
+The original interactive application evaluated the complete ray-marched scene
+at the native window resolution on the SDL/ImGui UI thread. A measured
+Softpipe draw could exceed ten seconds per frame; therefore the user saw an
+apparently black window before the first complete ImGui presentation, even
+though GL timer measurements were produced.
+
+The interactive Softpipe code now creates an additional shared SDL/WGL
+context and schedules one 160x90 software ray-marched frame at a time through
+the managed **oneTBB** task-group API. The main thread retains the original
+SDL event loop and the official ImGui OpenGL3 renderer. It presents the UI
+before queuing the first expensive software frame. Until the first completed
+shared texture is available, the scene panel displays a preparation message.
+Completed textures are reused while the next frame is rendered, and the
+existing 64-sample rolling GL-pass duration is preserved. GL resource
+cleanup happens while the worker's own context is current and before the SDL
+window is destroyed.
+
+This is an interactive rendering adaptation, **not** a change to the
+headless verification or Google Benchmark Full/Quick workloads. Softpipe's
+160x90 interactive preview must not be compared with the benchmark's
+640x360 Full profile as though they were the same workload.
+
+The **Verify DirectXMath** control runs the package's actual DirectXMath
+SIMD/matrix checks: a 90-degree Z rotation of (2,0,0), its inverse
+round-trip, and the 64-sample rolling-average/reset checks. These
+calculations run on the CPU and neither probe a GPU nor verify Direct3D 12
+rendering. The GUI now displays a persistent PASS/FAIL result and writes
+`SHOWCASE|GUI_MATH` diagnostics.
+
+**[not verified]** BCC64X compilation, SDL/WGL context sharing across
+threads, correctness of the first displayed Softpipe texture, and responsive
+interaction while the worker renders still require a native Windows
+acceptance run. If the managed Mesa WGL backend serializes operations
+between shared contexts, UI interaction may remain slower than expected;
+actual native measurements determine that limitation.
