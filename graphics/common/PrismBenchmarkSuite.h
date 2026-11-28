@@ -448,7 +448,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    aCsv<<"case,profile,trial,status,exit_code,samples,mean_wall_ms,"
       "median_wall_ms,p95_wall_ms,min_wall_ms,max_wall_ms,"
       "wall_seconds,frames,wall_fps,gpu_samples,gpu_mean_ms,"
-      "gpu_median_ms,gpu_p95_ms,renderer,reason,diagnostic_log,google_json\n";
+      "gpu_median_ms,gpu_p95_ms,renderer,reason,diagnostic_log,google_json,wall_samples_csv,gpu_samples_csv\n";
    std::vector<PrismBenchmarkResult> vecResults;
    vecResults.reserve(arrCases.size()*uTrials);
    for(PrismBenchmarkCase const& theCase : arrCases) {
@@ -464,7 +464,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
             static_cast<unsigned long>(aResult.uExitCode),
             aResult.strMedian.c_str(),aResult.strP95.c_str());
          std::fflush(stderr);
-         std::array<std::string,22> const arrFields {
+         std::array<std::string,24> const arrFields {
             aResult.strCase,aResult.strProfile,
             std::to_string(aResult.uTrial),
             aResult.strStatus,std::to_string(aResult.uExitCode),
@@ -475,7 +475,11 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
             aResult.strGpuMedian,aResult.strGpuP95,
             aResult.strRenderer,aResult.strReason,aResult.strRelativeLog,
             aResult.strRelativeLog.substr(0,
-               aResult.strRelativeLog.find_last_of('/')+1)+"google-benchmark.json"
+               aResult.strRelativeLog.find_last_of('/')+1)+"google-benchmark.json",
+            aResult.strRelativeLog.substr(0,
+               aResult.strRelativeLog.find_last_of('/')+1)+"wall-samples.csv",
+            aResult.strRelativeLog.substr(0,
+               aResult.strRelativeLog.find_last_of('/')+1)+"gpu-samples.csv"
          };
          for(std::size_t uField=0;uField<arrFields.size();++uField) {
             if(uField) aCsv<<',';
