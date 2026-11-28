@@ -257,7 +257,9 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       ImGui::End();
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-start",iFrames+1));
-      aApp.EndFrame();
+      aApp.EndFrame(bTraceFrame ? +[](std::string_view const svStage) {
+         RecordDiagnostic(svStage);
+      } : nullptr);
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-complete",iFrames+1));
       ++iFrames;
