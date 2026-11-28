@@ -418,28 +418,33 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
    bool bShowNavMesh = true;
    bool bShowCorridor = true;
    TerrainCamera theCamera;
-   RecastField theField = BuildField(flSlope, flRelief);
+   std::shared_ptr<RecastField const> pDisplayedField;
+   AsyncNavigationBuild theComputer;
    std::string strRouteError;
-   auto const Refresh = [&]() {
-      RecastField theNew = BuildField(flSlope, flRelief);
-      theNew.theRoute = BuildNavigationRoute(theNew.vecVertices,
-         theNew.vecTriangles, flSlope, flRelief, bObstacle);
-      theRenderer.SetTerrain(theNew.vecVertices, theNew.vecTriangles, theNew.vecArea);
-      theRenderer.SetRoute(theNew.theRoute.vecPoints);
-      theRenderer.SetNavigationMesh(theNew.theRoute.vecNavigationTriangles);
-      theField = std::move(theNew);
-      strRouteError.clear();
-   };
-   try {
-      Refresh();
-   }
-   catch(std::exception const& theError) {
-      strRouteError = theError.what();
-   }
+   std::uint64_t uLastRequested=theComputer.RequestBuild(flSlope,flRelief,bObstacle);
+   std::uint64_t uLastAccepted {};
+   bool bPendingChange=false;
+   auto theLastRequest=std::chrono::steady_clock::now();
    auto const theStart = std::chrono::steady_clock::now();
    bool bContinue=true;
    while(bContinue && aApp.Running()) {
       aApp.BeginFrame();
+      if(std::optional<AsyncNavigationBuild::Result> optBuilt=
+            theComputer.TakeCompleted()) {
+         if(!optBuilt->strError.empty()) {
+            if(optBuilt->uRevision==uLastRequested)
+               strRouteError=optBuilt->strError;
+         }
+         else if(optBuilt->pField && optBuilt->uRevision>=uLastAccepted) {
+            RecastField const& theNew=*optBuilt->pField;
+            theRenderer.SetTerrain(theNew.vecVertices,theNew.vecTriangles,theNew.vecArea);
+            theRenderer.SetRoute(theNew.theRoute.vecPoints);
+            theRenderer.SetNavigationMesh(theNew.theRoute.vecNavigationTriangles);
+            pDisplayedField=std::move(optBuilt->pField);
+            uLastAccepted=optBuilt->uRevision;
+            strRouteError.clear();
+         }
+      }
       ImGui::SetNextWindowPos({0.0F, 0.0F});
       ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
       ImGui::Begin("NAVIGATION REACTOR", nullptr,
@@ -451,8 +456,8 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
       ImGui::Text("GPU terrain pass: %.3f ms",aGpuTimer.LastMilliseconds());
       ImGui::TextColored({.48F, .95F, .83F, 1.0F},
          "TRIANGLES %d / %d   |   VOXEL SPANS %d   |   NAV POLYGONS %d   |   WAYPOINTS %d",
-         theField.iWalkableTriangles, theField.iTotalTriangles, theField.iCells,
-         theField.theRoute.iPolygons, static_cast<int>(theField.theRoute.vecPoints.size()));
+         (pDisplayedField?pDisplayedField->iWalkableTriangles:0), (pDisplayedField?pDisplayedField->iTotalTriangles:0), (pDisplayedField?pDisplayedField->iCells:0),
+         (pDisplayedField?pDisplayedField->theRoute.iPolygons:0), static_cast<int>((pDisplayedField?pDisplayedField->theRoute.vecPoints.size():0)));
       bool bChange = ImGui::SliderFloat("Agent maximum slope", &flSlope, 5.0F, 80.0F, "%.1f deg");
       bChange = ImGui::SliderFloat("Terrain relief", &flRelief, .20F, 1.60F, "%.2fx") || bChange;
       bChange = ImGui::Checkbox("Central obstacle", &bObstacle) || bChange;
@@ -477,15 +482,19 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          ImGui::SetNextItemWidth(230.0F);
          ImGui::SliderFloat("Camera distance", &theCamera.flDistance, 12.0F, 48.0F, "%.1f");
       }
-      if(bChange) {
-         try {
-            Refresh();
-         }
-         catch(std::exception const& theError) {
-            theField.theRoute = {};
-            strRouteError = theError.what();
-         }
+      bPendingChange=bChange||bPendingChange;
+      auto const theRequestNow=std::chrono::steady_clock::now();
+      if(bPendingChange &&
+         theRequestNow-theLastRequest>=std::chrono::milliseconds {85}) {
+         uLastRequested=theComputer.RequestBuild(flSlope,flRelief,bObstacle);
+         theLastRequest=theRequestNow;
+         bPendingChange=false;
       }
+      ImGui::TextDisabled("Recast/Detour: %s | request #%llu / accepted #%llu",
+         !pDisplayedField?"preparing":
+            (uLastAccepted<uLastRequested||bPendingChange)?"updating":"ready",
+         static_cast<unsigned long long>(uLastRequested),
+         static_cast<unsigned long long>(uLastAccepted));
       if(!strRouteError.empty())
          ImGui::TextColored({1.0F, .4F, .45F, 1.0F}, "Navigation error: %s", strRouteError.c_str());
       ImGui::TextColored({.40F, .92F, .78F, 1.0F}, "TEAL: traversable");
@@ -494,8 +503,8 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
       ImGui::SameLine();
       ImGui::TextColored({1.0F, .85F, .37F, 1.0F}, "GOLD: Detour route");
       ImGui::Text("Routing: %s   |   corridor polygons: %d",
-         theField.theRoute.bPathComplete ? "COMPLETE" : "NO COMPLETE PATH",
-         theField.theRoute.iCorridor);
+         (pDisplayedField&&pDisplayedField->theRoute.bPathComplete) ? "COMPLETE" : "NO COMPLETE PATH",
+         (pDisplayedField?pDisplayedField->theRoute.iCorridor:0));
       ImGui::TextDisabled("TEAL overlay: real Detour detail mesh | ORANGE overlay: findPath polygon corridor.");
       ImGui::TextDisabled("GPU depth-tested geometry comes from Recast input triangles; route from Detour.");
       ImGui::TextDisabled("OpenGL runtime: %s", strGLVersion.c_str());
@@ -525,7 +534,7 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
             std::chrono::steady_clock::now() - theStart).count();
          flPhase = std::fmod(flElapsed / 16.0F, 1.0F);
       }
-      if(bView3D) {
+      if(bView3D && pDisplayedField) {
          bool const bTimed=aGpuTimer.Begin();
          GLuint const uTexture = theRenderer.Render(
             static_cast<int>(aPanel.x), static_cast<int>(aPanel.y),
@@ -537,9 +546,13 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          ImGui::Image(static_cast<ImTextureID>(uTexture), aPanel,
             ImVec2 {0.0F, 1.0F}, ImVec2 {1.0F, 0.0F});
       }
+      else if(pDisplayedField) {
+         DrawField(*pDisplayedField,aOrigin,aPanel);
+         DrawRoute(*pDisplayedField,aOrigin,aPanel,flPhase,bObstacle);
+      }
       else {
-         DrawField(theField, aOrigin, aPanel);
-         DrawRoute(theField, aOrigin, aPanel, flPhase, bObstacle);
+         ImGui::SetCursorScreenPos(aOrigin);
+         ImGui::TextUnformatted("Building Recast terrain and Detour path through oneTBB...");
       }
       ImGui::End();
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
