@@ -44,6 +44,9 @@ set_target_properties(vtk-visualization PROPERTIES
    CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
    CXX_SCAN_FOR_MODULES OFF)
 target_compile_definitions(vtk-visualization PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+if(VTK_ENABLE_MANAGED_MESA)
+   target_compile_definitions(vtk-visualization PRIVATE VTK_MANAGED_MESA_RUNTIME=1)
+endif()
 target_link_libraries(vtk-visualization PRIVATE
    VTK::CommonCore VTK::CommonDataModel VTK::FiltersCore VTK::FiltersSources
    VTK::IOImage VTK::ImagingCore VTK::RenderingCore VTK::RenderingOpenGL2
