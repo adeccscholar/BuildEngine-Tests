@@ -24,6 +24,8 @@
 #include <string_view>
 #include <string>
 #include <chrono>
+#include <atomic>
+#include <format>
 #include <vector>
 
 namespace {
@@ -241,6 +243,209 @@ public:
       std::optional<Result> optResult=std::move(optCompleted);
       optCompleted.reset();
       return optResult;
+   }
+};
+
+/**
+\brief Renders native Recast terrain in a separate Softpipe SDL/WGL context.
+\details Two worker-owned TerrainGL framebuffers are alternated so ImGui
+   never samples a texture that is currently being rewritten. The worker
+   consumes immutable Recast/Detour snapshots and camera settings, and
+   publishes only GL-completed textures to the main window.
+\note This interactive-only software path does not modify --verify-gl
+   or D3D12/Zink rendering and is subject to native WGL acceptance.
+*/
+class SoftpipeNavigationRenderer final {
+   SDL_Window* pWindow {};
+   SDL_GLContext pWorkerContext {};
+   std::array<std::unique_ptr<TerrainGL>,2> arrRenderer {};
+   std::array<std::uint64_t,2> arrRevision {};
+   oneapi::tbb::task_group theTasks;
+   std::atomic<bool> bBusy {false};
+   std::atomic<int> iReady {-1};
+   std::atomic<GLuint> uReadyTexture {};
+   std::atomic<double> flReadyMilliseconds {};
+   int iDisplayed {-1};
+   GLuint uDisplayedTexture {};
+   adecc::graphics::GpuRollingAverage theAverage;
+   std::string strFailure;
+
+public:
+   /**
+   \brief Creates a shared GL context while the SDL presentation context is active.
+   \param pApplicationWindow The living SDL/OpenGL window.
+   \throw std::runtime_error When WGL cannot establish context sharing.
+   */
+   explicit SoftpipeNavigationRenderer(SDL_Window* const pApplicationWindow):
+      pWindow(pApplicationWindow) {
+      SDL_GLContext const pUiContext=SDL_GL_GetCurrentContext();
+      if(!pUiContext || !pWindow)
+         throw std::runtime_error {"Navigation Softpipe UI context missing"};
+      if(SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,1)!=0)
+         throw std::runtime_error {
+            std::format("Navigation Softpipe sharing: {}",SDL_GetError())};
+      pWorkerContext=SDL_GL_CreateContext(pWindow);
+      (void)SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT,0);
+      std::string const strCreationError=SDL_GetError();
+      if(SDL_GL_MakeCurrent(pWindow,pUiContext)!=0)
+         throw std::runtime_error {
+            std::format("Navigation Softpipe context restore: {}",SDL_GetError())};
+      if(!pWorkerContext)
+         throw std::runtime_error {
+            std::format("Navigation Softpipe context creation: {}",strCreationError)};
+   }
+   SoftpipeNavigationRenderer(SoftpipeNavigationRenderer const&)=delete;
+   SoftpipeNavigationRenderer& operator=(SoftpipeNavigationRenderer const&)=delete;
+
+   /** \brief Joins all GL work and releases the shared context before SDL destruction. */
+   ~SoftpipeNavigationRenderer() noexcept {
+      theTasks.wait();
+      if(!pWorkerContext)
+         return;
+      SDL_GLContext const pPrevious=SDL_GL_GetCurrentContext();
+      if(SDL_GL_MakeCurrent(pWindow,pWorkerContext)==0) {
+         for(std::unique_ptr<TerrainGL>& pRenderer : arrRenderer)
+            pRenderer.reset();
+         (void)SDL_GL_MakeCurrent(pWindow,pPrevious);
+      }
+      SDL_GL_DeleteContext(pWorkerContext);
+   }
+
+   /**
+   \brief Enqueues one complete native terrain draw using the newest snapshot.
+   \details The 320x180 maximum preview scales the output workload only.
+      Native Recast/Detour geometry and selected overlays remain unchanged.
+   \param pField Immutable completed Recast terrain and Detour route.
+   \param uRevision Accepted numerical mesh revision.
+   \param theCamera User-selected orbit camera.
+   \param flPhase Agent animation phase.
+   \param bWireframe Render wireframe mode.
+   \param bShowNavMesh Render Detour detail triangles.
+   \param bShowCorridor Render Detour corridor.
+   \param iRequestedWidth Requested scene pixel width.
+   \param iRequestedHeight Requested scene pixel height.
+   \returns True if a new oneTBB draw was scheduled.
+   \throw std::exception If task scheduling fails.
+   */
+   [[nodiscard]] bool Queue(std::shared_ptr<RecastField const> const& pField,
+      std::uint64_t const uRevision,TerrainCamera const& theCamera,
+      float const flPhase,bool const bWireframe,bool const bShowNavMesh,
+      bool const bShowCorridor,int const iRequestedWidth,
+      int const iRequestedHeight) {
+      if(!pField || bBusy.load(std::memory_order_acquire) ||
+         iReady.load(std::memory_order_acquire)>=0)
+         return false;
+      double const flScale=std::min({
+         1.0,
+         320.0/static_cast<double>(std::max(1,iRequestedWidth)),
+         180.0/static_cast<double>(std::max(1,iRequestedHeight))
+      });
+      int const iWidth=std::max(1,static_cast<int>(iRequestedWidth*flScale));
+      int const iHeight=std::max(1,static_cast<int>(iRequestedHeight*flScale));
+      int const iTarget=iDisplayed==0?1:0;
+      bBusy.store(true,std::memory_order_release);
+      try {
+         theTasks.run([this,pField,uRevision,theCamera,flPhase,bWireframe,
+            bShowNavMesh,bShowCorridor,iWidth,iHeight,iTarget] {
+            GLuint uQuery {};
+            bool bQueryActive=false;
+            try {
+               if(SDL_GL_MakeCurrent(pWindow,pWorkerContext)!=0)
+                  throw std::runtime_error {
+                     std::format("Navigation GL worker MakeCurrent: {}",SDL_GetError())};
+               if(!arrRenderer[iTarget])
+                  arrRenderer[iTarget]=std::make_unique<TerrainGL>();
+               if(arrRevision[iTarget]!=uRevision) {
+                  arrRenderer[iTarget]->SetTerrain(
+                     pField->vecVertices,pField->vecTriangles,pField->vecArea);
+                  arrRenderer[iTarget]->SetRoute(pField->theRoute.vecPoints);
+                  arrRenderer[iTarget]->SetNavigationMesh(
+                     pField->theRoute.vecNavigationTriangles);
+                  arrRevision[iTarget]=uRevision;
+               }
+               glGenQueries(1,&uQuery);
+               if(!uQuery)
+                  throw std::runtime_error {"Navigation GL timer unavailable"};
+               glBeginQuery(GL_TIME_ELAPSED,uQuery);
+               bQueryActive=true;
+               GLuint const uTexture=arrRenderer[iTarget]->Render(
+                  iWidth,iHeight,theCamera,flPhase,bWireframe,
+                  bShowNavMesh,bShowCorridor);
+               glEndQuery(GL_TIME_ELAPSED);
+               bQueryActive=false;
+               glFinish();
+               GLuint64 uNanoseconds {};
+               glGetQueryObjectui64v(uQuery,GL_QUERY_RESULT,&uNanoseconds);
+               glDeleteQueries(1,&uQuery);
+               uQuery=0;
+               GLenum const eError=glGetError();
+               if(eError!=GL_NO_ERROR)
+                  throw std::runtime_error {
+                     std::format("Navigation GL worker error 0x{:04X}",
+                        static_cast<unsigned int>(eError))};
+               if(SDL_GL_MakeCurrent(pWindow,nullptr)!=0)
+                  throw std::runtime_error {
+                     std::format("Navigation GL worker detach: {}",SDL_GetError())};
+               uReadyTexture.store(uTexture,std::memory_order_relaxed);
+               flReadyMilliseconds.store(
+                  static_cast<double>(uNanoseconds)/1000000.0,
+                  std::memory_order_relaxed);
+               iReady.store(iTarget,std::memory_order_release);
+            }
+            catch(std::exception const& aError) {
+               strFailure=aError.what();
+               if(bQueryActive)
+                  glEndQuery(GL_TIME_ELAPSED);
+               if(uQuery)
+                  glDeleteQueries(1,&uQuery);
+               (void)SDL_GL_MakeCurrent(pWindow,nullptr);
+            }
+            catch(...) {
+               strFailure="Unknown Navigation Softpipe GL worker failure";
+               if(bQueryActive)
+                  glEndQuery(GL_TIME_ELAPSED);
+               if(uQuery)
+                  glDeleteQueries(1,&uQuery);
+               (void)SDL_GL_MakeCurrent(pWindow,nullptr);
+            }
+            bBusy.store(false,std::memory_order_release);
+         });
+      }
+      catch(...) {
+         bBusy.store(false,std::memory_order_release);
+         throw;
+      }
+      return true;
+   }
+
+   /**
+   \brief Accepts a completed worker texture without waiting on active work.
+   \returns True when a new completed scene is ready.
+   \throw std::runtime_error If the GL worker reported an error.
+   */
+   [[nodiscard]] bool Poll() {
+      if(bBusy.load(std::memory_order_acquire))
+         return false;
+      theTasks.wait();
+      if(!strFailure.empty())
+         throw std::runtime_error {strFailure};
+      int const iNew=iReady.exchange(-1,std::memory_order_acq_rel);
+      if(iNew<0)
+         return false;
+      iDisplayed=iNew;
+      uDisplayedTexture=uReadyTexture.load(std::memory_order_relaxed);
+      double const flMs=flReadyMilliseconds.load(std::memory_order_relaxed);
+      if(std::isfinite(flMs) && flMs>0.0)
+         theAverage.Add(flMs);
+      return true;
+   }
+
+   /** \brief Returns the last completed shared OpenGL color texture. */
+   [[nodiscard]] GLuint Texture() const noexcept { return uDisplayedTexture; }
+
+   /** \brief Returns the mean duration of up to 64 completed GL draws. */
+   [[nodiscard]] double AverageMilliseconds() const noexcept {
+      return theAverage.MeanMilliseconds();
    }
 };
 
