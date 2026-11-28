@@ -36,9 +36,8 @@ int main(int argc,char** argv) {
          .boRequireTls=args.requireTls
       };
       database_ty db{credentials};
-      auto connected=db.Connect();
-      if(!connected||!*connected)
-         throw std::runtime_error{connected?"MariaDB not connected":std::get<2>(connected.error())};
+      if(!db.Connected())
+         throw std::runtime_error{"MariaDB logical database credential constructor did not connect"};
       std::cout<<"[TEST] MariaDB "<<args.host<<":"<<args.port
                <<" database="<<args.database<<" user="<<args.user<<"\n";
       int const count=buildengine_tests::database::additional::Run(db,Dialect{});

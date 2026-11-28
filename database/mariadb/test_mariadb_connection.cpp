@@ -9,6 +9,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <tuple>
 
 int main(int argc,char** argv) {
@@ -32,9 +33,22 @@ int main(int argc,char** argv) {
          .boRequireTls=args.requireTls
       };
       adecc::db::mariadb::mariadb_database db{credentials};
-      auto connected=db.Connect();
-      if(!connected||!*connected)
-         throw std::runtime_error{connected?"Not connected":std::get<2>(connected.error())};
+      if(!db.Connected())
+         throw std::runtime_error{"MariaDB credential constructor did not connect"};
+      std::cout<<"SMOKE|CHECK|credential-constructor|PASS|Connected after construction\n";
+      {
+         auto aCopy = db;
+         if(!aCopy.Connected() || aCopy.NativeHandle()==db.NativeHandle())
+            throw std::runtime_error{"MariaDB copy must own an independent connection"};
+         adecc::db::mariadb::mariadb_database aAssigned;
+         aAssigned = db;
+         if(!aAssigned.Connected() || aAssigned.NativeHandle()==db.NativeHandle())
+            throw std::runtime_error{"MariaDB copy assignment must reconnect"};
+         auto aMoved = std::move(aCopy);
+         if(!aMoved.Connected() || aCopy.Connected())
+            throw std::runtime_error{"MariaDB move must transfer connection ownership"};
+         }
+      std::cout<<"SMOKE|CHECK|connection-ownership|PASS|Copy and move semantics\n";
       if(auto r=db.BeginTransaction();!r||!*r)
          throw std::runtime_error{"MariaDB BeginTransaction failed"};
       if(auto r=db.Rollback();!r||!*r)

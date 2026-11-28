@@ -54,10 +54,9 @@ int main(int argc,char** argv) {
       auto bootstrap=credentials;
       bootstrap.strDatabase.clear();
       adecc::db::mariadb::mariadb_database initial{bootstrap};
-      auto ok=initial.Connect();
-      if(!ok||!*ok)
-         throw std::runtime_error{"Bootstrap connection failed: "+
-            (ok?std::string{"disconnected"}:std::get<2>(ok.error()))};
+      if(!initial.Connected())
+          throw std::runtime_error{"Bootstrap credential constructor did not connect"};
+
       MYSQL* native=initial.NativeHandle();
       std::string sql="CREATE DATABASE IF NOT EXISTS "+args.database+
          " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci";
@@ -65,10 +64,8 @@ int main(int argc,char** argv) {
          throw std::runtime_error{"Cannot create test database: "+std::string{mysql_error(native)}};
       initial=adecc::db::mariadb::mariadb_database{};
       database_ty db{credentials};
-      ok=db.Connect();
-      if(!ok||!*ok)
-         throw std::runtime_error{"Test database connection failed: "+
-            (ok?std::string{"disconnected"}:std::get<2>(ok.error()))};
+      if(!db.Connected())
+         throw std::runtime_error{"Test database credential constructor did not connect"};
       std::filesystem::path fixtures=
          std::filesystem::path{__FILE__}.parent_path()/"fixtures";
       // Source checkout is expected to remain at production tests/database/mariadb.

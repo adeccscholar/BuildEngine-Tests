@@ -25,3 +25,12 @@ cmake --install ../build/Test/database/mariadb/Release/cmake
 ```
 
 Offline tests verify the parameter scanner without contacting a server. Real BCC64X compile and MariaDB 11 execution remain pending; no PASS is claimed until logs are supplied.
+
+## Connection construction
+
+The credential constructor establishes the connection immediately, matching the
+PostgreSQL and SQL Server ODBC adapters. A failed connection throws the common
+`database_exception`. Default construction remains disconnected; `Connect()`
+and `Connect(credentials)` remain available for explicit connection management.
+The live connection smoke checks construction, independent copies and move
+ownership. Offline tests do not establish a connection.
