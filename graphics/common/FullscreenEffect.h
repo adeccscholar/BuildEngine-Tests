@@ -1,6 +1,7 @@
 #pragma once
 
 #include <GL/glew.h>
+#include "GpuRollingAverage.h"
 
 #include <algorithm>
 #include <array>
@@ -26,6 +27,7 @@ class FullscreenEffect final {
    int iWidth {};
    int iHeight {};
    double flLastGpuMs {};
+   adecc::graphics::GpuRollingAverage aGpuAverage {};
    bool bPendingQuery {};
    bool const bEnableTimerQueries;
    std::uint64_t uCompletedSamples {};
@@ -141,6 +143,7 @@ public:
             GLuint64 uElapsed {};
             glGetQueryObjectui64v(uQuery, GL_QUERY_RESULT, &uElapsed);
             flLastGpuMs = static_cast<double>(uElapsed) / 1000000.0;
+            aGpuAverage.Add(flLastGpuMs);
             ++uCompletedSamples;
             bPendingQuery = false;
          }
@@ -175,5 +178,27 @@ public:
    /** \brief Returns the number of completed, nonblocking GPU timing samples. */
    [[nodiscard]] std::uint64_t CompletedSamples() const noexcept {
       return uCompletedSamples;
+   }
+
+   /**
+   \brief Returns the mean GPU time of the last 64 completed shader passes.
+   \details Only completed finite timing values enter the ring.
+   \returns GPU milliseconds, or zero before a completed sample.
+   \throw Nothing.
+   */
+   [[nodiscard]] double AverageMilliseconds() const noexcept {
+      return aGpuAverage.MeanMilliseconds();
+   }
+
+   /**
+   \brief Resets measurements when a new rendering workload starts.
+   \details A backend change creates a new process and thus a new instance.
+   \returns Nothing.
+   \throw Nothing.
+   */
+   void ResetStatistics() noexcept {
+      aGpuAverage.Reset();
+      flLastGpuMs=0.0;
+      uCompletedSamples=0;
    }
 };
