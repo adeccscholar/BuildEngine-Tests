@@ -1,6 +1,7 @@
 #include "../common/GraphicsDllImports.h"
 #include "../common/OpenGLShowcase.h"
 #include "../common/ManagedMesaControls.h"
+#include "../common/ManagedMesaWglProbe.h"
 #include "../common/VulkanDeviceEvidence.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
@@ -16,6 +17,7 @@
 #include <cstdio>
 #include <exception>
 #include <fstream>
+#include <optional>
 #include <format>
 #include <print>
 #include <ranges>
@@ -287,7 +289,16 @@ bool ProbeGpu(MesaDriver const theDriver, PreferredAdapter const theAdapter) {
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
    RecordDiagnostic("SHOWCASE|PROBE|mesa-select|ok");
    RecordDiagnostic("SHOWCASE|PROBE|context-start");
-   OpenGLShowcase aApp("DIRECTX PRISM / GPU PROBE",ADECC_MESA_OPENGL_DLL,160,120,&RecordDiagnostic);
+   std::optional<adecc::graphics::ManagedMesaWglProbe> theMesaProbe;
+   std::string strOpenGLPath=ADECC_MESA_OPENGL_DLL;
+   if(theDriver==MesaDriver::zink) {
+      RecordDiagnostic("SHOWCASE|PROBE|native-mesa-dll-preflight|begin");
+      theMesaProbe.emplace(&RecordDiagnostic);
+      strOpenGLPath=theMesaProbe->OpenGLPathUTF8();
+      RecordDiagnostic("SHOWCASE|PROBE|native-mesa-dll-preflight|ok");
+   }
+   OpenGLShowcase aApp("DIRECTX PRISM / GPU PROBE",
+      strOpenGLPath,160,120,&RecordDiagnostic);
    RecordDiagnostic("SHOWCASE|PROBE|context-complete");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    RecordDiagnostic(std::format("SHOWCASE|PROBE|renderer|{}",strRenderer));
@@ -439,11 +450,19 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
    RecordDiagnostic("SHOWCASE|STAGE|Mesa environment configured");
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialization begins");
+   std::optional<adecc::graphics::ManagedMesaWglProbe> theMesaProbe;
+   std::string strOpenGLPath=ADECC_MESA_OPENGL_DLL;
+   if(theDriver==MesaDriver::zink) {
+      RecordDiagnostic("SHOWCASE|STAGE|native-mesa-dll-preflight|begin");
+      theMesaProbe.emplace(&RecordDiagnostic);
+      strOpenGLPath=theMesaProbe->OpenGLPathUTF8();
+      RecordDiagnostic("SHOWCASE|STAGE|native-mesa-dll-preflight|ok");
+   }
    // The visual acceptance test must not run full-screen raymarching.
    // Interactive rendering keeps the original resolution.
    bool const bBounded=bVerifyGL||bBenchmark;
    OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
-      ADECC_MESA_OPENGL_DLL, bBounded ? 900 : 1500,
+      strOpenGLPath, bBounded ? 900 : 1500,
       bBounded ? 600 : 890,&RecordDiagnostic);
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
    RecordDiagnostic("SHOWCASE|STAGE|GLSL shader compilation begins");

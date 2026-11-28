@@ -201,3 +201,38 @@ Do not delete, replace or download arbitrary Vulkan driver DLLs from elsewhere.
 **[not verified]** The supervised CLI and native Zink graphics context require
 BCC64X Release acceptance. The prior Vulkan ICD enumeration succeeded on
 Intel and NVIDIA, but no actual Zink rendering result has yet been supplied.
+
+
+## Zink WGL DLL-load isolation (2026-11-28)
+
+The previously supplied native trace stopped immediately at
+SHOWCASE|GL_STARTUP|SDL_GL_LoadLibrary|begin. This establishes that SDL
+has initialized successfully but does **not** distinguish a stalled PE
+loader/module initializer from WGL export resolution.
+
+For Zink only, the new preflight loads the exact application-local
+vulkan-1.dll, libgallium_wgl.dll and opengl32.dll and then resolves the
+WGL functions used by SDL. Each native boundary emits a flushed
+SHOWCASE|WGL_DLL or SHOWCASE|WGL_EXPORT checkpoint. SDL subsequently
+receives the exact preflighted application-local opengl32.dll path,
+not a different copy from the package source tree. Direct3D 12 and
+Softpipe source/runtime selection are unchanged. This is an isolated
+loader diagnostic, not evidence of functional Zink graphics.
+
+After syncing and building/installing the new CLI, run:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-gpu --mesa-backend=zink --mesa-adapter=auto
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+Interpret the last incomplete checkpoint:
+* WGL_DLL|libgallium_wgl.dll|LoadLibraryExW|begin: blocked loading Gallium.
+* WGL_DLL|opengl32.dll|LoadLibraryExW|begin: blocked loading Mesa's GL wrapper.
+* WGL_EXPORT|...|begin: blocked resolving an exported WGL function.
+* GL_STARTUP|SDL_GL_LoadLibrary|begin after native-preflight PASS:
+  SDL's own library bookkeeping/export integration needs investigation.
+The CLI parent will return 124 on its bounded child timeout.
+
+**[not verified]** The new DLL isolation has not been run natively on BCC64X.

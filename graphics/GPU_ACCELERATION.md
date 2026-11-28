@@ -143,3 +143,14 @@ context and GPU synchronization checkpoints. A failure in the context cannot
 be fixed by changing GPU benchmark statistics. Read the last incomplete
 SHOWCASE|GL_STARTUP / SHOWCASE|PROBE step from the diagnostic log.
 **[not verified]** These changes have not been run on the target Windows host.
+
+
+### Mesa Zink WGL load boundary
+
+The first operator Zink GPU-probe trace ends at SDL_GL_LoadLibrary, before
+window and GL context creation. A scoped Zink-only native loader preflight
+now distinguishes loading libgallium_wgl.dll, loading opengl32.dll and
+resolving SDL's WGL exports. The staged application-local files are used
+and retained until the SDL GL context has been destroyed. Existing D3D12
+and Softpipe paths remain unchanged. Zink remains [not verified] until
+native execution confirms the exact blocking module and first GPU pass.
