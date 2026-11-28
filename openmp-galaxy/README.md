@@ -1,79 +1,62 @@
-# OpenMP Galaxy
+# OpenMP Galaxy — Living Cosmos
 
-Dynamic 3D spiral galaxy, C++23, native BCC64X LLVM OpenMP DLL, hardware OpenGL 3.3, SDL2 and GLEW.
+A native C++23 interactive spiral-galaxy laboratory. The numerical model
+uses a deterministic analytic softened central potential, integrated
+with LLVM OpenMP. oneTBB schedules complete CPU snapshot updates outside
+the SDL2/ImGui event thread. The managed Mesa OpenGL 3.3 pipeline renders
+actual stars with adjustable Gaussian halos, twinkling, a procedural
+nebula and double-buffered persistent trails.
 
-**Read [architecture.md](architecture.md) first.** It contains the mathematical model,
-MathJax formulas, Mermaid architecture and sequence diagrams, and the BuildEngine
-documentation-renderer acceptance criteria.
+**The model is not a self-gravitating N-body solver.** GPU acceleration
+currently applies to visualization, not the gravitational physics.
 
-## Build and install
+See [Description.md](Description.md) for all equations, parameters,
+presets, dependencies, and mathematical/graphics distinctions.
+See [architecture.md](architecture.md) for reproducibility and
+work-ownership details. See [build.md](build.md) for exact BuildEngine
+configure, build, CTest and acceptance commands.
 
-From `D:/local/embarcadero/test_v3/tests`:
+## Applications
 
-```bat
-git pull
-cmake -S openmp-galaxy -B D:/local/embarcadero/test_v3/build/test/openmp-galaxy/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=D:/local/embarcadero/test_v3/build/test/openmp-galaxy/Release
-cmake --build D:/local/embarcadero/test_v3/build/test/openmp-galaxy/Release/cmake
-ctest --test-dir D:/local/embarcadero/test_v3/build/test/openmp-galaxy/Release/cmake --output-on-failure
-cmake --install D:/local/embarcadero/test_v3/build/test/openmp-galaxy/Release/cmake
-```
-
-`Release/galaxy_viewer.exe` starts the GUI; `Release/galaxy_benchmark.exe`
-provides numerical reproducibility and parallel scheduling comparisons.
+- **galaxy_benchmark.exe**: fixed-seed serial/static/dynamic/guided
+  OpenMP numerical comparison, including two new parameterized test
+  cases with six arms and a larger luminous bulge
+- **galaxy_viewer.exe**: interactive, hardware-aware graphical laboratory
+  with an ImGui side panel and a fullscreen-like immersive view
 
 ## Controls
 
-- Left mouse drag: orbit 3D camera
-- Right mouse drag: pan the view
-- Mouse wheel: smooth zoom
-- Arrow keys: pan the view
-- F1/F2/F3: top-down / edge-on / angled camera
-- C: reset camera
-- [ and ]: halve / double simulation speed (0.125x to 8x)
-- Space: pause / resume
-- 1–4: serial / static / dynamic / guided
-- + and -: OpenMP thread count
-- R: reset seeded galaxy
-- Esc: close GUI
+| Input | Action |
+| --- | --- |
+| Left mouse drag in image | Orbit galaxy camera |
+| Right mouse drag in image | Pan galaxy camera |
+| Mouse wheel in image | Zoom |
+| Upper-right three-line icon | Hide or restore parameter sidebar |
+| F1 | About |
+| F11 | Windowed / fullscreen |
+| Sidebar: four presets | Grand design, broad disk, starburst, six arms |
+| Sidebar: Structure | Stars, arms, twist, scattering, thickness, bulge |
+| Sidebar: Physics | Gravity, softening, step, speed, threads and schedule |
+| Sidebar: Light | Star size/glow, nebula, twinkle, trail decay, exposure, color |
+| Sidebar: GPU | Softpipe, D3D12 Intel/NVIDIA, Zink and output scale |
+| Sidebar: Diagnostics | CPU batch, energy, steps, actual renderer, GPU rolling mean |
 
-## GPU selection and diagnostics
+A backend change starts a new process because WGL/Gallium driver selection
+must occur before the OpenGL context is created. Softpipe retains a
+320x180 CPU-software preview, while hardware D3D12/Zink can render at
+100%, 150%, or 200% of the DPI-adjusted viewport resolution, capped
+at 4096 pixels per axis.
 
-The viewer exports `NvOptimusEnablement=1` and `AmdPowerXpressRequestHighPerformance=1`
-to **request** the discrete GPU. These hints do not guarantee adapter selection.
-After SDL creates the OpenGL context, the viewer reads `GL_VENDOR`,
-`GL_RENDERER` and `GL_VERSION`, writes them to the Windows debugger
-with `OutputDebugStringA`, and displays `GL_RENDERER` in the title bar.
-Verify that the title bar names your NVIDIA model instead of Intel or
-`softpipe`. GPU *rendering* is through hardware OpenGL, but the star
-*simulation* is still OpenMP on the CPU; CUDA and OpenGL compute shaders
-are not used.
+## Runtime requirements
 
-When Windows selects the integrated GPU, choose the application's
-high-performance graphics preference under Windows Settings > System >
-Display > Graphics; the ultimate choice depends on OS, GPU drivers and
-display topology. This project does not deploy Mesa's `opengl32.dll`.
+The managed packages are **llvm-openmp**, **oneTBB 2023.2.0**,
+**SDL2 2.32.10**, **Dear ImGui 1.93.0**, **GLEW 2.3.1**,
+**Mesa OpenGL 26.2.1**, with the declared Vulkan/DirectX/DXIL
+dependency closure. No MSVC/MinGW or uncontrolled DLL lookup is
+introduced. GPU device names are never inferred from selection alone:
+check the reported GL_RENDERER.
 
-## Stage-1 boundaries
-
-This is a **live orbit simulation in an analytic central potential**.
-It is *not* a physically self-gravitating stellar N-body system. The external-field
-approach makes a compelling first visual reference without a costly O(N²) step.
-Phase 2 will add a direct N-body implementation and numerical comparisons;
-Phase 3 introduces Barnes–Hut. The simulation currently runs synchronously on
-the GUI thread using OpenMP, so larger particle counts can stall input handling.
-
-## Status
-
-Sources and contracts are checked into GitHub; real BCC64X compiler/linker
-validation and graphics hardware startup remain pending.
-
-## Stable performance telemetry
-
-The window title is refreshed **once every two seconds**, not every rendered frame.
-It reports rendered **FPS**, completed OpenMP simulation **steps/s**, the
-**arithmetic mean CPU simulation time per completed step** (ms/step), and
-**million body updates per second** (M bodies/s = stars × steps/s / 1,000,000).
-The counters deliberately exclude the CPU-to-GPU VBO upload and OpenGL draw
-from the step-time average. FPS includes normal frame presentation and VSync.
-During pause, FPS remains measurable while step throughput is zero. The title
-is an interval measurement, not a per-frame instantaneous reading.
+The default CTest and two additional parameterized CTests verify the
+serial/parallel numerical state independently of the GL viewer.
+**[not verified]** The new GUI and these additional tests still require
+native BCC64X compilation and desktop acceptance.
