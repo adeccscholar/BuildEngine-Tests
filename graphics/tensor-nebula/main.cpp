@@ -19,6 +19,7 @@
 #include <exception>
 #include <numbers>
 #include <memory>
+#include <optional>
 #include <cstdint>
 #include <print>
 #include <stdexcept>
