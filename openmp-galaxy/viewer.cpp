@@ -2,300 +2,419 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 #include "Galaxy.h"
-#include "../graphics/common/NativeMesaSelector.h"
-#include <GL/glew.h>
-#include <SDL.h>
+#include "AsyncGalaxy.h"
+#include "GalaxyRenderer.h"
+#include "../graphics/common/OpenGLShowcase.h"
+#include "../graphics/common/ManagedMesaControls.h"
+#include "../graphics/common/MesaRuntime.h"
+
 #include <windows.h>
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
-#include <cstdio>
+#include <cstdint>
+#include <exception>
 #include <format>
 #include <memory>
 #include <string>
-#include <vector>
-using namespace adecc::galaxy;
+#include <string_view>
+
+namespace {
+using adecc::galaxy::AsyncGalaxy;
+using adecc::galaxy::Configuration;
+using adecc::galaxy::FrameSnapshot;
+using adecc::galaxy::GalaxyRenderer;
+using adecc::galaxy::GalaxyVisual;
+using adecc::galaxy::Schedule;
+
+/** \brief One deterministic visual preset for the analytic stellar disk. */
+struct GalaxyPreset {
+   char const* szName;
+   int iStars;
+   int iArms;
+   float flTwist;
+   float flScatter;
+   float flThickness;
+   float flBulge;
+   float flGlow;
+   float flNebula;
+   float flTemperature;
+};
+
+constexpr std::array<GalaxyPreset,4> arrPresets {{
+   {"Grand design / four arms",35000,4,.82F,.65F,1.0F,.14F,1.2F,.45F,.4F},
+   {"Andromeda / broad disk",65000,3,.57F,.90F,.75F,.27F,1.0F,.62F,.26F},
+   {"Starburst / luminous core",90000,5,1.12F,.62F,1.4F,.36F,2.0F,1.0F,.58F},
+   {"Delicate spiral / six arms",45000,6,1.35F,.32F,.45F,.09F,.85F,.28F,.78F}
+}};
+
+/**
+\brief Changes only source-defined analytic initial conditions and optics.
+\param iPreset Selected row of the compile-time preset table.
+\param theConfiguration The CPU physical model to configure.
+\param theVisual The independent GLSL appearance controls.
+\returns Nothing.
+\throw Nothing.
+*/
+void ApplyPreset(int const iPreset,Configuration& theConfiguration,
+   GalaxyVisual& theVisual) noexcept {
+   GalaxyPreset const& aPreset=
+      arrPresets[static_cast<std::size_t>(std::clamp(iPreset,0,3))];
+   theConfiguration.count=static_cast<std::size_t>(aPreset.iStars);
+   theConfiguration.arms=aPreset.iArms;
+   theConfiguration.armTwist=aPreset.flTwist;
+   theConfiguration.armScatter=aPreset.flScatter;
+   theConfiguration.diskThickness=aPreset.flThickness;
+   theConfiguration.bulgeFraction=aPreset.flBulge;
+   theVisual.flGlow=aPreset.flGlow;
+   theVisual.flNebula=aPreset.flNebula;
+   theVisual.flColorTemperature=aPreset.flTemperature;
+}
+
+/**
+\brief Displays an interactive OpenMP/oneTBB/Mesa Galaxy laboratory.
+\details CPU physics remains an independent analytic central-field model.
+   The official managed Dear ImGui SDL2/OpenGL3 backends own the interface,
+   while the GL 3.3 renderer draws real OpenMP-produced snapshots.
+\param theSelection Gallium driver and GPU preference chosen before SDL.
+\returns Nothing.
+\throw std::exception If native packages or GL resources fail.
+*/
+void Interactive(adecc::graphics::MesaSelection const& theSelection) {
+   OpenGLShowcase aApp {
+      "BuildEngine | OpenMP Galaxy / Living Cosmos",
+      ADECC_MESA_OPENGL_DLL,1540,920
+   };
+   GalaxyRenderer theRenderer;
+   adecc::graphics::GpuPassTimer theGpuTimer;
+   adecc::graphics::MesaBackendControls theBackendControls(
+      theSelection.theDriver,theSelection.theAdapter);
+   AsyncGalaxy theWorker;
+
+   GLubyte const* const pGLRenderer=glGetString(GL_RENDERER);
+   std::string const strGLRenderer=pGLRenderer?
+      reinterpret_cast<char const*>(pGLRenderer):"Unknown GL renderer";
+   bool const bSoftpipe=theSelection.theDriver==
+      tensor_nebula::MesaDriver::softpipe;
+
+   Configuration theConfiguration;
+   GalaxyVisual theVisual;
+   int iPreset=0;
+   ApplyPreset(iPreset,theConfiguration,theVisual);
+   int iStars=static_cast<int>(theConfiguration.count);
+   int iThreads=std::clamp(SDL_GetCPUCount()-2,1,16);
+   int iSchedule=1;
+   int iHardwareScale=0;
+   constexpr std::array<float,3> arrScales {1.0F,1.5F,2.0F};
+   constexpr std::array<char const*,3> arrQuality {
+      "100% / native pixels","150% / 2.25x pixels","200% / 4x pixels"
+   };
+   constexpr std::array<char const*,4> arrSchedules {
+      "Serial / reference","OpenMP static","OpenMP dynamic","OpenMP guided"
+   };
+
+   float flTilt=.55F;
+   float flSpin=.08F;
+   float flDistance=16.0F;
+   float flPanX {};
+   float flPanY {};
+   float flSpeed=1.0F;
+   float flSimTime {};
+   double flSimulationAccumulator {};
+   double flLastCpuMs {};
+   double flEnergy {};
+   std::uint64_t uLastRevision {};
+   std::uint64_t uTotalSteps {};
+   bool bSettingsOpen=true;
+   bool bPaused=false;
+   bool bAnimation=true;
+   bool bResetTrails=false;
+   bool bRefresh=true;
+   bool bRunning=true;
+   std::string strFailure;
+   std::shared_ptr<FrameSnapshot const> pDisplayed;
+
+   auto const theStart=std::chrono::steady_clock::now();
+   while(bRunning && aApp.Running()) {
+      aApp.BeginFrame();
+      ImGuiIO const& theIO=ImGui::GetIO();
+      if(auto pNew=theWorker.TakeComplete()) {
+         if(!pNew->strError.empty())
+            strFailure=pNew->strError;
+         else {
+            theRenderer.Upload(*pNew);
+            flLastCpuMs=pNew->flSimulationMs;
+            flEnergy=pNew->flEnergy;
+            uTotalSteps=pNew->uSteps;
+            uLastRevision=pNew->uRevision;
+            pDisplayed=std::move(pNew);
+            strFailure.clear();
+         }
+      }
+      theVisual.flTime=std::chrono::duration<float>(
+         std::chrono::steady_clock::now()-theStart).count();
+      float const flWidth=std::max(1.0F,theIO.DisplaySize.x);
+      float const flHeight=std::max(1.0F,theIO.DisplaySize.y);
+      constexpr float flToolbar=54.0F;
+      constexpr float flMargin=10.0F;
+      constexpr float flGutter=8.0F;
+      float const flPanelWidth=bSettingsOpen?
+         std::min(405.0F,std::max(290.0F,flWidth*.32F)):0.0F;
+      ImVec2 const aOrigin {flMargin,flToolbar+flMargin};
+      ImVec2 const aExtent {
+         std::max(1.0F,flWidth-2*flMargin-
+            (bSettingsOpen?flPanelWidth+flGutter:0.0F)),
+         std::max(1.0F,flHeight-flToolbar-2*flMargin)
+      };
+      ImVec2 const aEnd {aOrigin.x+aExtent.x,aOrigin.y+aExtent.y};
+
+      ImGui::SetNextWindowPos({0.0F,0.0F});
+      ImGui::SetNextWindowSize(theIO.DisplaySize);
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{0.0F,0.0F});
+      ImGui::Begin("OpenMP Galaxy stage",nullptr,
+         ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|
+         ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoSavedSettings|
+         ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+      ImGui::PopStyleVar();
+      ImDrawList* const pDraw=ImGui::GetWindowDrawList();
+      pDraw->AddRectFilled({0.0F,0.0F},{flWidth,flToolbar},
+         IM_COL32(5,14,32,255));
+      pDraw->AddText({19.0F,18.0F},
+         IM_COL32(106,226,242,255),
+         "OPENMP GALAXY  /  LIVING COSMOS");
+      ImGui::SetCursorScreenPos({flWidth-58.0F,8.0F});
+      if(ImGui::InvisibleButton("##galaxy-settings-toggle",{46.0F,36.0F}))
+         bSettingsOpen=!bSettingsOpen;
+      ImVec2 const aMenuMin=ImGui::GetItemRectMin();
+      ImVec2 const aMenuMax=ImGui::GetItemRectMax();
+      pDraw->AddRectFilled(aMenuMin,aMenuMax,
+         ImGui::IsItemHovered()?IM_COL32(39,85,119,255):
+            IM_COL32(17,45,77,255),6.0F);
+      for(int i=0;i<3;++i) {
+         float const y=aMenuMin.y+10.5F+i*7.5F;
+         pDraw->AddLine({aMenuMin.x+12.0F,y},{aMenuMin.x+34.0F,y},
+            IM_COL32(227,251,255,255),2.3F);
+      }
+
+      // One real interaction surface: the texture is drawn over this
+      // ImGui item, and no overlapping image widget steals mouse input.
+      ImGui::SetCursorScreenPos(aOrigin);
+      ImGui::InvisibleButton("##galaxy-viewport",aExtent,
+         ImGuiButtonFlags_MouseButtonLeft|ImGuiButtonFlags_MouseButtonRight);
+      bool const bHovered=ImGui::IsItemHovered();
+      bool const bActive=ImGui::IsItemActive();
+      if(bHovered && bActive &&
+         ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+         flSpin+=theIO.MouseDelta.x*.005F;
+         flTilt=std::clamp(flTilt+theIO.MouseDelta.y*.005F,
+            -1.55F,1.55F);
+      }
+      if(bHovered && bActive &&
+         ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
+         flPanX+=theIO.MouseDelta.x*2.0F/std::max(aExtent.x,1.0F);
+         flPanY-=theIO.MouseDelta.y*2.0F/std::max(aExtent.y,1.0F);
+      }
+      if(bHovered && theIO.MouseWheel!=0.0F)
+         flDistance=std::clamp(
+            flDistance*std::pow(.88F,theIO.MouseWheel),2.0F,120.0F);
+
+      if(pDisplayed) {
+         ImVec2 const aDpi=theIO.DisplayFramebufferScale;
+         float const flScale=bSoftpipe?1.0F:
+            arrScales[static_cast<std::size_t>(iHardwareScale)];
+         int const iWidth=bSoftpipe?
+            std::max(1,static_cast<int>(aExtent.x*
+               std::min({1.0F,320.0F/aExtent.x,180.0F/aExtent.y}))):
+            std::clamp(static_cast<int>(std::ceil(aExtent.x*
+               std::max(1.0F,aDpi.x)*flScale)),1,4096);
+         int const iHeight=bSoftpipe?
+            std::max(1,static_cast<int>(aExtent.y*
+               std::min({1.0F,320.0F/aExtent.x,180.0F/aExtent.y}))):
+            std::clamp(static_cast<int>(std::ceil(aExtent.y*
+               std::max(1.0F,aDpi.y)*flScale)),1,4096);
+         bool const bTimed=theGpuTimer.Begin();
+         GLuint const uTexture=theRenderer.Render(
+            iWidth,iHeight,theVisual,flTilt,flSpin,flDistance,flPanX,flPanY);
+         if(bTimed)theGpuTimer.End();
+         pDraw->AddImage(static_cast<ImTextureID>(uTexture),
+            aOrigin,aEnd,{0.0F,1.0F},{1.0F,0.0F});
+      }
+      else {
+         pDraw->AddRectFilled(aOrigin,aEnd,IM_COL32(4,8,25,255));
+         pDraw->AddText({aOrigin.x+30.0F,aOrigin.y+30.0F},
+            IM_COL32(184,219,235,255),
+            "Preparing the seeded OpenMP stellar disk...");
+      }
+
+      pDraw->AddRectFilled({aOrigin.x+10.0F,aEnd.y-34.0F},
+         {std::min(aOrigin.x+570.0F,aEnd.x-3.0F),aEnd.y-8.0F},
+         IM_COL32(6,17,39,198),5.0F);
+      pDraw->AddText({aOrigin.x+19.0F,aEnd.y-28.0F},
+         IM_COL32(209,233,246,255),
+         "Left drag: orbit   Right drag: pan   Wheel: zoom   F11: fullscreen");
+      ImGui::End();
+
+      if(bSettingsOpen) {
+         ImGui::SetNextWindowPos({aEnd.x+flGutter,aOrigin.y});
+         ImGui::SetNextWindowSize({flPanelWidth,aExtent.y});
+         ImGui::Begin("Galaxy parameters",nullptr,
+            ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|
+            ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoCollapse);
+         ImGui::TextColored({.36F,.91F,.90F,1.0F},
+            "GALAXY / SCIENTIFIC & VISUAL LAB");
+         ImGui::TextDisabled("Hide settings with the three-line button.");
+         if(theBackendControls.Draw(strGLRenderer))
+            bRunning=false;
+         ImGui::SeparatorText("GALACTIC STRUCTURE");
+         constexpr std::array<char const*,4> arrPresetNames {
+            "Grand design / four arms",
+            "Andromeda / broad disk",
+            "Starburst / luminous core",
+            "Delicate spiral / six arms"
+         };
+         if(ImGui::Combo("Galaxy preset",&iPreset,arrPresetNames.data(),4)) {
+            ApplyPreset(iPreset,theConfiguration,theVisual);
+            iStars=static_cast<int>(theConfiguration.count);
+            bRefresh=true;
+            bResetTrails=true;
+         }
+         if(ImGui::SliderInt("Star population",&iStars,5000,150000)) {
+            theConfiguration.count=static_cast<std::size_t>(iStars);
+            bRefresh=true;
+         }
+         bRefresh=ImGui::SliderInt("Spiral arms",&theConfiguration.arms,
+            2,8)||bRefresh;
+         bRefresh=ImGui::SliderFloat("Arm twist",&theConfiguration.armTwist,
+            .10F,2.5F,"%.2f")||bRefresh;
+         bRefresh=ImGui::SliderFloat("Arm scattering",&theConfiguration.armScatter,
+            .03F,1.8F,"%.2f")||bRefresh;
+         bRefresh=ImGui::SliderFloat("Disk thickness",&theConfiguration.diskThickness,
+            .10F,3.0F,"%.2f")||bRefresh;
+         bRefresh=ImGui::SliderFloat("Central bulge fraction",
+            &theConfiguration.bulgeFraction,.0F,.75F,"%.2f")||bRefresh;
+
+         ImGui::SeparatorText("GRAVITY / OPENMP");
+         bRefresh=ImGui::SliderFloat("Central gravity",&theConfiguration.gravity,
+            .5F,12.0F,"%.2f")||bRefresh;
+         bRefresh=ImGui::SliderFloat("Softening",&theConfiguration.softening,
+            .1F,2.0F,"%.2f")||bRefresh;
+         bRefresh=ImGui::SliderFloat("Fixed timestep",&theConfiguration.dt,
+            .002F,.025F,"%.4f s")||bRefresh;
+         ImGui::Combo("Scheduler",&iSchedule,arrSchedules.data(),4);
+         ImGui::SliderInt("OpenMP threads",&iThreads,1,16);
+         ImGui::SliderFloat("Simulation speed",&flSpeed,.125F,8.0F,"%.2fx");
+         if(ImGui::Button(bPaused?"Resume simulation":"Pause simulation"))
+            bPaused=!bPaused;
+         ImGui::SameLine();
+         if(ImGui::Button("Reset seeded stars")) {
+            bRefresh=true;
+            bResetTrails=true;
+         }
+
+         ImGui::SeparatorText("LIGHT AND CINEMATIC EFFECTS");
+         ImGui::SliderFloat("Star size",&theVisual.flPointSize,.4F,4.0F);
+         ImGui::SliderFloat("Stellar glow",&theVisual.flGlow,.0F,3.0F);
+         ImGui::SliderFloat("Twinkling",&theVisual.flTwinkle,.0F,1.0F);
+         ImGui::SliderFloat("Nebula intensity",&theVisual.flNebula,.0F,1.5F);
+         ImGui::SliderFloat("Persistent star trails",&theVisual.flTrail,.0F,.98F);
+         ImGui::SliderFloat("Exposure",&theVisual.flExposure,.2F,3.0F);
+         ImGui::SliderFloat("Warm/cool color",&theVisual.flColorTemperature,
+            .0F,1.0F);
+         ImGui::Checkbox("Animated visual effects",&bAnimation);
+         if(ImGui::Button("Clear trails"))
+            bResetTrails=true;
+         if(!bSoftpipe) {
+            ImGui::Combo("GPU render scale",&iHardwareScale,
+               arrQuality.data(),static_cast<int>(arrQuality.size()));
+         }
+         else {
+            ImGui::TextDisabled(
+               "Softpipe: CPU rendering capped at 320 x 180 pixels.");
+         }
+         ImGui::SeparatorText("LIVE EVIDENCE");
+         ImGui::Text("Particles: %zu | OpenMP workers: %d",
+            theConfiguration.count,iThreads);
+         ImGui::Text("Completed physics steps: %llu",
+            static_cast<unsigned long long>(uTotalSteps));
+         ImGui::Text("Last physics batch: %.3f ms",flLastCpuMs);
+         ImGui::Text("Total specific energy: %.3f",flEnergy);
+         ImGui::Text("GL draw mean (last 64): %.3f ms",
+            theGpuTimer.AverageMilliseconds());
+         ImGui::TextWrapped("GL_RENDERER: %s",strGLRenderer.c_str());
+         ImGui::TextDisabled("Integrator: symplectic Euler / analytic potential");
+         if(!strFailure.empty())
+            ImGui::TextWrapped("Worker error: %s",strFailure.c_str());
+         ImGui::TextDisabled("F1 about | F11 fullscreen | mouse only on image");
+         ImGui::End();
+      }
+
+      if(bResetTrails) {
+         theRenderer.ResetTrails();
+         bResetTrails=false;
+      }
+      if(!bAnimation)
+         theVisual.flTime=0.0F;
+      adecc::graphics::UpdateGpuCaption(aApp.Window(),
+         std::format("OpenMP Galaxy | {} stars | {} | {} threads",
+            theConfiguration.count,
+            bPaused?"paused":arrSchedules[static_cast<std::size_t>(iSchedule)],
+            iThreads),theSelection.theDriver,theGpuTimer);
+      aApp.EndFrame();
+
+      flSimulationAccumulator+=std::clamp(theIO.DeltaTime,0.0F,.05F)*
+         static_cast<double>(flSpeed);
+      flSimulationAccumulator=std::min(flSimulationAccumulator,
+         static_cast<double>(theConfiguration.dt)*6.0);
+      int const iSteps=bPaused?0:std::clamp(
+         static_cast<int>(flSimulationAccumulator/theConfiguration.dt),0,4);
+      if(iSteps>0 || bRefresh || !pDisplayed) {
+         if(theWorker.Queue(theConfiguration,
+               static_cast<Schedule>(iSchedule),iThreads,iSteps,bRefresh)) {
+            flSimulationAccumulator-=iSteps*theConfiguration.dt;
+            if(bPaused)flSimulationAccumulator=0;
+            bRefresh=false;
+         }
+      }
+   }
+}
+
+/**
+\brief Windows GUI entrypoint for the BuildEngine OpenMP Galaxy.
+\details Resolves Mesa selection before constructing the WGL/ImGui window.
+\param hInstance Native executable instance.
+\param hPrevious Unused previous instance.
+\param pszCommandLine Command-line backend selection.
+\param iShow Window show hint.
+\returns Zero on normal completion, a positive native diagnostic otherwise.
+\throw Nothing to the operating system.
+*/
+int WINAPI RunWinMain([[maybe_unused]] HINSTANCE const hInstance,
+   [[maybe_unused]] HINSTANCE const hPrevious,
+   LPSTR const pszCommandLine,[[maybe_unused]] int const iShow) {
+   try {
+      auto const theSelection=adecc::graphics::ParseMesaSelection(
+         pszCommandLine);
+      tensor_nebula::SelectMesaBackend(
+         theSelection.theDriver,theSelection.theAdapter);
+      Interactive(theSelection);
+      return 0;
+   }
+   catch(std::exception const& aError) {
+      MessageBoxA(nullptr,aError.what(),"OpenMP Galaxy startup",
+         MB_OK|MB_ICONERROR);
+      return 1;
+   }
+}
+
+} // namespace
+
 extern "C" {
    __declspec(dllexport) unsigned long NvOptimusEnablement=1UL;
    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance=1;
 }
-namespace {
-void SDLCALL GuiLog(void*,int,SDL_LogPriority,const char* text) {
-   OutputDebugStringA(text ? text : "");
-   OutputDebugStringA("\n");
-}
-GLuint Shader(GLenum type,char const* source) {
-   GLuint shader=glCreateShader(type);
-   glShaderSource(shader,1,&source,nullptr);
-   glCompileShader(shader);
-   GLint ok=0;glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
-   if(!ok) {
-      char buffer[2048]{};
-      glGetShaderInfoLog(shader,sizeof(buffer),nullptr,buffer);
-      OutputDebugStringA(buffer);
-      glDeleteShader(shader);
-      return 0;
-   }
-   return shader;
-}
-GLuint Program() {
-   constexpr char vertex[]=R"GLSL(#version 330 core
-layout(location=0) in vec3 position;
-layout(location=1) in vec3 tint;
-uniform float tilt;
-uniform float spin;
-uniform float distance;
-uniform float aspect;
-uniform vec2 pan;
-out vec3 color;
-void main() {
-   float c=cos(spin),s=sin(spin),a=cos(tilt),b=sin(tilt);
-   vec3 relative=position;
-   vec3 p=vec3(c*relative.x-s*relative.y,s*relative.x+c*relative.y,relative.z);
-   p=vec3(p.x,a*p.y-b*p.z,b*p.y+a*p.z);
-   float z=max(0.4,distance-p.z);
-   gl_Position=vec4(p.x/(z*aspect)+pan.x,p.y/z+pan.y,0.5,1.0);
-   gl_PointSize=clamp(18.0/z,1.0,10.0);
-   color=tint;
-}
-)GLSL";
-   constexpr char fragment[]=R"GLSL(#version 330 core
-in vec3 color;
-out vec4 pixel;
-void main() {
-   vec2 d=gl_PointCoord*2.0-1.0;
-   float radius=dot(d,d);
-   if(radius>1.0) discard;
-   float glow=pow(max(0.0,1.0-radius),1.8);
-   pixel=vec4(color*glow,glow);
-}
-)GLSL";
-   GLuint vs=Shader(GL_VERTEX_SHADER,vertex);
-   GLuint fs=Shader(GL_FRAGMENT_SHADER,fragment);
-   if(!vs||!fs) return 0;
-   GLuint program=glCreateProgram();
-   glAttachShader(program,vs);glAttachShader(program,fs);
-   glLinkProgram(program);
-   glDeleteShader(vs);glDeleteShader(fs);
-   GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);
-   if(!ok){glDeleteProgram(program);return 0;}
-   return program;
-}
-struct Vertex {float x,y,z,r,g,b;};
-void Fill(Galaxy const& galaxy,std::vector<Vertex>& vertices) {
-   vertices.resize(galaxy.stars.size());
-   for(std::size_t i=0;i<galaxy.stars.size();++i) {
-      auto const& s=galaxy.stars[i];
-      vertices[i]={s.x,s.y,s.z,
-         ((s.color>>16)&255)/255.0f*s.brightness,
-         ((s.color>>8)&255)/255.0f*s.brightness,
-         (s.color&255)/255.0f*s.brightness};
-   }
-}
-}
-int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR const pszArgs,int) {
-   adecc::graphics::MesaSelection aSelection {};
-   try {
-      aSelection=adecc::graphics::ParseMesaSelection(pszArgs);
-      tensor_nebula::SelectMesaBackend(aSelection.theDriver,aSelection.theAdapter);
-   }
-   catch(std::exception const& aError) {
-      MessageBoxA(nullptr,aError.what(),"OpenMP Galaxy Mesa selection",MB_OK|MB_ICONERROR);
-      return 10;
-   }
-   SDL_LogSetOutputFunction(GuiLog,nullptr);
-   SDL_SetMainReady();
-   if(SDL_Init(SDL_INIT_VIDEO)!=0)return 1;
-   if(SDL_GL_LoadLibrary(ADECC_MESA_OPENGL_DLL)!=0) {
-      SDL_Quit();
-      return 11;
-   }
-   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
-   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
-   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
-   SDL_Window* window=SDL_CreateWindow("adecc Scholar - OpenMP Galaxy",
-      SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,1280,800,
-      SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
-   if(!window){SDL_Quit();return 2;}
-   SDL_GLContext context=SDL_GL_CreateContext(window);
-   if(!context){SDL_DestroyWindow(window);SDL_Quit();return 3;}
-   SDL_GL_MakeCurrent(window,context);
-   SDL_GL_SetSwapInterval(1);
-   glewExperimental=GL_TRUE;
-   if(glewInit()!=GLEW_OK){SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 4;}
-   glGetError();
-   adecc::graphics::NativeMesaSelector aBackendSelector(
-      window,aSelection.theDriver,aSelection.theAdapter);
-   auto pGpuTimer=std::make_unique<adecc::graphics::GpuPassTimer>();
-   auto glText=[](GLenum property) -> std::string {
-      auto const* p=glGetString(property);
-      return p?reinterpret_cast<char const*>(p):"unknown";
-   };
-   std::string const gpuVendor=glText(GL_VENDOR);
-   std::string const gpuRenderer=glText(GL_RENDERER);
-   std::string const gpuVersion=glText(GL_VERSION);
-   std::string const diagnostics="OpenMP Galaxy OpenGL: "+gpuVendor+" | "+gpuRenderer+" | "+gpuVersion+"\n";
-   OutputDebugStringA(diagnostics.c_str());
-   GLuint program=Program();
-   if(!program){SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 5;}
-   GLuint vao=0,vbo=0;
-   glGenVertexArrays(1,&vao);glGenBuffers(1,&vbo);
-   glBindVertexArray(vao);
-   glBindBuffer(GL_ARRAY_BUFFER,vbo);
-   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
-   glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),
-      reinterpret_cast<void*>(3*sizeof(float)));
-   glEnableVertexAttribArray(0);glEnableVertexAttribArray(1);
-   glEnable(GL_PROGRAM_POINT_SIZE);
-   glEnable(GL_BLEND);
-   glBlendFunc(GL_SRC_ALPHA,GL_ONE);
-   Configuration configuration;
-   auto galaxy=Initialize(configuration);
-   std::vector<Vertex> vertices;
-   Schedule schedule=Schedule::Static;
-   int threads=(std::min)(8,(std::max)(1,SDL_GetCPUCount()));
-   float tilt=0.57f,spin=0.0f,distance=16.0f;
-   float panX=0.0f,panY=0.0f;
-   float simulationSpeed=1.0f;
-   bool running=true,paused=false,orbiting=false,panning=false;
-   Uint64 last=SDL_GetPerformanceCounter();
-   double elapsed=0.0;
-   Uint64 statisticsStart=last;
-   std::uint64_t frameCount=0, stepCount=0;
-   double stepMilliseconds=0.0;
-   constexpr double statisticsInterval=2.0;
-   while(running) {
-      aBackendSelector.Layout();
-      if(aBackendSelector.Poll()) running=false;
-      SDL_Event e;
-      while(SDL_PollEvent(&e)) {
-         if(e.type==SDL_QUIT)running=false;
-         if(e.type==SDL_MOUSEBUTTONDOWN) {
-            if(e.button.button==SDL_BUTTON_LEFT) orbiting=true;
-            if(e.button.button==SDL_BUTTON_RIGHT) panning=true;
-         }
-         if(e.type==SDL_MOUSEBUTTONUP) {
-            if(e.button.button==SDL_BUTTON_LEFT) orbiting=false;
-            if(e.button.button==SDL_BUTTON_RIGHT) panning=false;
-         }
-         if(e.type==SDL_MOUSEMOTION) {
-            if(orbiting) {
-               spin+=e.motion.xrel*0.005f;
-               tilt=(std::clamp)(tilt+e.motion.yrel*0.005f,-1.55f,1.55f);
-            }
-            if(panning) {
-               int w=0,h=0;
-               SDL_GL_GetDrawableSize(window,&w,&h);
-               panX+=2.0f*e.motion.xrel/(std::max)(1,w);
-               panY-=2.0f*e.motion.yrel/(std::max)(1,h);
-            }
-         }
-         if(e.type==SDL_MOUSEWHEEL && e.wheel.y!=0)
-            distance=(std::clamp)(distance*std::pow(0.88f,static_cast<float>(e.wheel.y)),2.0f,120.0f);
-         if(e.type==SDL_KEYDOWN) {
-            switch(e.key.keysym.sym) {
-               case SDLK_F11:
-                  if(e.key.repeat==0) SDL_SetWindowFullscreen(window,
-                     (SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN_DESKTOP) ?
-                        0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-                  break;
-               case SDLK_F1:
-                  if(e.key.repeat==0) SDL_ShowSimpleMessageBox(
-                     SDL_MESSAGEBOX_INFORMATION, "About OpenMP Galaxy",
-                     "adecc Scholar | OpenMP Galaxy\n"
-                     "C++23 / SDL2 / OpenGL / LLVM OpenMP\n"
-                     "Analytic star field with serial and parallel scheduling.\n"
-                     "F1: About    F11: Fullscreen / windowed\n"
-                     "F4: Former overhead camera view.",window);
-                  break;
-               case SDLK_ESCAPE:running=false;break;
-               case SDLK_SPACE:paused=!paused;break;
-               case SDLK_1:schedule=Schedule::Serial;break;
-               case SDLK_2:schedule=Schedule::Static;break;
-               case SDLK_3:schedule=Schedule::Dynamic;break;
-               case SDLK_4:schedule=Schedule::Guided;break;
-               case SDLK_PLUS:case SDLK_EQUALS:case SDLK_KP_PLUS:threads=(std::min)(128,threads+1);break;
-               case SDLK_MINUS:case SDLK_KP_MINUS:threads=(std::max)(1,threads-1);break;
-               case SDLK_r:galaxy=Initialize(configuration);elapsed=0.0;break;
-               case SDLK_c:spin=0.0f;tilt=0.57f;distance=16.0f;panX=panY=0.0f;break;
-               case SDLK_F4:spin=0.0f;tilt=1.55f;panX=panY=0.0f;break;
-               case SDLK_F2:spin=0.0f;tilt=0.03f;panX=panY=0.0f;break;
-               case SDLK_F3:spin=0.0f;tilt=0.57f;panX=panY=0.0f;break;
-               case SDLK_LEFT:panX-=0.05f;break;
-               case SDLK_RIGHT:panX+=0.05f;break;
-               case SDLK_UP:panY+=0.05f;break;
-               case SDLK_DOWN:panY-=0.05f;break;
-               case SDLK_LEFTBRACKET:simulationSpeed=(std::max)(0.125f,simulationSpeed*0.5f);break;
-               case SDLK_RIGHTBRACKET:simulationSpeed=(std::min)(8.0f,simulationSpeed*2.0f);break;
-               default:break;
-            }
-         }
-      }
-      Uint64 const now=SDL_GetPerformanceCounter();
-      elapsed+=static_cast<double>(now-last)/SDL_GetPerformanceFrequency()*simulationSpeed;
-      last=now;
-      // Fixed-step simulation: cap backlog to preserve GUI responsiveness.
-      elapsed=(std::min)(elapsed,0.05);
-      if(!paused) {
-         int steps=0;
-         while(elapsed>=configuration.dt && steps<6) {
-            Uint64 const stepStart=SDL_GetPerformanceCounter();
-            Step(galaxy,schedule,threads);
-            Uint64 const stepEnd=SDL_GetPerformanceCounter();
-            stepMilliseconds+=1000.0*static_cast<double>(stepEnd-stepStart)/
-               SDL_GetPerformanceFrequency();
-            ++stepCount;
-            elapsed-=configuration.dt;
-            ++steps;
-         }
-      } else elapsed=0;
-      Fill(galaxy,vertices);
-      glBindBuffer(GL_ARRAY_BUFFER,vbo);
-      glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(vertices.size()*sizeof(Vertex)),
-         vertices.data(),GL_STREAM_DRAW);
-      int w=0,h=0;
-      SDL_GL_GetDrawableSize(window,&w,&h);
-      glViewport(0,0,w,h);
-      glClearColor(0.003f,0.006f,0.021f,1.0f);
-      glClear(GL_COLOR_BUFFER_BIT);
-      glUseProgram(program);
-      glUniform1f(glGetUniformLocation(program,"tilt"),tilt);
-      glUniform1f(glGetUniformLocation(program,"spin"),spin);
-      glUniform1f(glGetUniformLocation(program,"distance"),distance);
-      glUniform1f(glGetUniformLocation(program,"aspect"),static_cast<float>(w)/(std::max)(h,1));
-      glUniform2f(glGetUniformLocation(program,"pan"),panX,panY);
-      glBindVertexArray(vao);
-      bool const bTimed=pGpuTimer->Begin();
-      glDrawArrays(GL_POINTS,0,static_cast<GLsizei>(vertices.size()));
-      if(bTimed)
-         pGpuTimer->End();
-      SDL_GL_SwapWindow(window);
-      ++frameCount;
-      Uint64 const statisticsNow=SDL_GetPerformanceCounter();
-      double const seconds=static_cast<double>(statisticsNow-statisticsStart)/
-         SDL_GetPerformanceFrequency();
-      if(seconds>=statisticsInterval) {
-         double const fps=static_cast<double>(frameCount)/seconds;
-         double const stepsPerSecond=static_cast<double>(stepCount)/seconds;
-         double const averageMs=stepCount
-            ? stepMilliseconds/static_cast<double>(stepCount) : 0.0;
-         double const bodiesPerSecond=stepsPerSecond*
-            static_cast<double>(galaxy.stars.size());
-         char title[512];
-         std::snprintf(title,sizeof(title),
-            "OpenMP Galaxy | %.1f FPS | %.1f steps/s | %.3f ms/step avg | %.2f M bodies/s | %s | %zu stars | %d threads | %.2fx | %s",
-            fps,stepsPerSecond,averageMs,bodiesPerSecond/1000000.0,
-            gpuRenderer.c_str(),galaxy.stars.size(),threads,simulationSpeed,
-            paused?"PAUSED":ScheduleName(schedule));
-         adecc::graphics::UpdateGpuCaption(window,std::string_view{title},
-            aSelection.theDriver,*pGpuTimer);
-         frameCount=0;
-         stepCount=0;
-         stepMilliseconds=0.0;
-         statisticsStart=statisticsNow;
-      }
-   }
-   pGpuTimer.reset();
-   glDeleteBuffers(1,&vbo);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
-   SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();
-   return 0;
+
+int WINAPI WinMain(HINSTANCE const hInstance,
+   HINSTANCE const hPrevious,LPSTR const pszCommandLine,int const iShow) {
+   return RunWinMain(hInstance,hPrevious,pszCommandLine,iShow);
 }
