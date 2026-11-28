@@ -8,6 +8,7 @@ adecc_package_current_root(DIRECTXMATH_PACKAGE directxmath)
 adecc_package_current_root(IMGUI_PACKAGE imgui)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 # Mesa Gallium D3D12 imports DirectX-Guids.dll from its declared dependency.
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
@@ -43,9 +44,9 @@ target_include_directories(directx-prism PRIVATE "${IMGUI_PACKAGE}/include" "${G
 target_link_libraries(directx-prism PRIVATE Microsoft::DirectXMath "${_imgui}" "${_backend}" SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
 target_link_options(directx-prism PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(directx-prism RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
+   PACKAGE_ROOTS "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
+   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
    add_test(NAME DirectXPrismMath COMMAND "$<TARGET_FILE:directx-prism>" --verify)
    set_tests_properties(DirectXPrismMath PROPERTIES LABELS "native;directxmath;headless;showcase" TIMEOUT 30)
