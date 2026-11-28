@@ -69,6 +69,8 @@ class NativeMesaSelector final {
    tensor_nebula::PreferredAdapter const theAdapter;
    bool bLaunched {};
    int iLastLayoutWidth {-1};
+   int iTopOffset {};
+   bool bVisible=true;
 
    static HWND CreateCombo(HWND const hParent,int const iX,int const iY,
       int const iWidth) {
@@ -142,10 +144,45 @@ public:
       if(iWidth==iLastLayoutWidth) return;
       iLastLayoutWidth=iWidth;
       int const iLeft=std::max(4,iWidth-305);
-      if(hDriverLabel) SetWindowPos(hDriverLabel,nullptr,iLeft,7,112,20,SWP_NOZORDER);
-      if(hDriver) SetWindowPos(hDriver,nullptr,iLeft+112,4,185,350,SWP_NOZORDER);
-      if(hAdapterLabel) SetWindowPos(hAdapterLabel,nullptr,iLeft,35,112,20,SWP_NOZORDER);
-      if(hAdapter) SetWindowPos(hAdapter,nullptr,iLeft+112,32,185,350,SWP_NOZORDER);
+      if(hDriverLabel) SetWindowPos(hDriverLabel,nullptr,iLeft,7+iTopOffset,112,20,SWP_NOZORDER);
+      if(hDriver) SetWindowPos(hDriver,nullptr,iLeft+112,4+iTopOffset,185,350,SWP_NOZORDER);
+      if(hAdapterLabel) SetWindowPos(hAdapterLabel,nullptr,iLeft,35+iTopOffset,112,20,SWP_NOZORDER);
+      if(hAdapter) SetWindowPos(hAdapter,nullptr,iLeft+112,32+iTopOffset,185,350,SWP_NOZORDER);
+   }
+
+   /**
+   \brief Sets an optional vertical docking offset for the native selectors.
+   \details Existing consumers retain offset zero. The Earth HUD uses 52
+      pixels so the backend controls do not cover its top-right menu.
+   \param iOffset Logical Windows client pixels from the original location.
+   \returns Nothing.
+   \throw Nothing.
+   */
+   void SetTopOffset(int const iOffset) noexcept {
+      iTopOffset=std::max(0,iOffset);
+      iLastLayoutWidth=-1;
+      Layout();
+   }
+
+   /**
+   \brief Hides or restores native backend controls as one coherent panel.
+   \param bShow True when controls should be accessible.
+   \returns Nothing.
+   \throw Nothing.
+   */
+   void SetVisible(bool const bShow) noexcept {
+      bVisible=bShow;
+      for(HWND const hControl : {hDriver,hDriverLabel}) {
+         if(hControl)
+            ShowWindow(hControl,bVisible?SW_SHOW:SW_HIDE);
+      }
+      bool const bAdapterVisible=bVisible &&
+         static_cast<int>(SendMessageW(hDriver,CB_GETCURSEL,0,0))==
+            static_cast<int>(tensor_nebula::MesaDriver::d3d12);
+      for(HWND const hControl : {hAdapter,hAdapterLabel}) {
+         if(hControl)
+            ShowWindow(hControl,bAdapterVisible?SW_SHOW:SW_HIDE);
+      }
    }
 
    /**
@@ -170,9 +207,9 @@ public:
       if(iDriver==static_cast<int>(theDriver) &&
          iAdapter==static_cast<int>(theAdapter))
          return false;
-      ShowWindow(hAdapter,iDriver==static_cast<int>(
+      ShowWindow(hAdapter,bVisible && iDriver==static_cast<int>(
          tensor_nebula::MesaDriver::d3d12)?SW_SHOW:SW_HIDE);
-      ShowWindow(hAdapterLabel,iDriver==static_cast<int>(
+      ShowWindow(hAdapterLabel,bVisible && iDriver==static_cast<int>(
          tensor_nebula::MesaDriver::d3d12)?SW_SHOW:SW_HIDE);
       try {
          bLaunched=LaunchMesaSelection(
