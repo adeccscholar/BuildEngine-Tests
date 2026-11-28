@@ -52,6 +52,21 @@ target_compile_definitions(geospatial_core PRIVATE __TBB_NO_IMPLICIT_LINKAGE=1)
 add_executable(geospatial_benchmark benchmark.cpp)
 set_property(TARGET geospatial_benchmark PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_link_libraries(geospatial_benchmark PRIVATE geospatial_core)
+# Native headless regression for deterministic asynchronous density smoothing.
+include(CTest)
+add_executable(geospatial_async_test geo_async_test.cpp)
+set_property(TARGET geospatial_async_test PROPERTY CXX_SCAN_FOR_MODULES OFF)
+target_compile_features(geospatial_async_test PRIVATE cxx_std_23)
+target_link_libraries(geospatial_async_test PRIVATE geospatial_core TBB::tbb)
+adecc_test_install(geospatial_async_test
+   PACKAGE_ROOTS "${TBB_PACKAGE}" "${OPENMP_PACKAGE}"
+   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+if(BUILD_TESTING)
+   add_test(NAME GeoSpatialAsyncDensity
+      COMMAND "$<TARGET_FILE:geospatial_async_test>")
+   set_tests_properties(GeoSpatialAsyncDensity PROPERTIES
+      LABELS "native;geospatial;onetbb;openmp;headless" TIMEOUT 180)
+endif()
 add_executable(geospatial_viewer WIN32 viewer.cpp)
 set_property(TARGET geospatial_viewer PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(geospatial_viewer PRIVATE cxx_std_23)
