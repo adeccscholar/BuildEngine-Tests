@@ -12,8 +12,9 @@ adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
 # Mesa Gallium D3D12 imports DirectX-Guids.dll from its declared dependency.
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
+adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 adecc_package_current_root(GLEW_PACKAGE glew)
-list(PREPEND CMAKE_PREFIX_PATH "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${GLEW_PACKAGE}")
+list(PREPEND CMAKE_PREFIX_PATH "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}")
 set(OpenGL_DIR "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/OpenGL")
 set(GLEW_DIR "${GLEW_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/GLEW")
 find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
@@ -46,7 +47,7 @@ adecc_test_install(tensor-nebula RUNTIME_CLOSURE
    PACKAGE_ROOTS "${XTENSOR_PACKAGE}" "${XTL_PACKAGE}" "${XSIMD_PACKAGE}" "${TBB_PACKAGE}"
       "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll)
+   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
 if(BUILD_TESTING)
    add_test(NAME TensorNebulaVerify COMMAND "$<TARGET_FILE:tensor-nebula>" --verify)
    set_tests_properties(TensorNebulaVerify PROPERTIES LABELS "native;xtensor;xsimd;xtl;onetbb;headless;showcase" TIMEOUT 60)
