@@ -7,6 +7,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -131,6 +132,93 @@ void main() {
    col=pow(max(col,vec3(0.)),vec3(.85));
    FragColor=vec4(col,1.);
 })";
+
+/**
+\brief Runs a bounded GPU execution probe without drawing the ImGui interface.
+\details Distinguishes a basic D3D12 command submission failure from a shader
+   execution failure. The original raymarching shader remains unchanged.
+\param theDriver Selected Mesa driver.
+\param theAdapter Requested hardware adapter.
+\returns True if the probe, readback and adapter validation pass.
+\throw std::exception If native OpenGL initialization fails.
+*/
+bool ProbeGpu(MesaDriver const theDriver, PreferredAdapter const theAdapter) {
+   SetUnhandledExceptionFilter(&RecordNativeException);
+   tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
+   RecordDiagnostic("SHOWCASE|PROBE|context-start");
+   OpenGLShowcase aApp("DIRECTX PRISM / GPU PROBE",ADECC_MESA_OPENGL_DLL,160,120);
+   RecordDiagnostic("SHOWCASE|PROBE|context-complete");
+   std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
+   RecordDiagnostic(std::format("SHOWCASE|PROBE|renderer|{}",strRenderer));
+
+   // A clear uses the GPU without the original scene or the ImGui draw loop.
+   glBindFramebuffer(GL_FRAMEBUFFER,0);
+   glClearColor(0.0F,0.0F,0.0F,1.0F);
+   glClear(GL_COLOR_BUFFER_BIT);
+   RecordDiagnostic("SHOWCASE|PROBE|clear-finish-start");
+   glFinish();
+   GLenum const eClearError=glGetError();
+   RecordDiagnostic(std::format("SHOWCASE|PROBE|clear-finish-complete|gl_error=0x{:04X}",
+      static_cast<unsigned int>(eClearError)));
+
+   constexpr std::string_view svProbeShader=R"(#version 330 core
+out vec4 FragColor;
+void main() {
+   FragColor=vec4(0.25,0.50,0.75,1.0);
+})";
+   FullscreenEffect aScene(svProbeShader);
+   RecordDiagnostic("SHOWCASE|PROBE|simple-draw-start");
+   GLuint const uTexture=aScene.Render(16,16,0.0F,0.0F,0.0F);
+   RecordDiagnostic("SHOWCASE|PROBE|simple-draw-finish-start");
+   glFinish();
+   GLenum const eDrawError=glGetError();
+   RecordDiagnostic(std::format("SHOWCASE|PROBE|simple-draw-finish-complete|gl_error=0x{:04X}",
+      static_cast<unsigned int>(eDrawError)));
+
+   // Verify actual RGBA8 output, not just the absence of a GL error.
+   std::array<GLubyte,16*16*4> arrPixels {};
+   glBindTexture(GL_TEXTURE_2D,uTexture);
+   RecordDiagnostic("SHOWCASE|PROBE|readback-start");
+   glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_UNSIGNED_BYTE,arrPixels.data());
+   GLenum const eReadbackError=glGetError();
+   bool const bPixels=
+      arrPixels[0]>=61 && arrPixels[0]<=67 &&
+      arrPixels[1]>=125 && arrPixels[1]<=131 &&
+      arrPixels[2]>=188 && arrPixels[2]<=194 &&
+      arrPixels[3]==255;
+   RecordDiagnostic(std::format(
+      "SHOWCASE|PROBE|readback-complete|rgba={},{},{},{}|gl_error=0x{:04X}",
+      arrPixels[0],arrPixels[1],arrPixels[2],arrPixels[3],
+      static_cast<unsigned int>(eReadbackError)));
+
+   std::string strRendererLower=strRenderer;
+   std::ranges::transform(strRendererLower,strRendererLower.begin(),
+      [](unsigned char const uChar)->char {
+         return static_cast<char>(std::tolower(uChar));
+      });
+   bool const bBackend=theDriver!=MesaDriver::d3d12 ||
+      (strRendererLower.find("d3d12")!=std::string::npos &&
+       strRendererLower.find("softpipe")==std::string::npos &&
+       strRendererLower.find("llvmpipe")==std::string::npos &&
+       strRendererLower.find("warp")==std::string::npos);
+   bool const bAdapterMatched=theDriver!=MesaDriver::d3d12 ||
+      theAdapter==PreferredAdapter::automatic ||
+      (theAdapter==PreferredAdapter::nvidia &&
+       strRendererLower.find("nvidia")!=std::string::npos) ||
+      (theAdapter==PreferredAdapter::intel &&
+       strRendererLower.find("intel")!=std::string::npos);
+   bool const bGpuPass=eClearError==GL_NO_ERROR &&
+      eDrawError==GL_NO_ERROR && eReadbackError==GL_NO_ERROR && bPixels;
+   RecordDiagnostic(std::format("SHOWCASE|CHECK|gpu-execution|{}",
+      bGpuPass?"PASS":"FAIL"));
+   RecordDiagnostic(std::format("SHOWCASE|CHECK|mesa-adapter|{}|requested={}",
+      bBackend&&bAdapterMatched?"PASS":"FAIL",
+      tensor_nebula::arrAdapters.at(static_cast<std::size_t>(theAdapter))));
+   bool const bPassed=bGpuPass && bBackend && bAdapterMatched;
+   RecordDiagnostic(std::format("SHOWCASE|RESULT|{}|DirectX Prism GPU probe",
+      bPassed?"PASS":"FAIL"));
+   return bPassed;
+}
 
 /**
 \brief Verifies installed DirectXMath vector and matrix operations without a GPU.
@@ -352,10 +440,12 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bVerify=false;
       bool bVerifyGL=false;
       bool bBenchmark=false;
+      bool bProbeGpu=false;
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
          if(svArg=="--verify") bVerify=true;
          else if(svArg=="--verify-gl") bVerifyGL=true;
+         else if(svArg=="--probe-gpu") bProbeGpu=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
          else if(svArg.starts_with("--mesa-backend="))
             theDriver=tensor_nebula::ParseMesaBackend(
@@ -370,7 +460,9 @@ int main(int const iArgc,char const* const* const pszArgv) {
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
          return bPassed?0:1;
       }
-      bool const bPassed=Run(theDriver,theAdapter,bVerifyGL,bBenchmark);
+      bool const bPassed=bProbeGpu?
+         ProbeGpu(theDriver,theAdapter):
+         Run(theDriver,theAdapter,bVerifyGL,bBenchmark);
       RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
       return bPassed?0:1;
    }
