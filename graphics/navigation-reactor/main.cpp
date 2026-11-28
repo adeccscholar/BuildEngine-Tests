@@ -314,7 +314,7 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          "Mesa OpenGL + GLEW / Recast + Detour / native GPU depth buffer");
       if(aBackendControls.Draw(strActualRenderer))
          bContinue=false;
-      ImGui::Text("GPU terrain pass: %.3f ms",aGpuTimer);
+      ImGui::Text("GPU terrain pass: %.3f ms",aGpuTimer.LastMilliseconds());
       ImGui::TextColored({.48F, .95F, .83F, 1.0F},
          "TRIANGLES %d / %d   |   VOXEL SPANS %d   |   NAV POLYGONS %d   |   WAYPOINTS %d",
          theField.iWalkableTriangles, theField.iTotalTriangles, theField.iCells,
@@ -410,7 +410,7 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
       ImGui::End();
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
          "Navigation Reactor / Mesa Expedition",theDriver,
-         aGpuTimer.LastMilliseconds());
+         aGpuTimer);
       aApp.EndFrame();
    }
 }
