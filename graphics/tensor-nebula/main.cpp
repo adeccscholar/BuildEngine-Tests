@@ -5,6 +5,7 @@
 #include "AsyncField.h"
 #include "MesaBackend.h"
 #include "NebulaGL.h"
+#include "SoftpipeTensorRenderer.h"
 
 #include <SDL.h>
 #include <imgui.h>
@@ -199,8 +200,16 @@ void Interactive(MesaDriver const theSelectedDriver,
    OpenGLShowcase aApp {"BuildEngine | TENSOR NEBULA - Wave Observatory",
       ADECC_MESA_OPENGL_DLL, 1620, 980};
    std::string const strActualRenderer=tensor_nebula::ActualOpenGLRenderer();
-   NebulaGL theRenderer;
-   adecc::graphics::GpuPassTimer aGpuTimer;
+   bool const bBackgroundSoftpipe=theSelectedDriver==MesaDriver::softpipe;
+   std::unique_ptr<NebulaGL> pUiRenderer;
+   std::unique_ptr<adecc::graphics::GpuPassTimer> pUiGpuTimer;
+   std::optional<tensor_nebula::SoftpipeTensorRenderer> optSoftwareRenderer;
+   if(bBackgroundSoftpipe)
+      optSoftwareRenderer.emplace(aApp.Window());
+   else {
+      pUiRenderer=std::make_unique<NebulaGL>();
+      pUiGpuTimer=std::make_unique<adecc::graphics::GpuPassTimer>();
+   }
    adecc::graphics::MesaBackendControls aBackendControls(theSelectedDriver,theSelectedAdapter);
    AsyncField theComputer;
    std::shared_ptr<TensorField<float> const> pDisplayedField;
@@ -224,6 +233,7 @@ void Interactive(MesaDriver const theSelectedDriver,
    std::uint64_t uLastSubmitted {};
    std::uint64_t uLastAccepted {};
    GLuint uLastTexture {};
+   bool bFirstSoftwareFrame=true;
    auto theLastGpuFrame=thePrevious-std::chrono::seconds {1};
    // Kick off an initial frame before the first event/render cycle.
    uLastSubmitted = theComputer.RequestFrame(aSettings);
@@ -235,6 +245,10 @@ void Interactive(MesaDriver const theSelectedDriver,
          std::chrono::duration<float>(theNow-thePrevious).count(),0.0F,.07F);
       thePrevious = theNow;
       aApp.BeginFrame();
+      if(optSoftwareRenderer && optSoftwareRenderer->Poll() && bFirstSoftwareFrame) {
+         bFirstSoftwareFrame=false;
+         std::println("SHOWCASE|INFO|tensor-softpipe-first-frame|ready");
+      }
       if(bAnimate) {
          aSettings.flPhase += flDelta*flSpeed;
          if(aSettings.flPhase > 2.0F*std::numbers::pi_v<float>)
@@ -326,8 +340,10 @@ void Interactive(MesaDriver const theSelectedDriver,
          bDirty=false;
       }
       if(auto theCompleted=theComputer.TakeCompleted()) {
-         // The GL context and all texture writes are owned by this UI thread.
-         theRenderer.Upload(*theCompleted->pField);
+         // The immutable xtensor snapshot is passed to the worker in Softpipe.
+         // Hardware backends retain their original upload and render path.
+         if(pUiRenderer)
+            pUiRenderer->Upload(*theCompleted->pField);
          pDisplayedField=std::move(theCompleted->pField);
          aDisplayedSettings=theCompleted->theSettings;
          uLastAccepted=theCompleted->uRevision;
@@ -357,17 +373,30 @@ void Interactive(MesaDriver const theSelectedDriver,
       else {
          int const iWidth=std::max(1,static_cast<int>(aPanel.x*flRenderScale));
          int const iHeight=std::max(1,static_cast<int>(aPanel.y*flRenderScale));
-         // Mesa software rendering can be expensive. Reuse the completed FBO
-         // between 25Hz presentation ticks while ImGui handles input each frame.
-         auto const theGpuNow=std::chrono::steady_clock::now();
-         if(!uLastTexture || theGpuNow-theLastGpuFrame>=std::chrono::milliseconds {40}) {
-            bool const bTimed=aGpuTimer.Begin();
-            uLastTexture=theRenderer.Render(aVisual,iWidth,iHeight);
-            if(bTimed)
-               aGpuTimer.End();
-            theLastGpuFrame=theGpuNow;
+         if(optSoftwareRenderer) {
+            uLastTexture=optSoftwareRenderer->Texture();
          }
-         ImGui::Image(static_cast<ImTextureID>(uLastTexture),aPanel,{0,1},{1,0});
+         else {
+            // D3D12 and Zink keep the unchanged 25Hz render throttle.
+            auto const theGpuNow=std::chrono::steady_clock::now();
+            if(!uLastTexture ||
+               theGpuNow-theLastGpuFrame>=std::chrono::milliseconds {40}) {
+               bool const bTimed=pUiGpuTimer->Begin();
+               uLastTexture=pUiRenderer->Render(aVisual,iWidth,iHeight);
+               if(bTimed)
+                  pUiGpuTimer->End();
+               theLastGpuFrame=theGpuNow;
+            }
+         }
+         if(uLastTexture)
+            ImGui::Image(static_cast<ImTextureID>(uLastTexture),aPanel,{0,1},{1,0});
+         else {
+            ImGui::Dummy(aPanel);
+            ImGui::SetCursorScreenPos({
+               aImagePos.x+24.0F,aImagePos.y+24.0F
+            });
+            ImGui::TextUnformatted("Software renderer is preparing the first tensor image...");
+         }
       }
       if(pDisplayedField && ImGui::IsItemHovered()) {
          ImGuiIO const& aIO=ImGui::GetIO();
@@ -432,14 +461,34 @@ void Interactive(MesaDriver const theSelectedDriver,
 
       if(bSaveScreenshot) {
          std::string const strFilename="tensor-nebula-capture.bmp";
-         bool const bSaved=theRenderer.SaveScreenshot(strFilename);
+         bool const bSaved=optSoftwareRenderer?
+            optSoftwareRenderer->SaveScreenshot(strFilename):
+            pUiRenderer->SaveScreenshot(strFilename);
          std::println("SHOWCASE|CAPTURE|{}|{}",bSaved?"PASS":"FAIL",strFilename);
          bSaveScreenshot=false;
       }
-      adecc::graphics::UpdateGpuCaption(aApp.Window(),
-         "Tensor Nebula / Wave Observatory",theSelectedDriver,
-         aGpuTimer);
+      if(optSoftwareRenderer) {
+         adecc::graphics::UpdateGpuCaption(aApp.Window(),
+            "Tensor Nebula / Wave Observatory",theSelectedDriver,
+            optSoftwareRenderer->AverageMilliseconds());
+      }
+      else {
+         adecc::graphics::UpdateGpuCaption(aApp.Window(),
+            "Tensor Nebula / Wave Observatory",theSelectedDriver,
+            *pUiGpuTimer);
+      }
       aApp.EndFrame();
+      // Submit after presenting the UI: do not perform an expensive
+      // software framebuffer render on the SDL/ImGui event thread.
+      if(optSoftwareRenderer && pDisplayedField && bContinue && aApp.Running()) {
+         ImVec2 const aSize=ImGui::GetIO().DisplaySize;
+         int const iRequestedWidth=std::max(1,static_cast<int>(
+            aSize.x*.72F*flRenderScale));
+         int const iRequestedHeight=std::max(1,static_cast<int>(
+            aSize.y*.77F*flRenderScale));
+         (void)optSoftwareRenderer->Queue(pDisplayedField,aVisual,
+            iRequestedWidth,iRequestedHeight,uLastAccepted);
+      }
    }
 }
 }
