@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 #include "EarthScene.h"
+#include "EarthHighResolutionBuffer.h"
 #include "LogoScene.h"
 #include "OpenGLResource.h"
 #include "SdlResource.h"
@@ -16,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <cmath>
 #include <format>
 #include <span>
 #include <string>
@@ -546,7 +548,7 @@ void DrawUi(GLuint const uProgram, UiBuffer const& aBuffer,
          22.0F, flLicenseY, 1.10F, 0.86F, 0.89F, 0.94F, 0.62F);
       }
 
-   AddUiText(vecVertices, "ESC: Ende",
+   AddUiText(vecVertices, "F8: GPU SCALE  ESC: Ende",
       500.0F, 90.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
 
    glDisable(GL_DEPTH_TEST);
@@ -652,6 +654,9 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
    adecc::graphics::GpuPassTimer aGpuTimer;
    aBackendSelector.SetTopOffset(52);
    bool bSettingsOpen=true;
+   int iRenderScale=0;
+   bool const bHardware=aSelection.theDriver!=tensor_nebula::MesaDriver::softpipe;
+   EarthHighResolutionBuffer aHighResolution;
 
    if (!aUiProgram || !CreateUiBuffer(aUiBuffer)) {
       DebugPrint("Die OpenGL Ressourcen fuer die Benutzeroberflaeche konnten nicht erzeugt werden.");
@@ -680,6 +685,10 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
          if (aEvent.type == SDL_QUIT) {
             fRunning = false;
             }
+         else if(aEvent.type==SDL_KEYDOWN && aEvent.key.repeat==0 &&
+                 aEvent.key.keysym.sym==SDLK_F8 && bHardware) {
+            iRenderScale=(iRenderScale+1)%3;
+         }
          else if ((aEvent.type == SDL_KEYDOWN) && (aEvent.key.keysym.sym == SDLK_F9) && aEvent.key.repeat == 0) {
             int const iNext = SDL_GL_GetSwapInterval() == 0 ? 1 : 0;
             if (SDL_GL_SetSwapInterval(iNext) != 0)
@@ -777,23 +786,36 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
       iDrawableWidth = (std::max)(iDrawableWidth, 1);
       iDrawableHeight = (std::max)(iDrawableHeight, 1);
 
-      glViewport(0, 0, iDrawableWidth, iDrawableHeight);
-      glClearColor(0.13F, 0.15F, 0.18F, 1.0F);
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
+      static constexpr std::array<float,3> arrHardwareScale {1.0F,1.5F,2.0F};
+      float const flScale=bHardware?
+         arrHardwareScale[static_cast<std::size_t>(iRenderScale)]:1.0F;
+      int const iSceneWidth=std::clamp(
+         static_cast<int>(std::ceil(iDrawableWidth*flScale)),1,4096);
+      int const iSceneHeight=std::clamp(
+         static_cast<int>(std::ceil(iDrawableHeight*flScale)),1,4096);
+      bool const bOffscreen=bHardware &&
+         aHighResolution.Bind(iSceneWidth,iSceneHeight);
+      if(!bOffscreen) {
+         glBindFramebuffer(GL_FRAMEBUFFER,0);
+         glViewport(0,0,iDrawableWidth,iDrawableHeight);
+      }
+      glClearColor(.13F,.15F,.18F,1.0F);
+      glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
       bool const bTimed=aGpuTimer.Begin();
-      if (aMode == DemoMode::Logo) {
-         aLogoScene.Render(iDrawableWidth, iDrawableHeight);
-         }
-      else {
-         aEarthScene.Render(iDrawableWidth, iDrawableHeight);
-         }
-
+      if(aMode==DemoMode::Logo)
+         aLogoScene.Render(bOffscreen?iSceneWidth:iDrawableWidth,
+            bOffscreen?iSceneHeight:iDrawableHeight);
+      else
+         aEarthScene.Render(bOffscreen?iSceneWidth:iDrawableWidth,
+            bOffscreen?iSceneHeight:iDrawableHeight);
+      if(bTimed)
+         aGpuTimer.End();
+      if(bOffscreen)
+         aHighResolution.Resolve(iDrawableWidth,iDrawableHeight);
+      glViewport(0,0,iDrawableWidth,iDrawableHeight);
       if(bSettingsOpen)
          DrawUi(aUiProgram.Get(),aUiBuffer,iWindowWidth,iWindowHeight,aMode);
       DrawMenu(aUiProgram.Get(),aUiBuffer,iWindowWidth,iWindowHeight);
-      if(bTimed)
-         aGpuTimer.End();
       adecc::graphics::UpdateGpuCaption(pWindow.get(),
          "OpenGL SDL2 Earth / Shader Demo",aSelection.theDriver,
          aGpuTimer);
