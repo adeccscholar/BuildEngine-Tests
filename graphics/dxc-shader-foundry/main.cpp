@@ -201,7 +201,7 @@ bool Run(bool const bVerifyGL,
       ImGui::TextColored({.39F,.91F,.96F,1.0F},"GLSL GPU VISUALIZATION");
       ImGui::SliderFloat("Geometry energy",&flComplexity,.2F,1.0F);
       ImGui::SliderFloat("Orbit angle",&flOrbit,-3.14F,3.14F);
-      ImGui::Text("Last GPU pass: %.3f ms",aScene.GpuMilliseconds());
+      ImGui::Text("GPU average (last 64 passes): %.3f ms",aScene.AverageMilliseconds());
       if(aBackendControls.Draw(strActualRenderer))
          bContinue=false;
       ImGui::TextDisabled("F1 About | F11 Fullscreen");
@@ -218,7 +218,7 @@ bool Run(bool const bVerifyGL,
       ImGui::End();
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
          "DXC Shader Foundry / HLSL Into Light",theDriver,
-         aScene.GpuMilliseconds());
+         aScene.AverageMilliseconds());
       aApp.EndFrame();
       if(bVerifyGL&&++iFrames>=12) {
          bool const bPass=aCompile.bCompiled&&aScene.GpuMilliseconds()>0.0;
