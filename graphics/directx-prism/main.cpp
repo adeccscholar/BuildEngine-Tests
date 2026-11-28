@@ -10,6 +10,8 @@
 #include <chrono>
 #include <cmath>
 #include <exception>
+#include <fstream>
+#include <format>
 #include <print>
 #include <ranges>
 #include <vector>
@@ -20,6 +22,23 @@
 namespace {
 using tensor_nebula::MesaDriver;
 using tensor_nebula::PreferredAdapter;
+
+/**
+\brief Persists GUI startup diagnostics when the Windows subsystem hides stdout.
+\details Flushes every checkpoint so abrupt driver termination leaves evidence.
+\param svMessage Diagnostic event to append.
+\returns Nothing.
+\throw No exception escapes.
+*/
+void RecordDiagnostic(std::string_view const svMessage) noexcept {
+   try {
+      std::ofstream aLog("directx-prism-diagnostic.log", std::ios::app);
+      if(aLog)
+         aLog << svMessage << '\n' << std::flush;
+   }
+   catch(...) {
+   }
+}
 
 constexpr std::string_view svPrismShader = R"(#version 330 core
 in vec2 vUV;
@@ -123,12 +142,21 @@ bool VerifyMath() {
 */
 bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    bool const bVerifyGL, bool const bBenchmark) {
+   RecordDiagnostic(std::format("SHOWCASE|REQUEST|driver={} adapter={} verify_gl={} benchmark={}",
+      tensor_nebula::arrMesaDrivers.at(static_cast<std::size_t>(theDriver)),
+      tensor_nebula::arrAdapters.at(static_cast<std::size_t>(theAdapter)),
+      bVerifyGL, bBenchmark));
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
+   RecordDiagnostic("SHOWCASE|STAGE|Mesa environment configured");
+   RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialization begins");
    OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
       ADECC_MESA_OPENGL_DLL, 1500, 890);
+   RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
    FullscreenEffect aScene(svPrismShader);
+   RecordDiagnostic("SHOWCASE|STAGE|GLSL shader initialized");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    std::println("SHOWCASE|RENDERER|{}",strRenderer);
+   RecordDiagnostic(std::format("SHOWCASE|RENDERER|{}",strRenderer));
    float flComplexity=.65F;
    float flOrbit=.55F;
    bool bAnimate=true;
@@ -210,6 +238,8 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
          std::println("SHOWCASE|BENCHMARK|{}|renderer={} samples={} median_ms={:.3f} p95_ms={:.3f}",
             bEnough&&bHardware?"PASS":"FAIL",
             strRenderer,vecGpuSamples.size(),flMedian,flP95);
+         RecordDiagnostic(std::format("SHOWCASE|BENCHMARK|{}|renderer={} samples={} median_ms={:.3f} p95_ms={:.3f}",
+            bEnough&&bHardware?"PASS":"FAIL",strRenderer,vecGpuSamples.size(),flMedian,flP95));
          return bEnough&&bHardware;
       }
       if(bVerifyGL&&iFrames>=30) {
@@ -220,6 +250,8 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
             strRenderer.find("unavailable")==std::string::npos && bBackend;
          std::println("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
             bValid?"PASS":"FAIL",strRenderer,aScene.GpuMilliseconds());
+         RecordDiagnostic(std::format("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
+            bValid?"PASS":"FAIL",strRenderer,aScene.GpuMilliseconds()));
          return bValid;
       }
    }
@@ -229,6 +261,11 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
 
 int main(int const iArgc,char const* const* const pszArgv) {
    try {
+      {
+         std::ofstream aLog("directx-prism-diagnostic.log", std::ios::trunc);
+         if(aLog)
+            aLog << "SHOWCASE|START|DirectX Prism\n" << std::flush;
+      }
       MesaDriver theDriver=MesaDriver::d3d12;
       PreferredAdapter theAdapter=PreferredAdapter::automatic;
       bool bVerify=false;
@@ -247,10 +284,17 @@ int main(int const iArgc,char const* const* const pszArgv) {
                svArg.substr(std::string_view{"--mesa-adapter="}.size()));
          else throw std::invalid_argument {"Unsupported DirectX Prism argument"};
       }
-      if(bVerify) return VerifyMath()?0:1;
-      return Run(theDriver,theAdapter,bVerifyGL,bBenchmark)?0:1;
+      if(bVerify) {
+         bool const bPassed=VerifyMath();
+         RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
+         return bPassed?0:1;
+      }
+      bool const bPassed=Run(theDriver,theAdapter,bVerifyGL,bBenchmark);
+      RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
+      return bPassed?0:1;
    }
    catch(std::exception const& aError) {
+      RecordDiagnostic(std::format("SHOWCASE|ERROR|{}",aError.what()));
       std::println(stderr,"SHOWCASE|ERROR|{}",aError.what());
       return 2;
    }
