@@ -250,3 +250,36 @@ The updated selector, timing instrumentation and managed DXIL/DirectX-Guids stag
 ### Latest GPU caption and backend contracts
 
 The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+
+## oneTBB Softpipe GPU worker and live UI (28 November 2026)
+
+The numerical calculator already publishes immutable xtensor snapshots through
+a bounded oneTBB scheduler. A further interactive-only Softpipe adaptation
+now moves the OpenGL shader/terrain rendering and GL_R32F texture upload out
+of the ImGui/SDL event thread. `SoftpipeTensorRenderer` has a separately
+owned, texture-sharing SDL/WGL context dispatched through oneTBB, with two
+distinct worker-owned `NebulaGL` instances. Every completed frame is published
+only after GL completion; the UI presents that completed texture while the
+next numerical/visual frame may be computed. New tensor revisions cause a
+real GL_R32F update in the selected worker slot. Both the original 2D
+shader modes and the depth-tested 3D surface mode use the same immutable
+numerical source and render settings.
+
+The interactive Softpipe output is capped at **320 x 180 pixels** while
+preserving the requested aspect ratio. This reduces CPU software-fragment
+work but does not reduce the chosen 512x288/768x432/1024x576 physical
+xtensor resolution. Captures read the last genuinely completed shared GL
+texture; no generated approximation replaces scientific evidence.
+
+D3D12 and Zink continue along the original UI-owned GL renderer without
+this workload change. The headless numerical and OpenGL verification
+paths also remain unchanged. The caption shows the rolling mean of the
+last 64 completed software GL timer measurements. The UI shows a
+preparation status until the first real render result becomes available.
+
+**[not verified]** BCC64X compilation, correct sharing of WGL context
+textures on Mesa Softpipe, actual first-frame image, window interaction
+under software load, screenshot correctness and clean worker shutdown
+require operator acceptance. The driver may internally serialize calls
+between shared contexts, so the new worker by itself is not proof of
+smooth presentation.
