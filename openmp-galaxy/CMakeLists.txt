@@ -6,6 +6,9 @@ include(CTest)
 adecc_package_current_root(OPENMP_PACKAGE llvm-openmp)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(GLEW_PACKAGE glew)
+adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
+adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 set(_omp_lib "${OPENMP_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libomp.lib")
 foreach(_file IN ITEMS "${OPENMP_PACKAGE}/include/omp.h" "${_omp_lib}")
    if(NOT EXISTS "${_file}")
@@ -27,19 +30,21 @@ target_link_libraries(galaxy_benchmark PRIVATE galaxy_core)
 list(PREPEND CMAKE_PREFIX_PATH "${SDL2_PACKAGE}" "${GLEW_PACKAGE}")
 find_package(SDL2 CONFIG REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
+set(OpenGL_DIR "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/OpenGL")
+find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
 add_executable(galaxy_viewer WIN32 viewer.cpp)
 set_property(TARGET galaxy_viewer PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(galaxy_viewer PRIVATE cxx_std_23)
-target_compile_definitions(galaxy_viewer PRIVATE SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(galaxy_viewer PRIVATE galaxy_core SDL2::SDL2 GLEW::GLEW opengl32)
+target_compile_definitions(galaxy_viewer PRIVATE SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX ADECC_MESA_OPENGL_DLL="${OpenGL_RUNTIME_DLL}")
+target_link_libraries(galaxy_viewer PRIVATE galaxy_core SDL2::SDL2 GLEW::GLEW OpenGL::OpenGL)
 target_link_options(galaxy_viewer PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(galaxy_benchmark
    PACKAGE_ROOTS "${OPENMP_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
-adecc_test_install(galaxy_viewer
-   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}"
+adecc_test_install(galaxy_viewer RUNTIME_CLOSURE
+   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   EXCLUDE_DLLS opengl32.dll)
+   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
 if(BUILD_TESTING)
    add_test(NAME GalaxyDeterministicOpenMP
       COMMAND galaxy_benchmark 2048 12 4)
