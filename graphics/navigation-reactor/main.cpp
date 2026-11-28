@@ -1,5 +1,6 @@
 #include "../common/GraphicsDllImports.h"
 #include "../common/OpenGLShowcase.h"
+#include "../common/ManagedMesaControls.h"
 
 #include <Recast.h>
 #include "NavigationPath.h"
@@ -265,10 +266,14 @@ bool Verify() {
    return bPassed;
 }
 
-void Interactive() {
+void Interactive(tensor_nebula::MesaDriver const theDriver,
+   tensor_nebula::PreferredAdapter const theAdapter) {
    OpenGLShowcase aApp { "BuildEngine | NAVIGATION REACTOR - Mesa Expedition",
       ADECC_MESA_OPENGL_DLL, 1540, 900 };
    TerrainGL theRenderer;
+   adecc::graphics::GpuPassTimer aGpuTimer;
+   adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
+   std::string const strActualRenderer=tensor_nebula::ActualOpenGLRenderer();
    std::string const strGLVersion = aApp.VersionString();
    float flSlope = 70.0F;
    float flRelief = 0.50F;
@@ -298,7 +303,8 @@ void Interactive() {
       strRouteError = theError.what();
    }
    auto const theStart = std::chrono::steady_clock::now();
-   while(aApp.Running()) {
+   bool bContinue=true;
+   while(bContinue && aApp.Running()) {
       aApp.BeginFrame();
       ImGui::SetNextWindowPos({0.0F, 0.0F});
       ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
@@ -306,6 +312,9 @@ void Interactive() {
          ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
       OpenGLShowcase::Header("NAVIGATION REACTOR / MESA EXPEDITION",
          "Mesa OpenGL + GLEW / Recast + Detour / native GPU depth buffer");
+      if(aBackendControls.Draw(strActualRenderer))
+         bContinue=false;
+      ImGui::Text("GPU terrain pass: %.3f ms",aGpuTimer.LastMilliseconds());
       ImGui::TextColored({.48F, .95F, .83F, 1.0F},
          "TRIANGLES %d / %d   |   VOXEL SPANS %d   |   NAV POLYGONS %d   |   WAYPOINTS %d",
          theField.iWalkableTriangles, theField.iTotalTriangles, theField.iCells,
@@ -383,9 +392,12 @@ void Interactive() {
          flPhase = std::fmod(flElapsed / 16.0F, 1.0F);
       }
       if(bView3D) {
+         bool const bTimed=aGpuTimer.Begin();
          GLuint const uTexture = theRenderer.Render(
             static_cast<int>(aPanel.x), static_cast<int>(aPanel.y),
             theCamera, flPhase, bWireframe, bShowNavMesh, bShowCorridor);
+         if(bTimed)
+            aGpuTimer.End();
          // The OpenGL FBO origin is bottom-left; ImGui UVs invert it.
          ImGui::SetCursorScreenPos(aOrigin);
          ImGui::Image(static_cast<ImTextureID>(uTexture), aPanel,
@@ -396,6 +408,9 @@ void Interactive() {
          DrawRoute(theField, aOrigin, aPanel, flPhase, bObstacle);
       }
       ImGui::End();
+      adecc::graphics::UpdateGpuCaption(aApp.Window(),
+         "Navigation Reactor / Mesa Expedition",theDriver,
+         aGpuTimer.LastMilliseconds());
       aApp.EndFrame();
    }
 }
@@ -403,7 +418,30 @@ void Interactive() {
 
 int main(int const iArgc, char const* const* const pszArgv) {
    try {
-      if(iArgc > 1 && std::string_view { pszArgv[1] } == "--verify-gl") {
+      tensor_nebula::MesaDriver theDriver=tensor_nebula::MesaDriver::d3d12;
+      tensor_nebula::PreferredAdapter theAdapter=
+         tensor_nebula::PreferredAdapter::automatic;
+      bool bVerify=false;
+      bool bVerifyGL=false;
+      for(int iArg=1;iArg<iArgc;++iArg) {
+         std::string_view const svArg {pszArgv[iArg]};
+         if(svArg=="--verify")
+            bVerify=true;
+         else if(svArg=="--verify-gl")
+            bVerifyGL=true;
+         else if(svArg.starts_with("--mesa-backend="))
+            theDriver=tensor_nebula::ParseMesaBackend(
+               svArg.substr(std::string_view{"--mesa-backend="}.size()));
+         else if(svArg.starts_with("--mesa-adapter="))
+            theAdapter=tensor_nebula::ParseMesaAdapter(
+               svArg.substr(std::string_view{"--mesa-adapter="}.size()));
+         else
+            throw std::invalid_argument {"Unsupported Navigation Reactor argument"};
+      }
+      if(bVerify)
+         return Verify()?0:1;
+      tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
+      if(bVerifyGL) {
          OpenGLShowcase aGL { "Navigation Reactor GPU Verification",
             ADECC_MESA_OPENGL_DLL, 640, 480 };
          TerrainGL theRenderer;
@@ -422,9 +460,7 @@ int main(int const iArgc, char const* const* const pszArgv) {
             bValid ? "PASS" : "FAIL");
          return bValid ? 0 : 1;
       }
-      if(iArgc > 1 && std::string_view { pszArgv[1] } == "--verify")
-         return Verify() ? 0 : 1;
-      Interactive();
+      Interactive(theDriver,theAdapter);
       return 0;
    }
    catch(std::exception const& theException) {
