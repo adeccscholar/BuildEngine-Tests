@@ -178,6 +178,27 @@ Intel D3D12 2.485800 ms. Intel Zink again timed out.
 
 The optional stable-hardware case selector permits repeated comparisons
 of the three currently working hardware paths without restarting the
-known Intel Zink hang every trial. This filter has not yet been natively
-verified. These measurements describe the specific shader workloads, not
-a universal API performance ranking.
+known Intel Zink hang every trial. The stable-hardware subset has now passed the native repeated Full
+acceptance below. These measurements describe the specific shader workloads,
+not a universal API performance ranking.
+
+## Repeated Full-profile backend comparison, 28 November 2026
+
+The native BCC64X `stable-hardware` suite completed all nine cases:
+three 640x360 Full-profile trials each for Intel D3D12, NVIDIA D3D12
+and NVIDIA Zink, with 30 warm-up passes and 200 synchronized samples
+per trial. All cases exited 0 and the suite returned PASS.
+
+| Backend | Full wall median of trial medians | Median of trial P95s | Trials |
+| --- | ---: | ---: | --- |
+| Intel D3D12 | 2.069500 ms | 2.292100 ms | PASS 3/3 |
+| NVIDIA D3D12 | 0.134650 ms | 0.183000 ms | PASS 3/3 |
+| NVIDIA Zink | 0.164500 ms | 0.227600 ms | PASS 3/3 |
+
+For this specific shader and workload, NVIDIA Zink took 22.17% longer
+than NVIDIA D3D12 using the median of three trial medians.
+The isolated runs are not interleaved and do not establish a universal
+Direct3D/Vulkan ranking. Intel Zink remains a separate unresolved Mesa
+startup timeout and was not included in the stable-hardware subset.
+The full individual measurements and limitations are documented in
+`../GPU_ACCELERATION.md`.
