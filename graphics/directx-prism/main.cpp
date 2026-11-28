@@ -565,6 +565,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    std::chrono::steady_clock::time_point theMeasuredStart {};
    bool bMeasurementsStarted=false;
    bool bFirstSoftpipeFrame=true;
+   std::optional<bool> optMathVerified;
    constexpr int iBenchmarkWarmupFrames=30;
    constexpr std::size_t uBenchmarkSamples=200;
    constexpr int iBenchmarkMaximumFrames=2400;
@@ -628,8 +629,18 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       if(aBackendControls.Draw(strRenderer))
          bContinue=false;
       ImGui::Separator();
-      if(ImGui::Button("Verify DirectXMath"))
-         VerifyMath();
+      if(ImGui::Button("Verify DirectXMath")) {
+         optMathVerified=VerifyMath();
+         RecordDiagnostic(std::format(
+            "SHOWCASE|GUI_MATH|{}|rotation inverse rolling-average",
+            *optMathVerified?"PASS":"FAIL"));
+      }
+      if(optMathVerified.has_value()) {
+         ImGui::TextColored(*optMathVerified?
+            ImVec4 {0.35F,0.91F,0.48F,1.0F}:
+            ImVec4 {0.98F,0.38F,0.32F,1.0F},
+            "DirectXMath verification: %s",*optMathVerified?"PASS":"FAIL");
+      }
       ImGui::TextWrapped(
          "DirectXMath transforms and GLSL visualization are separate paths. "
          "Mesa D3D12 must report a real hardware renderer to claim acceleration.");
