@@ -229,7 +229,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
 
 int main(int const iArgc,char const* const* const pszArgv) {
    try {
-      MesaDriver theDriver=MesaDriver::softpipe;
+      MesaDriver theDriver=MesaDriver::d3d12;
       PreferredAdapter theAdapter=PreferredAdapter::automatic;
       bool bVerify=false;
       bool bVerifyGL=false;
