@@ -130,13 +130,87 @@ file(GET_RUNTIME_DEPENDENCIES
 if(_conflicts_FILENAMES)
    message(FATAL_ERROR "PE dependency collisions: ${_conflicts_FILENAMES}")
 endif()
+# On failure, trace imports from the executable and explicitly declared
+# runtime seeds through the resolved PE closure. Use the existing BCC64X
+# llvm-objdump; never probe PATH, Visual Studio or an unrelated SDK.
+function(_adecc_trace_pe_import missing output)
+   set(_objdump "${ADECC_RUNTIME_TOOLCHAIN_BIN}/llvm-objdump.exe")
+   if(NOT EXISTS "${_objdump}")
+      set(${output} "Importer unavailable: BCC64X llvm-objdump.exe not found at ${_objdump}" PARENT_SCOPE)
+      return()
+   endif()
+
+   set(_available "${ADECC_RUNTIME_EXECUTABLE}" ${_seed} ${_resolved})
+   list(REMOVE_DUPLICATES _available)
+   set(_queue "${ADECC_RUNTIME_EXECUTABLE}" ${_seed})
+   set(_chains "${ADECC_RUNTIME_EXECUTABLE}" )
+   # Track full chains by a stable key derived from each absolute path.
+   foreach(_root IN LISTS _seed)
+      string(MD5 _key "${_root}")
+      set(_chain_${_key} "${_root} [declared runtime seed]")
+   endforeach()
+   string(MD5 _key "${ADECC_RUNTIME_EXECUTABLE}")
+   set(_chain_${_key} "${ADECC_RUNTIME_EXECUTABLE}")
+   set(_visited)
+   string(TOLOWER "${missing}" _wanted)
+
+   while(_queue)
+      list(POP_FRONT _queue _module)
+      list(FIND _visited "${_module}" _seen)
+      if(NOT _seen EQUAL -1)
+         continue()
+      endif()
+      list(APPEND _visited "${_module}")
+      if(NOT EXISTS "${_module}")
+         continue()
+      endif()
+      execute_process(COMMAND "${_objdump}" -p "${_module}"
+         RESULT_VARIABLE _status OUTPUT_VARIABLE _imports
+         ERROR_VARIABLE _diagnostic)
+      if(NOT _status EQUAL 0)
+         set(${output} "Could not inspect ${_module}: ${_diagnostic}" PARENT_SCOPE)
+         return()
+      endif()
+      string(REGEX MATCHALL "DLL Name:[ \t]*[A-Za-z0-9_+.-]+[.]([Dd][Ll][Ll])" _matches "${_imports}")
+      string(MD5 _parent_key "${_module}")
+      foreach(_match IN LISTS _matches)
+         string(REGEX REPLACE "^DLL Name:[ \t]*" "" _import "${_match}")
+         string(TOLOWER "${_import}" _import_lower)
+         if(_import_lower STREQUAL _wanted)
+            set(${output}
+               "Import chain: ${_chain_${_parent_key}} -> ${_import}\nImporting PE module: ${_module}"
+               PARENT_SCOPE)
+            return()
+         endif()
+         # Only traverse modules selected by the original PE dependency
+         # resolver. The trace must not discover new SDK/package candidates.
+         foreach(_candidate IN LISTS _available)
+            get_filename_component(_candidate_name "${_candidate}" NAME)
+            string(TOLOWER "${_candidate_name}" _candidate_lower)
+            if(_candidate_lower STREQUAL _import_lower)
+               string(MD5 _candidate_key "${_candidate}")
+               if(NOT DEFINED _chain_${_candidate_key})
+                  set(_chain_${_candidate_key}
+                     "${_chain_${_parent_key}} -> ${_candidate}")
+                  list(APPEND _queue "${_candidate}")
+               endif()
+               break()
+            endif()
+         endforeach()
+      endforeach()
+   endwhile()
+   set(${output} "Importer not located among resolved PE modules and declared runtime seeds" PARENT_SCOPE)
+endfunction()
+
 foreach(_missing IN LISTS _unresolved)
    string(TOLOWER "${_missing}" _lower)
    if(_lower MATCHES "^(api-ms-win-|ext-ms-)" OR
       EXISTS "$ENV{SystemRoot}/System32/${_missing}")
       continue()
    endif()
-   message(FATAL_ERROR "Unresolved PE import: ${_missing}. "
+   _adecc_trace_pe_import("${_missing}" _import_diagnostic)
+   message(FATAL_ERROR "Unresolved PE import: ${_missing}.\n"
+      "${_import_diagnostic}\n"
       "Declare its active BuildEngine package instead of staging the entire SDK.")
 endforeach()
 
