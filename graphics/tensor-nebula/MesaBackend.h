@@ -57,12 +57,34 @@ inline void SelectMesaBackend(MesaDriver const theDriver,
       case MesaDriver::zink: szDriver = L"zink"; break;
    }
    wchar_t const* szAdapter {};
+   if(theDriver == MesaDriver::zink && theAdapter != PreferredAdapter::automatic) {
+      // The Windows Vulkan ICD order cannot be inferred from the D3D12 DXGI
+      // adapter-name override. Device-specific Zink selection requires a
+      // separately verified Vulkan device-select provider.
+      throw std::invalid_argument {
+         "Zink presently supports automatic Vulkan device selection only; "
+         "an explicit Intel/NVIDIA request is not yet implemented"};
+   }
    if(theDriver == MesaDriver::d3d12) {
       switch(theAdapter) {
          case PreferredAdapter::intel: szAdapter = L"Intel"; break;
          case PreferredAdapter::nvidia: szAdapter = L"NVIDIA"; break;
          default: break;
       }
+   }
+   if(theDriver==MesaDriver::zink) {
+      // Do not accept the current Mesa build as sufficient evidence: the
+      // Vulkan loader must be staged and expose vkGetInstanceProcAddr.
+      HMODULE const hVulkan=LoadLibraryExW(L"vulkan-1.dll",nullptr,
+         LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+      if(!hVulkan)
+         throw std::runtime_error {
+            "Managed Vulkan loader missing: vulkan-1.dll must be staged"};
+      bool const bEntry=GetProcAddress(hVulkan,"vkGetInstanceProcAddr")!=nullptr;
+      FreeLibrary(hVulkan);
+      if(!bEntry)
+         throw std::runtime_error {
+            "Managed Vulkan loader does not export vkGetInstanceProcAddr"};
    }
    if(!SetEnvironmentVariableW(L"GALLIUM_DRIVER", szDriver))
       throw std::runtime_error {"Unable to select Mesa Gallium driver"};
