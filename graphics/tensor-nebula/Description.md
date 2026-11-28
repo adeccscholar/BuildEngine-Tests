@@ -318,13 +318,13 @@ A valid library build is not proof of a successful showcase UI. Native GPU suppo
 
 *Generated concept only, not a runtime screenshot. Genuine captures belong under Images/manuals/graphics-tensor-nebula/runtime/.*
 
-**[not verified]** This upgraded application has not yet been compiled or executed with BCC64X.
+**Operator-reported:** Tensor Nebula now runs on the developer workstation. The concept illustration above is not a runtime capture, and GPU-backend comparisons or complete mode-by-mode native acceptance remain **[not verified]**.
 
 ## Responsiveness: independent numerical computation and GPU presentation
 
 The former implementation performed CPU trigonometric wave calculations, SIMD reductions and OpenGL texture uploads synchronously inside the SDL/ImGui event loop. In particular, software Mesa rendering and large 1024 by 576 tensors could delay sliders, mouse events and window redraw.
 
-The updated design keeps SDL2/ImGui as the sole owner of the GL context. A dedicated C++23 std::jthread computes wave tensors using genuine oneTBB 2023.2.0 parallel_for over independent rows, inside a bounded task_arena to leave cores for the UI. Rapid changes replace pending requests rather than growing a work queue. Every completed CPU tensor and its exact parameters cross the worker/UI boundary as a shared immutable snapshot; no expensive calculation, GL upload or draw runs under the short ownership mutex.
+The updated implementation runs the numerical calculation through oneTBB 2023.2.0 task_group inside a bounded task_arena; it uses genuine oneTBB parallel_for over independent rows rather than a dedicated std::jthread. Rapid edits replace pending requests rather than growing a work queue. Each completed CPU tensor and its exact parameters cross the task/UI boundary as a shared immutable snapshot. On D3D12 and Zink, the GL context and texture uploads remain on the UI thread. In interactive Softpipe, an additional texture-sharing WGL context on another oneTBB task performs the upload and draw instead. No expensive numerical calculation runs under the short ownership mutex.
 
 A completed tensor may be displayed even if a newer phase has been requested; this prevents continual phase animation from starving the display. The R32F texture is reallocated only for changed dimensions, and normal updates use glTexSubImage2D. The Mesa framebuffer is updated at most approximately 25 times per second, while the ImGui input loop continues between draws.
 
@@ -333,7 +333,7 @@ A completed tensor may be displayed even if a newer phase has been requested; th
 ```mermaid
 flowchart LR
    UI[SDL2 and ImGui events] --> Q[Latest pending settings]
-   Q --> W[std::jthread numerical worker]
+   Q --> W[oneTBB task_group numerical worker]
    W --> T[Bounded oneTBB task_arena]
    T --> P[parallel_for independent xtensor rows]
    P --> X[xtensor intensity and xsimd metrics]
@@ -387,7 +387,7 @@ flowchart TD
 
 
 
-**Integration boundary:** Softpipe is the existing managed runtime. D3D12 is a source-only experimental Mesa build attempt depending on DirectX-Headers 1.619.1. Zink is not yet compiled in the package and requires a managed Vulkan Loader with full upstream tests; its selection is explicitly experimental and must not be described as a working NVIDIA/Intel GPU path.
+**Integration boundary:** Softpipe is the managed software reference. The managed Mesa D3D12 backend has been exercised on Intel and NVIDIA in the separate DirectX Prism suite. The Zink path has been exercised with NVIDIA in that suite, while Intel Zink has a known startup timeout. These results do not verify the Tensor Nebula shader or its GPU-backed viewport: each backend must display the actual GL renderer and pass this showcase's own visual acceptance.
 
 
 
@@ -404,7 +404,7 @@ The updated selector, timing instrumentation and managed DXIL/DirectX-Guids stag
 
 ### Latest GPU caption and backend contracts
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The managed Zink NVIDIA backend is independently evidenced in DirectX Prism, not yet validated in this Tensor Nebula scene. The interactive Softpipe implementation now creates a second shared SDL/WGL context and schedules drawing through oneTBB; the actual responsiveness and cross-context visibility remain **[not verified]** until native acceptance.
 
 ## oneTBB Softpipe GPU worker and live UI (28 November 2026)
 
