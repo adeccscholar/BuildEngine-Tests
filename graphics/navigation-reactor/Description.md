@@ -52,6 +52,122 @@ Recast performs walkability classification, rasterization, compact heightfield c
 
 Sliders for agent slope and terrain relief rebuild the Recast/Detour navigation, while the **Central obstacle** checkbox removes triangle areas from navigation and visualizes the exclusion zone. **Animate agent** controls the route traversal indicator. The overlay is a visualization of returned Detour coordinates, not a separately calculated shortest path.
 
+## Revised architecture: responsive Recast, Detour and Mesa presentation
+
+The original interactive implementation called `BuildField` and
+`BuildNavigationRoute` directly from the SDL/ImGui event loop every
+time the visitor changed walkable slope, terrain relief or the central
+obstacle. Each rebuild performs native Recast voxelization,
+walkable-region analysis, polygon/detail-mesh generation and Detour
+routing. This was genuine navigation computation, but synchronous
+execution could freeze camera interaction, sliders and window redraw.
+
+The current revision splits these duties into three stages:
+
+| Stage | Owner | Work performed |
+| --- | --- | --- |
+| Native navigation calculation | Managed oneTBB task group | Recast heightfield, walkability, compact mesh, Detour corridor and sampled surface path |
+| OpenGL 3D drawing (Softpipe) | Separate shared SDL/WGL context scheduled by oneTBB | Owns the GL terrain resources, depth-tested triangles and genuine Detour geometry |
+| SDL2 / Dear ImGui | UI event thread | Handles backend selection, F1/F11, camera input and presentation of the last completed native OpenGL texture |
+
+Rebuild requests have monotonically increasing revision IDs. Rapid
+control changes replace any pending request that has not yet started.
+The calculator publishes a complete immutable `RecastField`
+snapshot, and the UI updates the displayed geometry only after the
+result is available. While a later revision is calculated, the last
+valid route and terrain remain visible. No second pathfinding
+algorithm or graphic substitute is introduced.
+
+In the **interactive Softpipe 3D mode**, a second WGL context shares
+OpenGL textures with ImGui. Two independent `TerrainGL`
+instances alternate framebuffer targets: the worker never modifies
+the texture currently being displayed. The presented software image
+is limited to **320 × 180 pixels**, preserving aspect ratio. This
+reduces the fragment workload but **does not** change the source
+terrain geometry (81 × 51 vertices, 8,000 triangles), native
+Recast/Detour computation or the returned path.
+
+The **2D walkability raster** remains an SDL/ImGui presentation
+derived from the real native Recast heightfield. The separate
+D3D12 and Zink GL render paths remain unchanged. The normal
+`--verify` and `--verify-gl` procedures continue to
+test actual native Recast/Detour and GPU functionality, respectively.
+
+### Exact terrain model and adjustable inputs
+
+The world-coordinate source grid uses \(81\times51\) vertices,
+cell spacing \(h=0.2\), and the domain \(x\in[0,16]\),
+\(z\in[0,10]\). With \(\lambda\) denoting the slider
+**Terrain relief**, the actual code generates the height
+
+\[
+\begin{aligned}
+r(x,z)&=\sqrt{(x-8)^2+(z-5)^2},\\
+y(x,z)&=\lambda\left(
+1.7\sin(1.35r)e^{-0.17r}
++0.38\cos(2.2x)\sin(1.9z)\right).
+\end{aligned}
+\]
+
+Each rectangular cell produces two source triangles. The
+**Agent maximum slope** slider supplies the angle threshold to
+`rcMarkWalkableTriangles`. Recast then performs the
+full navigation-mesh construction. If **Central obstacle**
+is enabled, input triangles whose centroid falls inside
+\(\sqrt{(x-8)^2+(z-5)^2}<1.8\) are marked as non-walkable.
+This obstacle exclusion is a navigation filter, not a geometric
+hole cut out of the displayed 3D terrain.
+
+Detour's nearest-polygon, corridor and straight-path queries
+find the genuine route. Its funnel corners are additionally
+sampled at a maximum horizontal interval of approximately
+\(0.1\) model units; each sample is snapped to the surface
+**within the actual polygon corridor**. The animated gold
+route follows these measured mesh heights, rather than straight
+3D chords that could cross a hill or obstacle.
+
+### Why GPU acceleration matters, and what remains CPU work
+
+The terrain's real navigation data structures, Recast
+rasterization, polygon generation, Detour routing and
+path-height sampling **remain CPU operations**. oneTBB prevents
+those native operations from blocking the SDL UI but does
+not make them GPU computations.
+
+The OpenGL stage performs 3D transformation, lighting,
+triangle rasterization, depth testing and compositing of the
+Recast/Detour overlays. A hardware-backed D3D12 or Zink
+renderer can accelerate these pixel and geometry tasks.
+Softpipe computes the same visual workload in software on
+the CPU; the reduced interactive preview and separate
+worker protect the UI from unnecessary synchronous
+software drawing. No measured GPU-vs-CPU speedup is
+claimed for this showcase without a controlled equal-
+resolution benchmark.
+
+A future GPU-compute route would require a separate
+Recast-equivalent algorithm or compute-shader implementation,
+identical geometry inputs, numerical/corridor validation and
+explicit timing of data transfer, compute and synchronization.
+That is a possible extension, **not** a function currently
+implemented in Navigation Reactor.
+
+### Visual and runtime acceptance
+
+The corrected UI should show a preparation status first,
+then a genuine native scene with terrain, walkable regions
+and Detour route. The route must change only after native
+Recast/Detour finishes the requested rebuild. Softpipe's
+first completed 3D frame must appear in the shared view
+without blocking the navigation controls, and the
+window title must display the rolling mean of at most
+64 completed OpenGL timer-query results.
+
+**[not verified]** The new oneTBB CPU worker and shared-context
+Softpipe renderer have not yet passed a native BCC64X desktop
+build or visual acceptance. WGL sharing, GPU resource lifetime
+and responsiveness must be checked on a real Windows session.
+
 ## Capability boundaries
 
 This is perspective 3D rendering through the existing native ImGui/SDL2 geometry path, without a new renderer library or graphics API dependency. It demonstrates geometry and pathfinding, **not** physically-based lighting, shadows, collision simulation, dynamic obstacles, multiple agents, DetourCrowd, DetourTileCache or user-selectable route endpoints. The reference 2D layer remains a separate voxel diagnostic.
