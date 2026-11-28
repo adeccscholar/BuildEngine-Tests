@@ -11,7 +11,7 @@ The integration milestone enables a second experimental journey. These are new, 
 | [DirectX Prism](directx-prism/Description.md) | A luminous 3D torus ray marcher, spectral fields and adjustable camera | Real DirectXMath 3.21 SIMD matrix/inverse checks and interactive camera math | Native Mesa OpenGL 3.3 FBO, actual renderer string, nonblocking GPU timer and a `--benchmark-gl` path |
 | [DXC Shader Foundry](dxc-shader-foundry/Description.md) | An animated shader vault with native compiler diagnostics | Actual managed `IDxcCompiler3` HLSL to DXIL 6.0 compile and byte-size test | Independent original GLSL 3.3 scene, explicitly **not** falsely labelled DXIL execution |
 
-**Run both on an interactive Windows desktop.** Headless numerical/compiler CTests do not require a graphics desktop. `F1` About and `F11` fullscreen use the existing OpenGLShowcase. Native GPU capability and actual frame timing must be demonstrated, not inferred from a successful library build. The new applications are **[not verified]** pending BCC64X builds and visual acceptance.
+**Run both on an interactive Windows desktop.** Headless numerical/compiler CTests do not require a graphics desktop. `F1` About and `F11` fullscreen use the existing OpenGLShowcase. Native GPU capability and actual frame timing must be demonstrated, not inferred from a successful library build. DirectX Prism is operator-verified on Intel UHD and NVIDIA RTX 4000 Ada over Mesa D3D12, including 30-frame GPU verification and native GPU benchmarks. DXC Shader Foundry's new backend UI remains [not verified].
 
 [Measured acceleration protocol](GPU_ACCELERATION.md) · [Microsoft integration retrospective](/news/2026-11-28/)
 
@@ -64,3 +64,21 @@ Other exhibits use iterated nonlinear maps, signal synthesis, computer vision or
 Each application builds independently with CMake/Ninja, uses installed BuildEngine DLLs, and provides one-line build commands in its own `build.md`. The graphic is part of the native application, **not** a browser rendering of pre-generated SVGs. The central server can additionally display independently generated SVGs when available.
 
 **[not verified]** The revised interactive GUI code requires native Windows BCC64X compilation and a visual desktop verification. Existing library smoke tests remain unchanged.
+
+## Backend selection across OpenGL showcases — 28 November 2026
+
+Seven OpenGL applications have now been updated to present native backend selectors and a GPU draw-pass duration in the window caption. These modifications are committed, but the new UI implementations have **not yet completed native BCC64X build and visual acceptance** except for the previously verified DirectX Prism GPU pipeline and performance measurements.
+
+| Showcase | UI selector | GPU timing caption |
+| --- | --- | --- |
+| [DirectX Prism](directx-prism/Description.md) | Dear ImGui driver + adapter | Existing deferred shader timer |
+| [Tensor Nebula](tensor-nebula/Description.md) | Dear ImGui driver + adapter | Deferred tensor/terrain GPU pass |
+| [DXC Shader Foundry](dxc-shader-foundry/Description.md) | Dear ImGui driver + adapter | Deferred GLSL GPU pass |
+| [Navigation Reactor](navigation-reactor/Description.md) | Dear ImGui driver + adapter | Deferred terrain draw GPU pass |
+| [OpenGL SDL2 Earth](../opengl-sdl2-earth/Description.md) | Win32 comboboxes on SDL2 | Deferred scene GPU pass |
+| [OpenMP Galaxy](../openmp-galaxy/Description.md) | Win32 comboboxes on SDL2 | Deferred star draw GPU pass; CPU simulation benchmarks remain separate |
+| [GeoSpatial Terrain](../geospatial-skia/Description.md) | Win32 comboboxes on SDL2 | Deferred terrain draw GPU pass |
+
+The separate GeoSpatial Skia/GDI window does not use OpenGL. [VTK Visualization](../vtk-visualization/Description.md) deliberately uses system OpenGL and requires its own staged Mesa/VTK ABI and renderer compatibility proof before a real backend switch could be offered. The current managed Mesa package supports only Softpipe and D3D12; Zink/Vulkan remains **not built** and has no measured benchmark.
+
+The verified DirectX Prism median GPU-pass durations were Intel UHD 5.062 ms (105 samples) and NVIDIA RTX 4000 Ada 0.157 ms (210 samples), a 32.24× ratio for this shader workload. These figures must not be recycled as other projects' benchmark results.
