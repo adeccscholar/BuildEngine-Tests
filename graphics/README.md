@@ -87,3 +87,15 @@ The verified DirectX Prism median GPU-pass durations were Intel UHD 5.062 ms (10
 ### Latest GPU caption and backend contracts
 
 The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+
+## Current Vulkan/Zink benchmark milestone (2026-11-28)
+
+DirectX Prism provides an additional --probe-vulkan device inventory and
+a matched three-backend GPU-pass benchmark. The same 640 x 360 shader,
+30-frame warm-up and 200 completed queries apply to Softpipe, D3D12 and Zink.
+The actual Zink GL renderer must match an enumerated hardware Vulkan ICD device.
+Vulkan adapter selection is automatic; DXGI device-name overrides remain D3D12
+specific. Historical D3D12 benchmarks do not establish Vulkan performance.
+See GPU_ACCELERATION.md and directx-prism/build.md.
+
+**[not verified]** Native BCC64X Vulkan/Zink GPU evidence is still outstanding.

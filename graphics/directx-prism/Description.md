@@ -64,3 +64,20 @@ The interface now exposes the requested backend and adapter separately from the 
 ### Latest GPU caption and backend contracts
 
 The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+
+## Fixed Zink/Vulkan benchmarking (2026-11-28)
+
+The updated benchmark renders a fixed 640 x 360 scene with 30 warm-up frames,
+then collects 200 completed nonblocking OpenGL time-elapsed queries.
+The median and P95 use only actual completed samples; the UI caption keeps
+the separate rolling arithmetic average of the latest 64 GPU passes.
+
+The --probe-vulkan mode loads the staged application-local vulkan-1.dll and
+enumerates actual Vulkan ICD devices and hardware types. During Zink rendering,
+the actual GL renderer must report Zink and match an enumerated physical Vulkan
+GPU. This is OpenGL translated through Vulkan, not a native Vulkan renderer.
+No Vulkan timing can be inferred from the existing D3D12 numbers.
+
+See the separate comparison protocol in the parent GPU_ACCELERATION.md.
+
+**[not verified]** Native Zink execution and benchmark evidence pending.

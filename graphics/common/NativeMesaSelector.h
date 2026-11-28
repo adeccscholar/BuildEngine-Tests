@@ -55,8 +55,7 @@ struct MesaSelection final {
 
 /**
 \brief Native Win32 COMBOBOX pair for SDL2 OpenGL demos without Dear ImGui.
-\details One list chooses Softpipe, D3D12 or the explicitly unavailable Zink
-   path. The second chooses the DXGI adapter. Changing either selection
+\details One list chooses Softpipe, D3D12 or experimental Zink. The second chooses the DXGI adapter. Changing either selection
    launches a new process before any GL context is created. This class
    does not claim that a backend is available merely because it is listed.
 */
@@ -151,8 +150,8 @@ public:
 
    /**
    \brief Detects a changed selection and launches its replacement process.
-   \details A Zink request is refused because the pinned Mesa package has no
-      Zink implementation. The old process continues on launch failure.
+   \details Zink selection requires Vulkan Loader, ICD and renderer acceptance.
+      The old process continues on launch failure.
    \returns True if a replacement process was launched.
    \throw No C++ exception escapes.
    */

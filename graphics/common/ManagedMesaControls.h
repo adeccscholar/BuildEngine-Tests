@@ -5,9 +5,9 @@ namespace adecc::graphics {
 /**
 \brief Stateful, shared Dear ImGui backend controls.
 \details Selection is applied by a new process, never by replacing the active
-   OpenGL function table or modifying an existing SDL/WGL context. The current
-   managed Mesa package enables softpipe and d3d12 only. Zink is enabled when its managed Vulkan Loader DLL is staged and exposes
-   a Vulkan entrypoint. The actual GPU and Vulkan ICD require verification.
+   OpenGL function table or modifying an existing SDL/WGL context. The managed Mesa package requests softpipe, d3d12 and zink. Zink
+   requires a staged Vulkan Loader, a rebuilt driver, and actual Vulkan ICD
+   and renderer verification. The selector itself is not GPU evidence.
 */
 class MesaBackendControls final {
    tensor_nebula::MesaDriver const theActiveDriver;

@@ -1,6 +1,7 @@
 #include "../common/GraphicsDllImports.h"
 #include "../common/OpenGLShowcase.h"
 #include "../common/ManagedMesaControls.h"
+#include "../common/VulkanDeviceEvidence.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
 
@@ -338,9 +339,10 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialization begins");
    // The visual acceptance test must not run full-screen raymarching.
    // Interactive rendering keeps the original resolution.
+   bool const bBounded=bVerifyGL||bBenchmark;
    OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
-      ADECC_MESA_OPENGL_DLL, bVerifyGL ? 900 : 1500,
-      bVerifyGL ? 600 : 890);
+      ADECC_MESA_OPENGL_DLL, bBounded ? 900 : 1500,
+      bBounded ? 600 : 890);
    SetUnhandledExceptionFilter(&RecordNativeException);
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
    FullscreenEffect aScene(svPrismShader);
@@ -360,6 +362,29 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       strRendererLower.find("llvmpipe")!=std::string::npos ||
       strRendererLower.find("software rasterizer")!=std::string::npos ||
       strRendererLower.find("warp")!=std::string::npos;
+   bool bZinkDeviceMatched=theDriver!=MesaDriver::zink;
+   if(theDriver==MesaDriver::zink) {
+      std::vector<adecc::graphics::VulkanDeviceEvidence> const vecDevices=
+         adecc::graphics::EnumerateManagedVulkanDevices();
+      adecc::graphics::ReportVulkanDevices(vecDevices);
+      for(adecc::graphics::VulkanDeviceEvidence const& theDevice:vecDevices)
+         RecordDiagnostic(std::format(
+            "SHOWCASE|VULKAN|DEVICE|name={} vendor=0x{:04X} device=0x{:04X} "
+            "type={} api={}.{}.{} hardware={}",
+            theDevice.strName,theDevice.uVendorId,theDevice.uDeviceId,
+            static_cast<int>(theDevice.theType),
+            VK_API_VERSION_MAJOR(theDevice.uApiVersion),
+            VK_API_VERSION_MINOR(theDevice.uApiVersion),
+            VK_API_VERSION_PATCH(theDevice.uApiVersion),
+            theDevice.IsHardware()?"true":"false"));
+      bZinkDeviceMatched=adecc::graphics::VulkanRendererMatchesDevice(
+         strRenderer,vecDevices);
+      std::string const strDeviceMatch=std::format(
+         "SHOWCASE|VULKAN|RENDERER_DEVICE_MATCH|{}|renderer={}",
+         bZinkDeviceMatched?"PASS":"FAIL",strRenderer);
+      std::println("{}",strDeviceMatch);
+      RecordDiagnostic(strDeviceMatch);
+   }
    bool const bAdapterMatched=theDriver!=MesaDriver::d3d12 ||
       theAdapter==PreferredAdapter::automatic ||
       (theAdapter==PreferredAdapter::nvidia &&
@@ -380,6 +405,16 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
    std::vector<double> vecGpuSamples;
    std::uint64_t uLastSample {};
+   constexpr int iBenchmarkWarmupFrames=30;
+   constexpr std::size_t uBenchmarkSamples=200;
+   constexpr int iBenchmarkMaximumFrames=2400;
+   if(bBenchmark) {
+      vecGpuSamples.reserve(uBenchmarkSamples);
+      std::println(
+         "SHOWCASE|BENCHMARK|CONFIG|resolution=640x360 warmup_frames={} "
+         "required_samples={} max_frames={} complexity=0.65 phase=0.0",
+         iBenchmarkWarmupFrames,uBenchmarkSamples,iBenchmarkMaximumFrames);
+   }
 
    while(bContinue && aApp.Running()) {
       bool const bTraceFrame=bVerifyGL &&
@@ -389,7 +424,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       aApp.BeginFrame();
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|begin-frame-ok",iFrames+1));
-      float const flTime=std::chrono::duration<float>(
+      float const flTime=bBenchmark?0.0F:std::chrono::duration<float>(
          std::chrono::steady_clock::now()-theStart).count();
       ImGui::SetNextWindowPos({0,0});
       ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
@@ -402,14 +437,19 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       ImGui::Separator();
       ImGui::BeginChild("Controls",{330,0},true);
       ImGui::TextColored({.39F,.9F,.96F,1.0F},"PHYSICS / GEOMETRY");
+      if(bBenchmark) ImGui::BeginDisabled();
       ImGui::SliderFloat("Lattice complexity",&flComplexity,.15F,1.0F);
       ImGui::SliderFloat("DirectXMath orbit",&flOrbit,-3.14F,3.14F);
       ImGui::Checkbox("Animated light field",&bAnimate);
+      if(bBenchmark) ImGui::EndDisabled();
       if(!bAnimate) flComplexity=std::clamp(flComplexity,.15F,1.0F);
       ImGui::Separator();
       ImGui::TextColored({.39F,.9F,.96F,1.0F},"RENDERER / MEASUREMENTS");
       ImGui::TextWrapped("%s",strRenderer.c_str());
-      ImGui::Text("GPU average (last 64 passes): %.3f ms",aScene.AverageMilliseconds());
+      if(theDriver==MesaDriver::zink)
+         ImGui::Text("Vulkan ICD device match: %s",
+            bZinkDeviceMatched?"CONFIRMED":"NOT CONFIRMED");
+      ImGui::Text("GL pass average (last 64): %.3f ms",aScene.AverageMilliseconds());
       ImGui::TextDisabled("GPU time is deferred; no synchronous query stall.");
       if(aBackendControls.Draw(strRenderer))
          bContinue=false;
@@ -432,8 +472,10 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
             DirectX::XMVectorSet(1.0F,0.0F,0.0F,0.0F),
             DirectX::XMMatrixRotationY(flOrbit)));
       float const flMathOrbit=std::atan2(-aCamera.z,aCamera.x);
-      int const iRenderWidth=bVerifyGL?std::min(iWidth,640):iWidth;
-      int const iRenderHeight=bVerifyGL?std::min(iHeight,360):iHeight;
+      int const iRenderWidth=bBenchmark?640:
+         bVerifyGL?std::min(iWidth,640):iWidth;
+      int const iRenderHeight=bBenchmark?360:
+         bVerifyGL?std::min(iHeight,360):iHeight;
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-start|{}x{}",
             iFrames+1,iRenderWidth,iRenderHeight));
@@ -460,36 +502,49 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-complete",iFrames+1));
       ++iFrames;
-      if(bBenchmark && iFrames>30 &&
+      if(bBenchmark && iFrames>iBenchmarkWarmupFrames &&
          aScene.CompletedSamples()!=uLastSample) {
          uLastSample=aScene.CompletedSamples();
          if(aScene.GpuMilliseconds()>0.0)
             vecGpuSamples.push_back(aScene.GpuMilliseconds());
       }
-      if(bBenchmark&&iFrames>=240) {
+      if(bBenchmark && (vecGpuSamples.size()>=uBenchmarkSamples ||
+         iFrames>=iBenchmarkMaximumFrames)) {
          std::ranges::sort(vecGpuSamples);
-         bool const bEnough=vecGpuSamples.size()>=30;
-         double const flMedian=bEnough?
-            vecGpuSamples[vecGpuSamples.size()/2]:0.0;
-         double const flP95=bEnough?
+         bool const bEnough=vecGpuSamples.size()>=uBenchmarkSamples;
+         std::size_t const uCount=vecGpuSamples.size();
+         double const flMedian=uCount==0?0.0:uCount%2?
+            vecGpuSamples[uCount/2]:
+            0.5*(vecGpuSamples[uCount/2-1]+vecGpuSamples[uCount/2]);
+         double const flP95=uCount==0?0.0:
             vecGpuSamples[static_cast<std::size_t>(
-               (vecGpuSamples.size()-1)*.95)]:0.0;
-         bool const bHardware=(theDriver==MesaDriver::softpipe) ||
-            (!bSoftwareRenderer && bAdapterMatched &&
+               std::ceil(0.95*static_cast<double>(uCount)))-1];
+         bool const bBackendConfirmed=(theDriver==MesaDriver::softpipe) ||
+            (!bSoftwareRenderer && bAdapterMatched && bZinkDeviceMatched &&
                ((theDriver==MesaDriver::d3d12 && bD3D12Renderer) ||
                 (theDriver==MesaDriver::zink && bZinkRenderer)));
-         std::println("SHOWCASE|BENCHMARK|{}|renderer={} samples={} median_ms={:.3f} p95_ms={:.3f}",
-            bEnough&&bHardware?"PASS":"FAIL",
-            strRenderer,vecGpuSamples.size(),flMedian,flP95);
-         RecordDiagnostic(std::format("SHOWCASE|BENCHMARK|{}|renderer={} samples={} median_ms={:.3f} p95_ms={:.3f}",
-            bEnough&&bHardware?"PASS":"FAIL",strRenderer,vecGpuSamples.size(),flMedian,flP95));
-         return bEnough&&bHardware;
+         bool const bPassed=bEnough&&bBackendConfirmed;
+         std::string const strResult=std::format(
+            "SHOWCASE|BENCHMARK|{}|backend={} renderer={} resolution=640x360 "
+            "warmup_frames={} samples={} median_ms={:.3f} p95_ms={:.3f} "
+            "vulkan_device_match={}",
+            bPassed?"PASS":"FAIL",
+            theDriver==MesaDriver::zink?"zink":theDriver==MesaDriver::d3d12?"d3d12":"softpipe",
+            strRenderer,iBenchmarkWarmupFrames,uCount,flMedian,flP95,
+            theDriver==MesaDriver::zink?
+               (bZinkDeviceMatched?"true":"false"):"not-applicable");
+         std::println("{}",strResult);
+         RecordDiagnostic(strResult);
+         std::println("SHOWCASE|RESULT|{}|DirectX Prism matched GPU-pass benchmark",
+            bPassed?"PASS":"FAIL");
+         return bPassed;
       }
       if(bVerifyGL&&iFrames>=30) {
          bool const bBackend=(theDriver==MesaDriver::softpipe) ||
             (!bSoftwareRenderer && bAdapterMatched &&
                ((theDriver==MesaDriver::d3d12 && bD3D12Renderer) ||
-                (theDriver==MesaDriver::zink && bZinkRenderer)));
+                (theDriver==MesaDriver::zink && bZinkRenderer &&
+                  bZinkDeviceMatched)));
          bool const bValid=aScene.CompletedSamples()>0 &&
             strRenderer.find("unavailable")==std::string::npos && bBackend;
          std::println("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
@@ -516,11 +571,13 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bVerifyGL=false;
       bool bBenchmark=false;
       bool bProbeGpu=false;
+      bool bProbeVulkan=false;
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
          if(svArg=="--verify") bVerify=true;
          else if(svArg=="--verify-gl") bVerifyGL=true;
          else if(svArg=="--probe-gpu") bProbeGpu=true;
+         else if(svArg=="--probe-vulkan") bProbeVulkan=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
          else if(svArg.starts_with("--mesa-backend="))
             theDriver=tensor_nebula::ParseMesaBackend(
@@ -534,6 +591,31 @@ int main(int const iArgc,char const* const* const pszArgv) {
          bool const bPassed=VerifyMath();
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
          return bPassed?0:1;
+      }
+      if(bProbeVulkan) {
+         std::vector<adecc::graphics::VulkanDeviceEvidence> const vecDevices=
+            adecc::graphics::EnumerateManagedVulkanDevices();
+         adecc::graphics::ReportVulkanDevices(vecDevices);
+         for(adecc::graphics::VulkanDeviceEvidence const& theDevice:vecDevices)
+            RecordDiagnostic(std::format(
+               "SHOWCASE|VULKAN|DEVICE|name={} vendor=0x{:04X} device=0x{:04X} "
+               "type={} api={}.{}.{} hardware={}",
+               theDevice.strName,theDevice.uVendorId,theDevice.uDeviceId,
+               static_cast<int>(theDevice.theType),
+               VK_API_VERSION_MAJOR(theDevice.uApiVersion),
+               VK_API_VERSION_MINOR(theDevice.uApiVersion),
+               VK_API_VERSION_PATCH(theDevice.uApiVersion),
+               theDevice.IsHardware()?"true":"false"));
+         bool const bHasHardware=std::ranges::any_of(vecDevices,
+            [](adecc::graphics::VulkanDeviceEvidence const& theDevice) {
+               return theDevice.IsHardware();
+            });
+         std::println("SHOWCASE|RESULT|{}|Vulkan ICD physical GPU inventory",
+            bHasHardware?"PASS":"FAIL");
+         RecordDiagnostic(std::format(
+            "SHOWCASE|VULKAN|INVENTORY|{}|devices={}",
+            bHasHardware?"PASS":"FAIL",vecDevices.size()));
+         return bHasHardware?0:1;
       }
       bool const bPassed=bProbeGpu?
          ProbeGpu(theDriver,theAdapter):

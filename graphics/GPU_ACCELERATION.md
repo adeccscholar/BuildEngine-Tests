@@ -70,3 +70,35 @@ VTK's system-OpenGL build is not automatically interchangeable with the managed 
 ### Latest GPU caption and backend contracts
 
 The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+
+## Fixed-workload Vulkan/Zink comparison — 2026-11-28
+
+DirectX Prism now benchmarks the same 640 x 360 GLSL raymarcher across Softpipe,
+Mesa D3D12 and Mesa Zink (OpenGL translated to Vulkan). Benchmark parameters
+are frozen: phase=0, complexity=0.65, initial orbit, 30 warm-up frames and
+200 completed asynchronous GL_TIME_ELAPSED samples. A 2400-frame upper bound
+turns missing measurements into an explicit failure. Final median and P95
+are distinct from the live rolling mean over the latest 64 completed passes.
+
+The new --probe-vulkan checks the application-local, pinned Vulkan Loader and
+enumerates Vulkan ICD physical devices, names, vendor/device IDs and API versions.
+Finding a GPU in the device list is not sufficient proof of Zink acceleration.
+A Zink benchmark additionally requires an actual non-software GL renderer
+reporting Zink and matching the name of one enumerated physical Vulkan GPU.
+D3D12's DXGI adapter-name selection is not used for Vulkan.
+
+Run the following after the managed package closure is staged:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism.exe --probe-vulkan
+..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=softpipe
+..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
+..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
+~~~
+
+The pre-existing Intel/NVIDIA results use an earlier sampling protocol and
+must not be compared directly with this new fixed-workload protocol.
+A Vulkan device inventory is not a Vulkan render-time benchmark.
+
+**[not verified]** The new Zink path and native BCC64X benchmark still require
+a desktop run on the actual machine. No Vulkan timings are claimed.
