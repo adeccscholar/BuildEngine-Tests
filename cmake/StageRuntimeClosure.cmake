@@ -117,19 +117,85 @@ endif()
 list(APPEND _seed ${_dynamic_seed})
 list(REMOVE_DUPLICATES _seed)
 
+# CMake's Windows PE resolver may leave an import unresolved even when a
+# matching artifact exists in a declared package runtime directory. Resolve
+# ONLY such imports by exact filename in those directories, then repeat the
+# recursive PE scan with the artifact as an additional seed. No SDK fallback.
+function(_adecc_find_managed_import name output)
+   string(TOLOWER "${name}" _wanted)
+   set(_selected "")
+   foreach(_dir IN LISTS _search)
+      if(_dir STREQUAL "${ADECC_RUNTIME_TOOLCHAIN_BIN}")
+         continue()
+      endif()
+      file(GLOB _candidates LIST_DIRECTORIES FALSE "${_dir}/*.dll")
+      foreach(_candidate IN LISTS _candidates)
+         get_filename_component(_basename "${_candidate}" NAME)
+         string(TOLOWER "${_basename}" _lower)
+         if(NOT _lower STREQUAL _wanted)
+            continue()
+         endif()
+         if(NOT _selected STREQUAL "")
+            file(SHA256 "${_selected}" _first_hash)
+            file(SHA256 "${_candidate}" _next_hash)
+            if(NOT _first_hash STREQUAL _next_hash)
+               message(FATAL_ERROR
+                  "Conflicting managed PE import ${name}: "
+                  "${_selected} vs ${_candidate}")
+            endif()
+         else()
+            set(_selected "${_candidate}")
+         endif()
+      endforeach()
+   endforeach()
+   set(${output} "${_selected}" PARENT_SCOPE)
+endfunction()
+
 set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe")
-file(GET_RUNTIME_DEPENDENCIES
-   EXECUTABLES "${ADECC_RUNTIME_EXECUTABLE}"
-   LIBRARIES ${_seed}
-   DIRECTORIES ${_search}
-   PRE_EXCLUDE_REGEXES "^(api-ms-win-|ext-ms-)"
-   POST_EXCLUDE_REGEXES "[/\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\]"
-   RESOLVED_DEPENDENCIES_VAR _resolved
-   UNRESOLVED_DEPENDENCIES_VAR _unresolved
-   CONFLICTING_DEPENDENCIES_PREFIX _conflicts)
-if(_conflicts_FILENAMES)
-   message(FATAL_ERROR "PE dependency collisions: ${_conflicts_FILENAMES}")
-endif()
+set(_resolved_all)
+set(_round 0)
+while(TRUE)
+   math(EXPR _round "${_round} + 1")
+   if(_round GREATER 64)
+      message(FATAL_ERROR "Managed PE runtime closure did not converge")
+   endif()
+   file(GET_RUNTIME_DEPENDENCIES
+      EXECUTABLES "${ADECC_RUNTIME_EXECUTABLE}"
+      LIBRARIES ${_seed}
+      DIRECTORIES ${_search}
+      PRE_EXCLUDE_REGEXES "^(api-ms-win-|ext-ms-)"
+      POST_EXCLUDE_REGEXES "[/\\\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\\\]"
+      RESOLVED_DEPENDENCIES_VAR _resolved
+      UNRESOLVED_DEPENDENCIES_VAR _unresolved
+      CONFLICTING_DEPENDENCIES_PREFIX _conflicts)
+   if(_conflicts_FILENAMES)
+      message(FATAL_ERROR "PE dependency collisions: ${_conflicts_FILENAMES}")
+   endif()
+   list(APPEND _resolved_all ${_resolved})
+   list(REMOVE_DUPLICATES _resolved_all)
+   set(_added FALSE)
+   foreach(_missing IN LISTS _unresolved)
+      string(TOLOWER "${_missing}" _lower)
+      if(_lower MATCHES "^(api-ms-win-|ext-ms-)" OR
+         EXISTS "$ENV{SystemRoot}/System32/${_missing}")
+         continue()
+      endif()
+      _adecc_find_managed_import("${_missing}" _managed)
+      if(NOT _managed STREQUAL "")
+         list(FIND _seed "${_managed}" _seed_index)
+         if(_seed_index EQUAL -1)
+            list(APPEND _seed "${_managed}")
+            set(_added TRUE)
+            message(STATUS "[RUNTIME] Resolved managed PE import ${_missing}: ${_managed}")
+         endif()
+      endif()
+   endforeach()
+   if(NOT _added)
+      break()
+   endif()
+endwhile()
+set(_resolved ${_resolved_all})
+
 # On failure, trace imports from the executable and explicitly declared
 # runtime seeds through the resolved PE closure. Use the existing BCC64X
 # llvm-objdump; never probe PATH, Visual Studio or an unrelated SDK.
