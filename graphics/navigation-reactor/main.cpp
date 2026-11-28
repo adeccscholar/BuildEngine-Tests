@@ -609,8 +609,16 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
    tensor_nebula::PreferredAdapter const theAdapter) {
    OpenGLShowcase aApp { "BuildEngine | NAVIGATION REACTOR - Mesa Expedition",
       ADECC_MESA_OPENGL_DLL, 1540, 900 };
-   TerrainGL theRenderer;
-   adecc::graphics::GpuPassTimer aGpuTimer;
+   bool const bSoftware=theDriver==tensor_nebula::MesaDriver::softpipe;
+   std::unique_ptr<TerrainGL> pUiRenderer;
+   std::unique_ptr<adecc::graphics::GpuPassTimer> pUiGpuTimer;
+   std::optional<SoftpipeNavigationRenderer> optSoftware;
+   if(bSoftware)
+      optSoftware.emplace(aApp.Window());
+   else {
+      pUiRenderer=std::make_unique<TerrainGL>();
+      pUiGpuTimer=std::make_unique<adecc::graphics::GpuPassTimer>();
+   }
    adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
    std::string const strActualRenderer=tensor_nebula::ActualOpenGLRenderer();
    std::string const strGLVersion = aApp.VersionString();
@@ -632,8 +640,13 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
    auto theLastRequest=std::chrono::steady_clock::now();
    auto const theStart = std::chrono::steady_clock::now();
    bool bContinue=true;
+   bool bFirstSoftwareFrame=true;
    while(bContinue && aApp.Running()) {
       aApp.BeginFrame();
+      if(optSoftware && optSoftware->Poll() && bFirstSoftwareFrame) {
+         bFirstSoftwareFrame=false;
+         std::println("SHOWCASE|INFO|navigation-softpipe-first-frame|ready");
+      }
       if(std::optional<AsyncNavigationBuild::Result> optBuilt=
             theComputer.TakeCompleted()) {
          if(!optBuilt->strError.empty()) {
@@ -642,9 +655,13 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          }
          else if(optBuilt->pField && optBuilt->uRevision>=uLastAccepted) {
             RecastField const& theNew=*optBuilt->pField;
-            theRenderer.SetTerrain(theNew.vecVertices,theNew.vecTriangles,theNew.vecArea);
-            theRenderer.SetRoute(theNew.theRoute.vecPoints);
-            theRenderer.SetNavigationMesh(theNew.theRoute.vecNavigationTriangles);
+            if(pUiRenderer) {
+               pUiRenderer->SetTerrain(theNew.vecVertices,theNew.vecTriangles,
+                  theNew.vecArea);
+               pUiRenderer->SetRoute(theNew.theRoute.vecPoints);
+               pUiRenderer->SetNavigationMesh(
+                  theNew.theRoute.vecNavigationTriangles);
+            }
             pDisplayedField=std::move(optBuilt->pField);
             uLastAccepted=optBuilt->uRevision;
             strRouteError.clear();
@@ -658,7 +675,9 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          "Mesa OpenGL + GLEW / Recast + Detour / native GPU depth buffer");
       if(aBackendControls.Draw(strActualRenderer))
          bContinue=false;
-      ImGui::Text("GPU terrain pass: %.3f ms",aGpuTimer.LastMilliseconds());
+      ImGui::Text("GL terrain average (last 64): %.3f ms",
+         optSoftware?optSoftware->AverageMilliseconds():
+            pUiGpuTimer->AverageMilliseconds());
       ImGui::TextColored({.48F, .95F, .83F, 1.0F},
          "TRIANGLES %d / %d   |   VOXEL SPANS %d   |   NAV POLYGONS %d   |   WAYPOINTS %d",
          (pDisplayedField?pDisplayedField->iWalkableTriangles:0), (pDisplayedField?pDisplayedField->iTotalTriangles:0), (pDisplayedField?pDisplayedField->iCells:0),
@@ -740,16 +759,24 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          flPhase = std::fmod(flElapsed / 16.0F, 1.0F);
       }
       if(bView3D && pDisplayedField) {
-         bool const bTimed=aGpuTimer.Begin();
-         GLuint const uTexture = theRenderer.Render(
-            static_cast<int>(aPanel.x), static_cast<int>(aPanel.y),
-            theCamera, flPhase, bWireframe, bShowNavMesh, bShowCorridor);
-         if(bTimed)
-            aGpuTimer.End();
-         // The OpenGL FBO origin is bottom-left; ImGui UVs invert it.
+         GLuint uTexture {};
+         if(optSoftware)
+            uTexture=optSoftware->Texture();
+         else {
+            bool const bTimed=pUiGpuTimer->Begin();
+            uTexture=pUiRenderer->Render(
+               static_cast<int>(aPanel.x), static_cast<int>(aPanel.y),
+               theCamera,flPhase,bWireframe,bShowNavMesh,bShowCorridor);
+            if(bTimed)
+               pUiGpuTimer->End();
+         }
          ImGui::SetCursorScreenPos(aOrigin);
-         ImGui::Image(static_cast<ImTextureID>(uTexture), aPanel,
-            ImVec2 {0.0F, 1.0F}, ImVec2 {1.0F, 0.0F});
+         if(uTexture)
+            ImGui::Image(static_cast<ImTextureID>(uTexture),aPanel,
+               ImVec2 {0.0F,1.0F},ImVec2 {1.0F,0.0F});
+         else
+            ImGui::TextUnformatted(
+               "Softpipe: preparing the first native 3D terrain image...");
       }
       else if(pDisplayedField) {
          DrawField(*pDisplayedField,aOrigin,aPanel);
@@ -760,10 +787,20 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          ImGui::TextUnformatted("Building Recast terrain and Detour path through oneTBB...");
       }
       ImGui::End();
-      adecc::graphics::UpdateGpuCaption(aApp.Window(),
-         "Navigation Reactor / Mesa Expedition",theDriver,
-         aGpuTimer);
+      if(optSoftware)
+         adecc::graphics::UpdateGpuCaption(aApp.Window(),
+            "Navigation Reactor / Mesa Expedition",theDriver,
+            optSoftware->AverageMilliseconds());
+      else
+         adecc::graphics::UpdateGpuCaption(aApp.Window(),
+            "Navigation Reactor / Mesa Expedition",theDriver,
+            *pUiGpuTimer);
       aApp.EndFrame();
+      if(optSoftware && pDisplayedField && bView3D && bContinue && aApp.Running()) {
+         (void)optSoftware->Queue(pDisplayedField,uLastAccepted,theCamera,
+            flPhase,bWireframe,bShowNavMesh,bShowCorridor,
+            static_cast<int>(aPanel.x),static_cast<int>(aPanel.y));
+      }
    }
 }
 }
