@@ -52,45 +52,6 @@ constexpr std::array<char const*,3> arrResolutions {
 };
 
 /**
-\brief Launches a fresh process so the new Gallium backend is chosen before
-   any WGL context or managed DLL is loaded.
-\details A live SDL OpenGL context cannot safely switch Gallium backends.
-   The original process closes only after successful child creation.
-\param theDriver Selected Mesa driver.
-\param theAdapter Optional D3D12 device-name preference.
-\returns True if a new process was created.
-\throw std::runtime_error If executable lookup or CreateProcessW fails.
-*/
-bool LaunchBackend(MesaDriver const theDriver,
-                   PreferredAdapter const theAdapter) {
-   std::wstring strExe(32768,L'\0');
-   DWORD const uLength=GetModuleFileNameW(nullptr,strExe.data(),
-      static_cast<DWORD>(strExe.size()));
-   if(!uLength || uLength>=strExe.size())
-      throw std::runtime_error {"Cannot locate Tensor Nebula executable"};
-   strExe.resize(uLength);
-   std::array<std::wstring_view,3> const arrDriverArgs {
-      L"softpipe",L"d3d12",L"zink"
-   };
-   std::array<std::wstring_view,3> const arrAdapterArgs {
-      L"auto",L"intel",L"nvidia"
-   };
-   std::wstring strCommand=L"\""+strExe+L"\" --mesa-backend=";
-   strCommand+=arrDriverArgs.at(static_cast<std::size_t>(theDriver));
-   strCommand+=L" --mesa-adapter=";
-   strCommand+=arrAdapterArgs.at(static_cast<std::size_t>(theAdapter));
-   STARTUPINFOW theStartup {};
-   theStartup.cb=sizeof(theStartup);
-   PROCESS_INFORMATION theProcess {};
-   BOOL const bStarted=CreateProcessW(strExe.c_str(),strCommand.data(),
-      nullptr,nullptr,FALSE,0,nullptr,nullptr,&theStartup,&theProcess);
-   if(!bStarted)throw std::runtime_error {"Unable to restart with selected Mesa driver"};
-   CloseHandle(theProcess.hThread);
-   CloseHandle(theProcess.hProcess);
-   return true;
-}
-
-/**
 \brief Verifies the real xtensor/xtl/xsimd calculation without a window.
 \details Multiple physical modes are evaluated and checked against analytical
    bounds, symmetric cases and lane-wise SIMD references. This remains safe for
