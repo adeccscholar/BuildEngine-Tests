@@ -7,6 +7,7 @@ adecc_package_current_root(OPENMP_PACKAGE llvm-openmp)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(GLEW_PACKAGE glew)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 set(_omp_lib "${OPENMP_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libomp.lib")
@@ -42,9 +43,9 @@ adecc_test_install(galaxy_benchmark
    PACKAGE_ROOTS "${OPENMP_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 adecc_test_install(galaxy_viewer RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
+   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
    add_test(NAME GalaxyDeterministicOpenMP
       COMMAND galaxy_benchmark 2048 12 4)
