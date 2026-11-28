@@ -636,10 +636,22 @@ bool Verify() {
    return bPassed;
 }
 
+/**
+\brief Presents the native Recast/Detour scene with a collapsible control drawer.
+\details The hamburger toggle is anchored in a compact top toolbar. The entire
+   remaining view becomes an interactive image when settings are hidden;
+   controls and the viewport never share an invisible interaction region.
+   Hardware Mesa backends support DPI-aware 100/150/200% rendering, while
+   Softpipe retains the separately scheduled bounded preview.
+\param theDriver Selected managed Mesa backend.
+\param theAdapter Selected hardware adapter preference.
+\returns Nothing.
+\throw std::exception On native renderer, SDL or Recast failure.
+*/
 void Interactive(tensor_nebula::MesaDriver const theDriver,
    tensor_nebula::PreferredAdapter const theAdapter) {
-   OpenGLShowcase aApp { "BuildEngine | NAVIGATION REACTOR - Mesa Expedition",
-      ADECC_MESA_OPENGL_DLL, 1540, 900 };
+   OpenGLShowcase aApp {"BuildEngine | NAVIGATION REACTOR - Mesa Expedition",
+      ADECC_MESA_OPENGL_DLL,1540,900};
    bool const bSoftware=theDriver==tensor_nebula::MesaDriver::softpipe;
    std::unique_ptr<TerrainGL> pUiRenderer;
    std::unique_ptr<adecc::graphics::GpuPassTimer> pUiGpuTimer;
@@ -652,16 +664,25 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
    }
    adecc::graphics::MesaBackendControls aBackendControls(theDriver,theAdapter);
    std::string const strActualRenderer=tensor_nebula::ActualOpenGLRenderer();
-   std::string const strGLVersion = aApp.VersionString();
-   float flSlope = 70.0F;
-   float flRelief = 0.50F;
-   bool bObstacle = true;
+   std::string const strGLVersion=aApp.VersionString();
+
+   float flSlope=70.0F;
+   float flRelief=0.50F;
+   bool bObstacle=true;
    bool bDisplayedObstacle=true;
-   bool bAnimate = true;
-   bool bView3D = true;
-   bool bWireframe = false;
-   bool bShowNavMesh = true;
-   bool bShowCorridor = true;
+   bool bAnimate=true;
+   bool bView3D=true;
+   bool bWireframe=false;
+   bool bShowNavMesh=true;
+   bool bShowCorridor=true;
+   bool bShowSettings=true;
+   int iResolutionChoice=0;
+   constexpr std::array<float,3> arrHardwareScales {1.0F,1.5F,2.0F};
+   constexpr std::array<char const*,3> arrHardwareLabels {
+      "100% / native framebuffer","150% / supersampled",
+      "200% / supersampled"
+   };
+
    TerrainCamera theCamera;
    std::shared_ptr<RecastField const> pDisplayedField;
    AsyncNavigationBuild theComputer;
@@ -670,9 +691,10 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
    std::uint64_t uLastAccepted {};
    bool bPendingChange=false;
    auto theLastRequest=std::chrono::steady_clock::now();
-   auto const theStart = std::chrono::steady_clock::now();
+   auto const theStart=std::chrono::steady_clock::now();
    bool bContinue=true;
    bool bFirstSoftwareFrame=true;
+
    while(bContinue && aApp.Running()) {
       aApp.BeginFrame();
       if(optSoftware && optSoftware->Poll() && bFirstSoftwareFrame) {
@@ -700,46 +722,241 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
             strRouteError.clear();
          }
       }
-      ImGui::SetNextWindowPos({0.0F, 0.0F});
-      ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-      ImGui::Begin("NAVIGATION REACTOR", nullptr,
-         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
-      OpenGLShowcase::Header("NAVIGATION REACTOR / MESA EXPEDITION",
-         "Mesa OpenGL + GLEW / Recast + Detour / native GPU depth buffer");
-      if(aBackendControls.Draw(strActualRenderer))
-         bContinue=false;
-      ImGui::Text("GL terrain average (last 64): %.3f ms",
-         optSoftware?optSoftware->AverageMilliseconds():
-            pUiGpuTimer->AverageMilliseconds());
-      ImGui::TextColored({.48F, .95F, .83F, 1.0F},
-         "TRIANGLES %d / %d   |   VOXEL SPANS %d   |   NAV POLYGONS %d   |   WAYPOINTS %d",
-         (pDisplayedField?pDisplayedField->iWalkableTriangles:0), (pDisplayedField?pDisplayedField->iTotalTriangles:0), (pDisplayedField?pDisplayedField->iCells:0),
-         (pDisplayedField?pDisplayedField->theRoute.iPolygons:0), static_cast<int>((pDisplayedField?pDisplayedField->theRoute.vecPoints.size():0)));
-      bool bChange = ImGui::SliderFloat("Agent maximum slope", &flSlope, 5.0F, 80.0F, "%.1f deg");
-      bChange = ImGui::SliderFloat("Terrain relief", &flRelief, .20F, 1.60F, "%.2fx") || bChange;
-      bChange = ImGui::Checkbox("Central obstacle", &bObstacle) || bChange;
-      ImGui::SameLine();
-      ImGui::Checkbox("Animate agent", &bAnimate);
-      ImGui::SameLine();
-      bChange = ImGui::Button("REBUILD NAVMESH") || bChange;
-      ImGui::Checkbox("3D terrain", &bView3D);
-      ImGui::SameLine();
-      ImGui::Checkbox("Mesh wireframe", &bWireframe);
-      ImGui::SameLine();
-      ImGui::Checkbox("NavMesh polygons", &bShowNavMesh);
-      ImGui::SameLine();
-      ImGui::Checkbox("Detour corridor", &bShowCorridor);
-      if(bView3D) {
-         ImGui::SetNextItemWidth(230.0F);
-         ImGui::SliderFloat("Orbit azimuth", &theCamera.flAzimuth, -3.14F, 3.14F, "%.2f rad");
-         ImGui::SameLine();
-         ImGui::SetNextItemWidth(230.0F);
-         ImGui::SliderFloat("Orbit elevation", &theCamera.flElevation, 0.18F, 1.50F, "%.2f rad");
-         ImGui::SameLine();
-         ImGui::SetNextItemWidth(230.0F);
-         ImGui::SliderFloat("Camera distance", &theCamera.flDistance, 12.0F, 48.0F, "%.1f");
+
+      ImVec2 const aDisplay=ImGui::GetIO().DisplaySize;
+      float const flWindowWidth=std::max(1.0F,aDisplay.x);
+      float const flWindowHeight=std::max(1.0F,aDisplay.y);
+      constexpr float flToolbarHeight=52.0F;
+      constexpr float flMargin=10.0F;
+      constexpr float flGutter=8.0F;
+      float const flSidebarWidth=bShowSettings?
+         std::min(390.0F,std::max(280.0F,flWindowWidth*.31F)):0.0F;
+      float const flViewportWidth=std::max(1.0F,
+         flWindowWidth-2.0F*flMargin-
+         (bShowSettings?flSidebarWidth+flGutter:0.0F));
+      float const flViewportHeight=std::max(1.0F,
+         flWindowHeight-flToolbarHeight-2.0F*flMargin);
+      ImVec2 const aViewportOrigin {flMargin,flToolbarHeight+flMargin};
+      ImVec2 const aViewportSize {flViewportWidth,flViewportHeight};
+
+      ImGui::SetNextWindowPos({0.0F,0.0F});
+      ImGui::SetNextWindowSize(aDisplay);
+      ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2 {0.0F,0.0F});
+      ImGui::Begin("NAVIGATION REACTOR",nullptr,
+         ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|
+         ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoSavedSettings|
+         ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+      ImGui::PopStyleVar();
+      ImDrawList* const pDraw=ImGui::GetWindowDrawList();
+
+      // The menu is a real ImGui input surface, with three native strokes.
+      // Its location is fixed in the upper-right corner even when hidden.
+      pDraw->AddRectFilled({0.0F,0.0F},
+         {flWindowWidth,flToolbarHeight},IM_COL32(8,21,39,255));
+      pDraw->AddText(ImVec2 {flMargin+9.0F,17.0F},
+         IM_COL32(118,234,231,255),
+         "NAVIGATION REACTOR / DETOUR EXPEDITION");
+      ImVec2 const aMenuOrigin {flWindowWidth-58.0F,8.0F};
+      ImGui::SetCursorScreenPos(aMenuOrigin);
+      if(ImGui::InvisibleButton("##navigation-settings-toggle",
+         ImVec2 {46.0F,36.0F}))
+         bShowSettings=!bShowSettings;
+      ImVec2 const aMenuMin=ImGui::GetItemRectMin();
+      ImVec2 const aMenuMax=ImGui::GetItemRectMax();
+      pDraw->AddRectFilled(aMenuMin,aMenuMax,
+         ImGui::IsItemHovered()?
+            IM_COL32(48,97,125,255):IM_COL32(26,55,80,255),
+         6.0F);
+      for(int iLine=0;iLine<3;++iLine) {
+         float const flY=aMenuMin.y+11.0F+7.0F*iLine;
+         pDraw->AddLine(
+            {aMenuMin.x+12.0F,flY},{aMenuMin.x+34.0F,flY},
+            IM_COL32(226,247,248,255),2.5F);
       }
-      bPendingChange=bChange||bPendingChange;
+      if(ImGui::IsItemHovered())
+         ImGui::SetTooltip("%s settings",bShowSettings?"Hide":"Show");
+
+      // One and only one item owns the full scene area. DrawImage via the
+      // native draw list instead of adding another ImGui item above the
+      // capture rectangle: no mouse action leaks into settings or toolbar.
+      ImGui::SetCursorScreenPos(aViewportOrigin);
+      ImGui::InvisibleButton("##navigation-viewport",aViewportSize,
+         ImGuiButtonFlags_MouseButtonLeft|ImGuiButtonFlags_MouseButtonRight);
+      bool const bViewportHovered=ImGui::IsItemHovered();
+      bool const bViewportActive=ImGui::IsItemActive();
+      if(bView3D) {
+         ImGuiIO const& aIO=ImGui::GetIO();
+         if(bViewportActive &&
+            (ImGui::IsMouseDragging(ImGuiMouseButton_Left) ||
+             ImGui::IsMouseDragging(ImGuiMouseButton_Right))) {
+            theCamera.flAzimuth+=aIO.MouseDelta.x*0.007F;
+            theCamera.flElevation=std::clamp(
+               theCamera.flElevation+aIO.MouseDelta.y*0.005F,
+               0.18F,1.50F);
+         }
+         if(bViewportHovered && aIO.MouseWheel!=0.0F)
+            theCamera.flDistance=std::clamp(
+               theCamera.flDistance-aIO.MouseWheel*1.5F,12.0F,48.0F);
+      }
+
+      float flPhase=0.0F;
+      if(bAnimate) {
+         float const flElapsed=std::chrono::duration<float>(
+            std::chrono::steady_clock::now()-theStart).count();
+         flPhase=std::fmod(flElapsed/16.0F,1.0F);
+      }
+      ImVec2 const aViewportMax {
+         aViewportOrigin.x+aViewportSize.x,
+         aViewportOrigin.y+aViewportSize.y
+      };
+      if(bView3D && pDisplayedField) {
+         GLuint uTexture {};
+         if(optSoftware)
+            uTexture=optSoftware->Texture();
+         else {
+            ImVec2 const aDpi=ImGui::GetIO().DisplayFramebufferScale;
+            float const flScale=arrHardwareScales[
+               static_cast<std::size_t>(iResolutionChoice)];
+            int const iRenderWidth=std::clamp(
+               static_cast<int>(std::ceil(aViewportSize.x*
+                  std::max(1.0F,aDpi.x)*flScale)),1,4096);
+            int const iRenderHeight=std::clamp(
+               static_cast<int>(std::ceil(aViewportSize.y*
+                  std::max(1.0F,aDpi.y)*flScale)),1,4096);
+            bool const bTimed=pUiGpuTimer->Begin();
+            uTexture=pUiRenderer->Render(iRenderWidth,iRenderHeight,
+               theCamera,flPhase,bWireframe,bShowNavMesh,bShowCorridor);
+            if(bTimed)
+               pUiGpuTimer->End();
+         }
+         if(uTexture)
+            pDraw->AddImage(static_cast<ImTextureID>(uTexture),
+               aViewportOrigin,aViewportMax,
+               ImVec2 {0.0F,1.0F},ImVec2 {1.0F,0.0F});
+         else {
+            pDraw->AddRectFilled(aViewportOrigin,aViewportMax,
+               IM_COL32(6,13,28,255));
+            pDraw->AddText(
+               {aViewportOrigin.x+24.0F,aViewportOrigin.y+24.0F},
+               IM_COL32(190,222,230,255),
+               "Softpipe: preparing the first native terrain image...");
+         }
+      }
+      else if(pDisplayedField) {
+         DrawField(*pDisplayedField,aViewportOrigin,aViewportSize);
+         DrawRoute(*pDisplayedField,aViewportOrigin,aViewportSize,
+            flPhase,bDisplayedObstacle);
+      }
+      else {
+         pDraw->AddRectFilled(aViewportOrigin,aViewportMax,
+            IM_COL32(6,13,28,255));
+         pDraw->AddText(
+            {aViewportOrigin.x+24.0F,aViewportOrigin.y+24.0F},
+            IM_COL32(190,222,230,255),
+            "Building native Recast terrain and Detour route through oneTBB...");
+      }
+      // Low-profile viewport legend, outside the interaction model.
+      pDraw->AddRectFilled(
+         {aViewportOrigin.x+9.0F,aViewportMax.y-30.0F},
+         {std::min(aViewportOrigin.x+495.0F,aViewportMax.x-4.0F),
+            aViewportMax.y-7.0F},IM_COL32(8,21,39,185),5.0F);
+      pDraw->AddText(
+         {aViewportOrigin.x+17.0F,aViewportMax.y-25.0F},
+         IM_COL32(220,238,246,255),
+         bView3D?"Drag in scene: orbit   |   Wheel in scene: zoom   |   F11 fullscreen":
+            "Recast walkability raster   |   Toggle 3D in settings");
+      ImGui::End();
+
+      if(bShowSettings) {
+         // Sidebar is a separate ImGui window and is never part of the
+         // interactive scene item's hover or active region.
+         ImGui::SetNextWindowPos({
+            aViewportMax.x+flGutter,aViewportOrigin.y
+         });
+         ImGui::SetNextWindowSize({
+            flSidebarWidth,flViewportHeight
+         });
+         ImGui::Begin("Navigation settings",nullptr,
+            ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize|
+            ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoCollapse);
+         ImGui::TextColored({0.38F,0.91F,0.93F,1.0F},
+            "RECAST / DETOUR CONTROL");
+         ImGui::TextDisabled("Use the three-line button to hide this panel.");
+         if(aBackendControls.Draw(strActualRenderer))
+            bContinue=false;
+         ImGui::SeparatorText("TERRAIN AND NAVIGATION");
+         ImGui::Text("Recast/Detour: %s",
+            !pDisplayedField?"preparing":
+               (uLastAccepted<uLastRequested||bPendingChange)?"updating":"ready");
+         ImGui::TextDisabled("Request #%llu / applied #%llu",
+            static_cast<unsigned long long>(uLastRequested),
+            static_cast<unsigned long long>(uLastAccepted));
+         if(pDisplayedField) {
+            ImGui::TextWrapped("Triangles: %d / %d walkable",
+               pDisplayedField->iWalkableTriangles,
+               pDisplayedField->iTotalTriangles);
+            ImGui::Text("Voxel spans: %d",pDisplayedField->iCells);
+            ImGui::TextWrapped("Nav polys: %d | Route points: %zu",
+               pDisplayedField->theRoute.iPolygons,
+               pDisplayedField->theRoute.vecPoints.size());
+            ImGui::TextWrapped("Route: %s | Corridor: %d polygons",
+               pDisplayedField->theRoute.bPathComplete?
+                  "COMPLETE":"NO COMPLETE PATH",
+               pDisplayedField->theRoute.iCorridor);
+         }
+         if(!strRouteError.empty())
+            ImGui::TextWrapped("Navigation error: %s",strRouteError.c_str());
+
+         bool bChange=ImGui::SliderFloat("Agent maximum slope",
+            &flSlope,5.0F,80.0F,"%.1f deg");
+         bChange=ImGui::SliderFloat("Terrain relief",
+            &flRelief,0.20F,1.60F,"%.2fx")||bChange;
+         bChange=ImGui::Checkbox("Central obstacle",
+            &bObstacle)||bChange;
+         bChange=ImGui::Button("REBUILD NAVMESH")||bChange;
+
+         ImGui::SeparatorText("VISUALIZATION");
+         ImGui::Checkbox("3D terrain",&bView3D);
+         ImGui::Checkbox("Mesh wireframe",&bWireframe);
+         ImGui::Checkbox("NavMesh polygons",&bShowNavMesh);
+         ImGui::Checkbox("Detour corridor",&bShowCorridor);
+         ImGui::Checkbox("Animate agent",&bAnimate);
+
+         if(bView3D) {
+            ImGui::SliderFloat("Orbit azimuth",&theCamera.flAzimuth,
+               -3.14F,3.14F,"%.2f rad");
+            ImGui::SliderFloat("Orbit elevation",&theCamera.flElevation,
+               0.18F,1.50F,"%.2f rad");
+            ImGui::SliderFloat("Camera distance",&theCamera.flDistance,
+               12.0F,48.0F,"%.1f");
+         }
+         ImGui::SeparatorText("RENDER RESOLUTION");
+         if(bSoftware) {
+            ImGui::TextWrapped(
+               "Softpipe CPU reference: up to 320 x 180 preview pixels.");
+         }
+         else {
+            ImGui::Combo("Hardware scale",&iResolutionChoice,
+               arrHardwareLabels.data(),
+               static_cast<int>(arrHardwareLabels.size()));
+            ImGui::TextWrapped(
+               "100%% uses display framebuffer pixels; 150/200%% "
+               "supersamples the real scene. The FBO is capped at 4096 "
+               "pixels per axis.");
+         }
+         ImGui::Text("GL average (last 64): %.3f ms",
+            optSoftware?optSoftware->AverageMilliseconds():
+               pUiGpuTimer->AverageMilliseconds());
+         ImGui::TextWrapped("Actual renderer: %s",
+            strActualRenderer.c_str());
+         ImGui::TextDisabled("OpenGL runtime: %s",
+            strGLVersion.c_str());
+         ImGui::TextDisabled("F1 About | F11 Fullscreen");
+         ImGui::End();
+
+         bPendingChange=bChange||bPendingChange;
+      }
+
       auto const theRequestNow=std::chrono::steady_clock::now();
       if(bPendingChange &&
          theRequestNow-theLastRequest>=std::chrono::milliseconds {85}) {
@@ -747,79 +964,6 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
          theLastRequest=theRequestNow;
          bPendingChange=false;
       }
-      ImGui::TextDisabled("Recast/Detour: %s | request #%llu / accepted #%llu",
-         !pDisplayedField?"preparing":
-            (uLastAccepted<uLastRequested||bPendingChange)?"updating":"ready",
-         static_cast<unsigned long long>(uLastRequested),
-         static_cast<unsigned long long>(uLastAccepted));
-      if(!strRouteError.empty())
-         ImGui::TextColored({1.0F, .4F, .45F, 1.0F}, "Navigation error: %s", strRouteError.c_str());
-      ImGui::TextColored({.40F, .92F, .78F, 1.0F}, "TEAL: traversable");
-      ImGui::SameLine();
-      ImGui::TextColored({.97F, .37F, .54F, 1.0F}, "MAGENTA: blocked or steep");
-      ImGui::SameLine();
-      ImGui::TextColored({1.0F, .85F, .37F, 1.0F}, "GOLD: Detour route");
-      ImGui::Text("Routing: %s   |   corridor polygons: %d",
-         (pDisplayedField&&pDisplayedField->theRoute.bPathComplete) ? "COMPLETE" : "NO COMPLETE PATH",
-         (pDisplayedField?pDisplayedField->theRoute.iCorridor:0));
-      ImGui::TextDisabled("TEAL overlay: real Detour detail mesh | ORANGE overlay: findPath polygon corridor.");
-      ImGui::TextDisabled("GPU depth-tested geometry comes from Recast input triangles; route from Detour.");
-      ImGui::TextDisabled("OpenGL runtime: %s", strGLVersion.c_str());
-      ImGui::TextDisabled("Drag the 3D view to orbit; use the mouse wheel to zoom.");
-      ImVec2 const aOrigin = ImGui::GetCursorScreenPos();
-      ImVec2 const aSize = ImGui::GetContentRegionAvail();
-      ImVec2 const aPanel {aSize.x, std::max(260.0F, aSize.y - 10.0F)};
-      // The transparent capture surface enables orbit and zoom without
-      // allowing GUI controls above the viewport to hijack camera input.
-      ImGui::InvisibleButton("terrain viewport", aPanel,
-         ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-      if(bView3D && ImGui::IsItemHovered()) {
-         ImGuiIO const& aIo = ImGui::GetIO();
-         if(ImGui::IsMouseDragging(ImGuiMouseButton_Left) ||
-            ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
-            theCamera.flAzimuth += aIo.MouseDelta.x * 0.007F;
-            theCamera.flElevation = std::clamp(
-               theCamera.flElevation + aIo.MouseDelta.y * 0.005F, 0.18F, 1.50F);
-         }
-         if(aIo.MouseWheel != 0.0F)
-            theCamera.flDistance = std::clamp(
-               theCamera.flDistance - aIo.MouseWheel * 1.5F, 12.0F, 48.0F);
-      }
-      float flPhase = 0.0F;
-      if(bAnimate) {
-         float const flElapsed = std::chrono::duration<float>(
-            std::chrono::steady_clock::now() - theStart).count();
-         flPhase = std::fmod(flElapsed / 16.0F, 1.0F);
-      }
-      if(bView3D && pDisplayedField) {
-         GLuint uTexture {};
-         if(optSoftware)
-            uTexture=optSoftware->Texture();
-         else {
-            bool const bTimed=pUiGpuTimer->Begin();
-            uTexture=pUiRenderer->Render(
-               static_cast<int>(aPanel.x), static_cast<int>(aPanel.y),
-               theCamera,flPhase,bWireframe,bShowNavMesh,bShowCorridor);
-            if(bTimed)
-               pUiGpuTimer->End();
-         }
-         ImGui::SetCursorScreenPos(aOrigin);
-         if(uTexture)
-            ImGui::Image(static_cast<ImTextureID>(uTexture),aPanel,
-               ImVec2 {0.0F,1.0F},ImVec2 {1.0F,0.0F});
-         else
-            ImGui::TextUnformatted(
-               "Softpipe: preparing the first native 3D terrain image...");
-      }
-      else if(pDisplayedField) {
-         DrawField(*pDisplayedField,aOrigin,aPanel);
-         DrawRoute(*pDisplayedField,aOrigin,aPanel,flPhase,bDisplayedObstacle);
-      }
-      else {
-         ImGui::SetCursorScreenPos(aOrigin);
-         ImGui::TextUnformatted("Building Recast terrain and Detour path through oneTBB...");
-      }
-      ImGui::End();
       if(optSoftware)
          adecc::graphics::UpdateGpuCaption(aApp.Window(),
             "Navigation Reactor / Mesa Expedition",theDriver,
@@ -829,10 +973,12 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
             "Navigation Reactor / Mesa Expedition",theDriver,
             *pUiGpuTimer);
       aApp.EndFrame();
-      if(optSoftware && pDisplayedField && bView3D && bContinue && aApp.Running()) {
-         (void)optSoftware->Queue(pDisplayedField,uLastAccepted,theCamera,
-            flPhase,bWireframe,bShowNavMesh,bShowCorridor,
-            static_cast<int>(aPanel.x),static_cast<int>(aPanel.y));
+      if(optSoftware && pDisplayedField && bView3D &&
+         bContinue && aApp.Running()) {
+         (void)optSoftware->Queue(pDisplayedField,uLastAccepted,
+            theCamera,flPhase,bWireframe,bShowNavMesh,bShowCorridor,
+            static_cast<int>(aViewportSize.x),
+            static_cast<int>(aViewportSize.y));
       }
    }
 }
