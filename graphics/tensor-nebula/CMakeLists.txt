@@ -46,7 +46,7 @@ target_link_libraries(tensor-nebula PRIVATE "${_imgui}" "${_imgui_backend}" SDL2
 target_link_options(tensor-nebula PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(tensor-nebula RUNTIME_CLOSURE
    PACKAGE_ROOTS "${XTENSOR_PACKAGE}" "${XTL_PACKAGE}" "${XSIMD_PACKAGE}" "${TBB_PACKAGE}"
-      "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
+      "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
    DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
