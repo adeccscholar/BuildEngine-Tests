@@ -1,5 +1,44 @@
 # GeoSpatial Density Observatory — Build and acceptance
 
+## Runtime closure fix after the initial Windows build
+
+The previous GeoSpatial project used the legacy common-output
+`adecc_stage_runtime` integration for three targets. That wrote DLLs for
+unrelated applications into the same `Release/cmake` directory. When
+the active catalog changed, older `libz.dll` or
+`libtbb12.dll` files could conflict with current packages at
+staging time. The original source also resolved TBB after Skia,
+which could leave an older imported TBB target in a reused
+CMake configuration.
+
+The project now resolves the exact active **oneTBB 2023.2.0**
+package **before Skia**, and all four executables use the
+isolated `RUNTIME_CLOSURE` contract from
+`cmake/BuildEngineTests.cmake` and its recursive PE
+import scanner. Each executable stages to its own
+`Release/cmake/runtime/<target>/` directory. The
+benchmark and asynchronous headless test declare only
+oneTBB/OpenMP. The Skia 2D viewer declares Skia and
+its imaging roots. The Mesa 3D viewer declares
+SDL2/ImGui/GLEW/OpenGL/Vulkan/DirectX/DXIL roots.
+**DLL collision and managed-source hash checks remain
+active**; no global silent overwrite or PATH lookup is
+introduced.
+
+After updating main, rerun the complete **one-line
+configure command** below to refresh imported TBB
+targets and regenerate staging. The build must no
+longer report links against
+`onetbb/2023.1.0`, and must not stage DLLs directly
+into the common CMake directory. An old shared
+`Release/cmake/libz.dll` may remain from the previous
+staging approach, but is no longer a selected
+runtime-staging source or target destination.
+
+**[not verified]** Corrected source and CMake
+contract are committed; this does not assert a
+completed native BCC64X build.
+
 ## Managed toolchain and separation of duties
 
 Use the BuildEngine-provisioned **BCC64X/Clang 20.1.7**,
