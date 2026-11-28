@@ -155,7 +155,7 @@ class AsyncGeoTerrain final {
       return vecResult;
    }
 
-   void Run() noexcept {
+   void Run() {
       for(;;) {
          Request theRequest;
          {
@@ -167,9 +167,10 @@ class AsyncGeoTerrain final {
             theRequest=*optPending;
             optPending.reset();
          }
-         auto pResult=std::make_shared<TerrainSnapshot>();
-         pResult->uRevision=theRequest.uRevision;
+         std::shared_ptr<TerrainSnapshot> pResult;
          try {
+            pResult=std::make_shared<TerrainSnapshot>();
+            pResult->uRevision=theRequest.uRevision;
             if(!bLoaded || theLoadedPath!=theRequest.thePath ||
                bLoadedSynthetic!=theRequest.bSynthetic) {
                theLoadedData=theRequest.bSynthetic?SyntheticPoints():
@@ -199,9 +200,15 @@ class AsyncGeoTerrain final {
                theRequest.thePath.string();
          }
          catch(std::exception const& theError) {
+            if(!pResult)
+               pResult=std::make_shared<TerrainSnapshot>();
+            pResult->uRevision=theRequest.uRevision;
             pResult->strError=theError.what();
          }
          catch(...) {
+            if(!pResult)
+               pResult=std::make_shared<TerrainSnapshot>();
+            pResult->uRevision=theRequest.uRevision;
             pResult->strError="Unknown geospatial calculation error";
          }
          {
