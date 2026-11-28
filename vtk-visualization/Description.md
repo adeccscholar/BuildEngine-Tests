@@ -93,7 +93,7 @@ The viewer shows side-by-side VTK OpenGL2 isosurface and GPU volume rendering, w
 
 This application's `--backend` flag selects **VTK's CPU/SMP execution backend** (Sequential, TBB, OpenMP), **not** an OpenGL driver or Vulkan backend. VTK 9.7.2 uses its own `RenderingOpenGL2` infrastructure, and this BuildEngine consumer intentionally runs with the system OpenGL driver; its packaging excludes a local Mesa `opengl32.dll`. A correctly functioning D3D12 dropdown cannot be added without separately validating a Mesa-based VTK runtime closure and its imported OpenGL DLL identities. No fake GPU driver choice or DirectX Prism benchmark is displayed in this VTK viewer. The Intel/NVIDIA DirectX Prism results are relevant background but do not establish VTK performance.
 
-**Status:** System OpenGL remains the effective provider, and interactive Mesa D3D12/Zink selection is **not implemented** in VTK. Mesa Zink is not built in the active package and no Vulkan benchmark exists. The VTK-specific Mesa consumer should be designed and natively verified before exposing the control.
+**Status:** System OpenGL remains the effective provider, and interactive Mesa D3D12/Zink selection is **not implemented** in VTK. Mesa Zink is not built in the active package and no Vulkan benchmark exists. An opt-in managed Mesa consumer is now implemented and must be natively verified before exposing a GPU driver combobox.
 
 ## BuildEngine-managed Mesa acceptance mode
 
@@ -115,3 +115,8 @@ The existing VTK package already depends on managed Mesa and resolves `OPENGL_gl
 6. **Cross-backend demonstration:** run *the same dataset and quality settings* under the Windows OpenGL baseline, managed Mesa D3D12 and, after acceptance, Zink/Vulkan; capture actual renderer identity and pixel-equivalence evidence before comparing GPU times.
 
 The first highly visible upgrade should combine synchronized cameras, animated topology changes, multi-hued transfer functions and a clear numerical correctness overlay. That would demonstrate the real value of VTK beyond a static mesh display without inventing performance evidence.
+
+
+### Latest GPU caption and backend contracts
+
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
