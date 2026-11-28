@@ -327,6 +327,7 @@ in vec2 vTexCoord;
 
 uniform sampler2D uTexture;
 uniform vec3 uLightPosition;
+uniform vec3 uCameraPosition;
 uniform float uNightMode;
 
 out vec4 aColor;
@@ -334,13 +335,24 @@ out vec4 aColor;
 void main() {
    vec3 aNormal = normalize(vNormal);
    vec3 aLightDirection = normalize(uLightPosition - vWorldPosition);
-   float flDiffuse = max(dot(aNormal, aLightDirection), 0.0);
-   vec3 aSurface = texture(uTexture, vTexCoord).rgb;
-   float flDayLight = 0.12 + flDiffuse * 0.88;
-   float flNightLight = 0.32 + flDiffuse * 0.68;
-   float flLight = mix(flDayLight, flNightLight, uNightMode);
-
-   aColor = vec4(aSurface * flLight, 1.0);
+   vec3 aViewDirection=normalize(uCameraPosition-vWorldPosition);
+   float flSunDot=dot(aNormal,aLightDirection);
+   float flDiffuse=max(flSunDot,0.0);
+   float flTerminator=smoothstep(-0.13,0.13,flSunDot);
+   vec3 aSurface=texture(uTexture,vTexCoord).rgb;
+   vec3 aDay=aSurface*(0.065+0.935*flDiffuse);
+   // Night-map brightness is emitted mostly where sunlight is absent.
+   vec3 aNight=aSurface*(0.08+0.12*flDiffuse);
+   aNight+=aSurface*(1.0-flTerminator)*0.90;
+   float flRim=pow(1.0-max(dot(aNormal,aViewDirection),0.0),3.2);
+   vec3 aAtmosphere=mix(vec3(0.04,0.17,0.43),
+      vec3(0.13,0.49,0.92),flTerminator);
+   vec3 aLit=mix(aDay,aNight,uNightMode);
+   aLit+=aAtmosphere*flRim*(0.22+0.42*flTerminator);
+   float flSpecular=pow(max(dot(
+      reflect(-aLightDirection,aNormal),aViewDirection),0.0),70.0);
+   aLit+=vec3(0.18,0.27,0.35)*flSpecular*flDiffuse*(1.0-uNightMode);
+   aColor=vec4(clamp(aLit,vec3(0.0),vec3(1.0)),1.0);
 }
 )GLSL";
 
@@ -523,6 +535,8 @@ struct EarthScene::Implementation {
    EarthTextureMode aMode{ EarthTextureMode::Day };
    float flCameraDistance{6.0F};
    float flCameraOffsetX{};
+   float flCameraAzimuth{};
+   float flCameraElevation{};
    float flEarthRotation{};
    bool fInitialized{};
 };
@@ -644,25 +658,39 @@ void EarthScene::ProcessInput(float const flDeltaTime) noexcept {
 }
 
 void EarthScene::ProcessEvent(SDL_Event const& aEvent) noexcept {
-   if (aEvent.type != SDL_MOUSEWHEEL) {
+   Implementation& aImplementation=*pImplementation;
+   if(aEvent.type==SDL_MOUSEMOTION) {
+      constexpr float flOrbitSensitivity=0.007F;
+      constexpr float flElevationSensitivity=0.005F;
+      if((aEvent.motion.state&SDL_BUTTON_LMASK)!=0U) {
+         aImplementation.flCameraAzimuth+=
+            static_cast<float>(aEvent.motion.xrel)*flOrbitSensitivity;
+         aImplementation.flCameraElevation=std::clamp(
+            aImplementation.flCameraElevation-
+               static_cast<float>(aEvent.motion.yrel)*flElevationSensitivity,
+            -1.35F,1.35F);
+      }
+      if((aEvent.motion.state&SDL_BUTTON_RMASK)!=0U) {
+         aImplementation.aLight.flAzimuth+=
+            static_cast<float>(aEvent.motion.xrel)*flOrbitSensitivity;
+         aImplementation.aLight.flElevation=std::clamp(
+            aImplementation.aLight.flElevation-
+               static_cast<float>(aEvent.motion.yrel)*flElevationSensitivity,
+            -1.35F,1.35F);
+      }
       return;
    }
-
-   Implementation& aImplementation = *pImplementation;
-   constexpr float flWheelStep = 0.55F;
-   constexpr float flMinimumDistance = 3.0F;
-   constexpr float flMaximumDistance = 15.0F;
-   float flWheelY = static_cast<float>(aEvent.wheel.y);
-
+   if(aEvent.type!=SDL_MOUSEWHEEL)
+      return;
+   constexpr float flWheelStep=0.55F;
+   float flWheelY=static_cast<float>(aEvent.wheel.y);
 #if SDL_VERSION_ATLEAST(2, 0, 4)
-   if (aEvent.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
-      flWheelY = -flWheelY;
-   }
+   if(aEvent.wheel.direction==SDL_MOUSEWHEEL_FLIPPED)
+      flWheelY=-flWheelY;
 #endif
-
-   aImplementation.flCameraDistance -= flWheelY * flWheelStep;
-   aImplementation.flCameraDistance = std::clamp(aImplementation.flCameraDistance,
-      flMinimumDistance, flMaximumDistance);
+   aImplementation.flCameraDistance=std::clamp(
+      aImplementation.flCameraDistance-flWheelY*flWheelStep,
+      3.0F,15.0F);
 }
 
 void EarthScene::Update(float const flDeltaTime) noexcept {
@@ -686,12 +714,17 @@ void EarthScene::Render(int const iDrawableWidth, int const iDrawableHeight) noe
    float const flAspectRatio = static_cast<float>(iDrawableWidth) / static_cast<float>(iDrawableHeight);
    Matrix4 const aProjection = PerspectiveMatrix(45.0F * std::numbers::pi_v<float> / 180.0F,
       flAspectRatio, 0.1F, 100.0F);
+   Vector3 const aCameraOrbit=OrbitPosition(
+      aImplementation.flCameraAzimuth,aImplementation.flCameraElevation,
+      aImplementation.flCameraDistance);
    Vector3 const aCameraPosition{
-      aImplementation.flCameraOffsetX,
-      0.0F,
-      aImplementation.flCameraDistance
+      aImplementation.flCameraOffsetX+aCameraOrbit.flX,
+      aCameraOrbit.flY,
+      aCameraOrbit.flZ
    };
-   Vector3 const aCameraTarget{ aImplementation.flCameraOffsetX, 0.0F, 0.0F };
+   Vector3 const aCameraTarget{
+      aImplementation.flCameraOffsetX,0.0F,0.0F
+   };
    Matrix4 const aView = LookAtMatrix(aCameraPosition, aCameraTarget, Vector3{ 0.0F, 1.0F, 0.0F });
    Vector3 const aLightPosition = OrbitPosition(aImplementation.aLight.flAzimuth,
       aImplementation.aLight.flElevation, aImplementation.aLight.flRadius);
@@ -721,6 +754,8 @@ void EarthScene::Render(int const iDrawableWidth, int const iDrawableHeight) noe
    SetMatrixUniforms(uEarthProgram, aModel, aView, aProjection);
    glUniform3f(glGetUniformLocation(uEarthProgram, "uLightPosition"),
       aLightPosition.flX, aLightPosition.flY, aLightPosition.flZ);
+   glUniform3f(glGetUniformLocation(uEarthProgram,"uCameraPosition"),
+      aCameraPosition.flX,aCameraPosition.flY,aCameraPosition.flZ);
    glUniform1f(glGetUniformLocation(uEarthProgram, "uNightMode"),
       aImplementation.aMode == EarthTextureMode::Night ? 1.0F : 0.0F);
    glActiveTexture(GL_TEXTURE0);
