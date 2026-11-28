@@ -5,6 +5,7 @@
 #include "LogoScene.h"
 #include "OpenGLResource.h"
 #include "SdlResource.h"
+#include "../../graphics/common/NativeMesaSelector.h"
 
 #include <GL/glew.h>
 #include <SDL.h>
@@ -578,7 +579,7 @@ void SDLCALL GuiLogOutput([[maybe_unused]] void* context,
    OutputDebugStringA(line.c_str());
 }
 
-int RunApplication() {
+int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
    SDL_LogSetOutputFunction(GuiLogOutput, nullptr);
    SDL_SetMainReady();
 
@@ -589,6 +590,10 @@ int RunApplication() {
       return EXIT_FAILURE;
       }
 
+   if(SDL_GL_LoadLibrary(ADECC_MESA_OPENGL_DLL)!=0) {
+      DebugPrint(std::format("Managed Mesa WGL load failed: {}",SDL_GetError()));
+      return EXIT_FAILURE;
+   }
    UniqueSdlWindow pWindow;
    UniqueSdlGlContext pContext;
 
@@ -611,6 +616,9 @@ int RunApplication() {
 
    UniqueGlProgram aUiProgram = CreateUiProgram();
    UiBuffer aUiBuffer{};
+   adecc::graphics::NativeMesaSelector aBackendSelector(
+      pWindow.get(),aSelection.theDriver,aSelection.theAdapter);
+   adecc::graphics::GpuPassTimer aGpuTimer;
 
    if (!aUiProgram || !CreateUiBuffer(aUiBuffer)) {
       DebugPrint("Die OpenGL Ressourcen fuer die Benutzeroberflaeche konnten nicht erzeugt werden.");
@@ -630,6 +638,9 @@ int RunApplication() {
    double flStatsSwapMs = 0.0;
 
    while (fRunning) {
+      aBackendSelector.Layout();
+      if(aBackendSelector.Poll())
+         fRunning=false;
       SDL_Event aEvent{};
 
       while (SDL_PollEvent(&aEvent) != 0) {
@@ -729,6 +740,7 @@ int RunApplication() {
       glClearColor(0.13F, 0.15F, 0.18F, 1.0F);
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+      bool const bTimed=aGpuTimer.Begin();
       if (aMode == DemoMode::Logo) {
          aLogoScene.Render(iDrawableWidth, iDrawableHeight);
          }
@@ -737,6 +749,11 @@ int RunApplication() {
          }
 
       DrawUi(aUiProgram.Get(), aUiBuffer, iWindowWidth, iWindowHeight, aMode);
+      if(bTimed)
+         aGpuTimer.End();
+      adecc::graphics::UpdateGpuCaption(pWindow.get(),
+         "OpenGL SDL2 Earth / Shader Demo",aSelection.theDriver,
+         aGpuTimer.LastMilliseconds());
       Uint64 const uSwapBegin = SDL_GetPerformanceCounter();
       SDL_GL_SwapWindow(pWindow.get());
       Uint64 const uSwapEnd = SDL_GetPerformanceCounter();
@@ -782,7 +799,17 @@ extern "C" {
 
 int WINAPI WinMain([[maybe_unused]] HINSTANCE const hInstance,
    [[maybe_unused]] HINSTANCE const hPrevInstance,
-   [[maybe_unused]] LPSTR const pszCommandLine,
+   LPSTR const pszCommandLine,
    [[maybe_unused]] int const iShowCommand) {
-   return RunApplication();
+   try {
+      adecc::graphics::MesaSelection const aSelection=
+         adecc::graphics::ParseMesaSelection(pszCommandLine);
+      tensor_nebula::SelectMesaBackend(aSelection.theDriver,aSelection.theAdapter);
+      return RunApplication(aSelection);
+   }
+   catch(std::exception const& aError) {
+      MessageBoxA(nullptr,aError.what(),"OpenGL Earth Mesa selection",
+         MB_OK|MB_ICONERROR);
+      return EXIT_FAILURE;
+   }
    }
