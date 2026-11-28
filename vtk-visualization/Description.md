@@ -88,3 +88,9 @@ See [Build commands](build.md), [License](LICENSE.md) and [SBOM](SBOM.md).
 **`vtk-visualization.exe`** — Interactive dual-viewport VTK scientific isosurface and volume renderer.
 
 The viewer shows side-by-side VTK OpenGL2 isosurface and GPU volume rendering, with native VTK interactor camera controls. Use mouse drag to rotate, wheel to zoom and the VTK interaction gestures to inspect geometry. `--resolution` sets sample density, `--backend` chooses Sequential, TBB or OpenMP. `--verify` performs headless geometric checks, `--stress` repeats computational loads, and `--screenshot` saves a rendered PNG.
+
+## Mesa provider boundary — 28 November 2026
+
+This application's `--backend` flag selects **VTK's CPU/SMP execution backend** (Sequential, TBB, OpenMP), **not** an OpenGL driver or Vulkan backend. VTK 9.7.2 uses its own `RenderingOpenGL2` infrastructure, and this BuildEngine consumer intentionally runs with the system OpenGL driver; its packaging excludes a local Mesa `opengl32.dll`. A correctly functioning D3D12 dropdown cannot be added without separately validating a Mesa-based VTK runtime closure and its imported OpenGL DLL identities. No fake GPU driver choice or DirectX Prism benchmark is displayed in this VTK viewer. The Intel/NVIDIA DirectX Prism results are relevant background but do not establish VTK performance.
+
+**Status:** System OpenGL remains the effective provider, and interactive Mesa D3D12/Zink selection is **not implemented** in VTK. Mesa Zink is not built in the active package and no Vulkan benchmark exists. The VTK-specific Mesa consumer should be designed and natively verified before exposing the control.
