@@ -4,6 +4,7 @@
 #include "../common/ManagedMesaWglProbe.h"
 #include "../common/NativeWglContextProbe.h"
 #include "../common/VulkanLogicalDeviceProbe.h"
+#include "../common/VulkanZinkCapabilities.h"
 #include "../common/PrismBenchmarkSuite.h"
 #if defined(ADECC_PRISM_CLI)
 #include "../common/PrismGoogleBenchmark.h"
@@ -752,6 +753,8 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bProbeVulkan=false;
       bool bProbeNativeWgl=false;
       bool bProbeVulkanDevice=false;
+      bool bProbeZinkCapabilities=false;
+      std::string_view svZinkCapabilityVendor;
       std::string_view svVulkanVendor;
       std::string_view svZinkIcd;
       bool bIsolatedChild=false;
@@ -765,6 +768,11 @@ int main(int const iArgc,char const* const* const pszArgv) {
          else if(svArg=="--verify-gl") bVerifyGL=true;
          else if(svArg=="--probe-gpu") bProbeGpu=true;
          else if(svArg=="--probe-vulkan") bProbeVulkan=true;
+         else if(svArg.starts_with("--probe-zink-capabilities=")) {
+            bProbeZinkCapabilities=true;
+            svZinkCapabilityVendor=svArg.substr(
+               std::string_view{"--probe-zink-capabilities="}.size());
+         }
          else if(svArg=="--probe-wgl-native") bProbeNativeWgl=true;
          else if(svArg.starts_with("--zink-icd="))
             svZinkIcd=svArg.substr(std::string_view{"--zink-icd="}.size());
@@ -801,13 +809,15 @@ int main(int const iArgc,char const* const* const pszArgv) {
 #if defined(ADECC_PRISM_CLI)
       if(bBenchmarkSuite) {
          if(bIsolatedChild||bBenchmark||bVerifyGL||bProbeGpu||
-            bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice)
+            bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice||
+            bProbeZinkCapabilities)
             throw std::invalid_argument {"Benchmark suite cannot combine GPU test flags"};
          return adecc::graphics::RunPrismBenchmarkSuite(uSuiteTrials,
             svBenchmarkProfile,svBenchmarkCases);
       }
       // The supervisor never creates a Vulkan or OpenGL context.
-      if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||bProbeNativeWgl||bProbeVulkanDevice))
+      if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan||
+         bProbeNativeWgl||bProbeVulkanDevice||bProbeZinkCapabilities))
          return SuperviseGpuTest(bBenchmark,bProbeVulkan);
 #else
       if(bBenchmarkSuite)
@@ -902,6 +912,16 @@ int main(int const iArgc,char const* const* const pszArgv) {
             bHasHardware?"PASS":"FAIL",vecDevices.size()));
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bHasHardware?0:1));
          return bHasHardware?0:1;
+      }
+      if(bProbeZinkCapabilities) {
+         RecordDiagnostic(std::format(
+            "SHOWCASE|DISPATCH|zink-capabilities|vendor={}",
+            svZinkCapabilityVendor));
+         bool const bCompleted=adecc::graphics::ProbeManagedZinkCapabilities(
+            svZinkCapabilityVendor,&RecordDiagnostic);
+         RecordDiagnostic(std::format(
+            "SHOWCASE|EXIT|{}",bCompleted?0:1));
+         return bCompleted?0:1;
       }
       if(bProbeVulkanDevice) {
          RecordDiagnostic(std::format(

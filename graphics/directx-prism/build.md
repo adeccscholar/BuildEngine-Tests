@@ -632,3 +632,27 @@ repeat Full for the three known working hardware backends:
 **[not verified]** Only the new subset selector awaits native BCC64X
 verification; the above reported Quick and Full timings originate from
 actual operator runs.
+
+## Vulkan Zink capability diagnostics, 28 November 2026
+
+This capability probe is optional and runs only on a GPU desktop. It is not
+called by the BuildEngine package build, installation, publication or smoke.
+The production Windows Server 2025 VM builds all Mesa Gallium backends
+without requiring Intel/NVIDIA hardware, Vulkan ICDs or GPU features.
+
+After rebuilding the development workstation CLI, run independently:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-zink-capabilities=intel
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-zink-capabilities=nvidia
+~~~
+
+The existing CLI supervisor bounds each probe to 60 seconds. It records
+device/vendor identities, the complete advertised Vulkan device extension
+inventory, core/extended feature bits, selected limits, formats and explicit
+native API checkpoints. Individual missing candidates are UNSUPPORTED,
+missing matching GPU is UNAVAILABLE, and a completed inventory is INVENTORIED.
+These are **diagnostic subsets**, not Mesa's complete upstream Zink profile:
+a completed inventory cannot be treated as a blanket Zink compatibility
+PASS. Do not infer Intel Zink support from an API version or vkCreateDevice.
+This source change is [not verified] until native BCC64X execution.

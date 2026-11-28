@@ -370,3 +370,16 @@ small difference; additional interleaved trials could improve confidence.
 
 **[not verified]** The stable-hardware selector is committed but has not
 yet been tested in a native BCC64X execution.
+
+### GPU-independent BuildEngine and optional Zink capability diagnostics
+
+BuildEngine must compile/install/publish Mesa 26.2.1 with
+softpipe,d3d12,zink even on a virtual Windows Server without any physical
+GPU or Vulkan ICD. Its package ABI smoke is now hardware-independent.
+
+An optional DirectX Prism CLI inventory supports the
+--probe-zink-capabilities=intel and --probe-zink-capabilities=nvidia arguments.
+Each runs in an independently bounded process and reports device extensions,
+features, limits, formats and precise Vulkan API checkpoints. Missing
+features do not block the BuildEngine. The capability subset is not a
+complete Zink requirements profile; native results remain [not verified].
