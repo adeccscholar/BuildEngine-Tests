@@ -104,7 +104,6 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
    TerrainAppearance theAppearance;
    bool bSettingsOpen=true;
    bool bRunning=true;
-   bool bContours=true;
    bool bPendingChange=false;
    float flYaw=.22F;
    float flPitch=.58F;
@@ -261,9 +260,12 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
          if(theBackendControls.Draw(strRenderer))
             bRunning=false;
          ImGui::SeparatorText("INPUT AND SCIENTIFIC DATA");
-         ImGui::TextWrapped("Source: %s",bSynthetic?
+         ImGui::TextWrapped("Requested source: %s",bSynthetic?
             "Synthetic demonstration, no measured addresses":
             theDataPath.string().c_str());
+         if(pDisplayed)
+            ImGui::Text("Currently displayed: %s",
+               pDisplayed->bSynthetic?"SYNTHETIC":"REAL INPUT");
          if(ImGui::Button("Open address file")) {
             auto const theSelected=ChooseFile();
             if(!theSelected.empty()) {
@@ -328,7 +330,7 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
             ImGui::SliderFloat("Contour intensity",
                &theAppearance.flContourStrength,0.0F,1.0F,"%.2f");
          }
-         ImGui::Checkbox("Wireframe overlay",&theAppearance.bWireframe);
+         ImGui::Checkbox("Wireframe view",&theAppearance.bWireframe);
          ImGui::SliderFloat("Light azimuth",&theAppearance.flLightAzimuth,
             -3.14F,3.14F);
          ImGui::SliderFloat("Light elevation",&theAppearance.flLightElevation,
