@@ -7,6 +7,7 @@ adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(GLEW_PACKAGE glew)
 adecc_package_current_root(SOIL2_PACKAGE soil2)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 list(PREPEND CMAKE_PREFIX_PATH
@@ -32,9 +33,9 @@ if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 endif()
 # The selected backend uses the exact managed Mesa runtime closure.
 adecc_test_install(OpenGLSDL2EarthDemo RUNTIME_CLOSURE
- PACKAGE_ROOTS "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${SOIL2_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+ PACKAGE_ROOTS "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${SOIL2_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
  TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll libwinpthread-1-370.dll
- DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
+ DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 # These five assets are required by the real demo. A missing texture or OBJ
 # is a configuration error, not an empty graphics directory at runtime.
 set(_adecc_earth_assets
