@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "GeoData.h"
+#include "../graphics/common/NativeMesaSelector.h"
 #include <GL/glew.h>
 #include <SDL.h>
 #include <windows.h>
@@ -10,6 +11,9 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <format>
+#include <memory>
+#include <string_view>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -78,11 +82,29 @@ void main() {
    return prog;
 }
 }
-int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
+int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR const pszArgs,int) {
+   adecc::graphics::MesaSelection aSelection {};
+   try {
+      aSelection=adecc::graphics::ParseMesaSelection(pszArgs);
+      tensor_nebula::SelectMesaBackend(aSelection.theDriver,aSelection.theAdapter);
+   }
+   catch(std::exception const& aError) {
+      MessageBoxA(nullptr,aError.what(),"GeoSpatial Mesa selection",MB_OK|MB_ICONERROR);
+      return 10;
+   }
    int argc=0;
    LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
    std::filesystem::path initial;
-   if(argv && argc>1)initial=argv[1];
+   if(argv && argc>1) {
+      for(int i=1;i<argc;++i) {
+         std::wstring_view const svArg {argv[i]};
+         if(svArg.starts_with(L"--mesa-backend=") ||
+            svArg.starts_with(L"--mesa-adapter="))
+            continue;
+         initial=argv[i];
+         break;
+      }
+   }
    if(argv)LocalFree(argv);
    Dataset dataset;
    std::filesystem::path currentPath;
@@ -123,6 +145,10 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
    }
    SDL_SetMainReady();
    if(SDL_Init(SDL_INIT_VIDEO)!=0)return 4;
+   if(SDL_GL_LoadLibrary(ADECC_MESA_OPENGL_DLL)!=0) {
+      SDL_Quit();
+      return 11;
+   }
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
@@ -136,6 +162,9 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
    glewExperimental=GL_TRUE;
    if(glewInit()!=GLEW_OK){SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 7;}
    glGetError();
+   adecc::graphics::NativeMesaSelector aBackendSelector(
+      window,aSelection.theDriver,aSelection.theAdapter);
+   auto pGpuTimer=std::make_unique<adecc::graphics::GpuPassTimer>();
    GLuint program=CreateProgram();
    if(!program){SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 8;}
    GLuint vao=0,vbo=0,ibo=0;
@@ -188,6 +217,9 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
    SDL_GL_SetSwapInterval(1);
    SDL_EventState(SDL_DROPFILE,SDL_ENABLE);
    while(running) {
+      aBackendSelector.Layout();
+      if(aBackendSelector.Poll())
+         running=false;
       SDL_Event event;
       while(SDL_PollEvent(&event)) {
          if(event.type==SDL_DROPFILE) {
@@ -243,9 +275,15 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
       glUniform1f(glGetUniformLocation(program,"aspect"),
          static_cast<float>(w)/(std::max)(1,h));
       glBindVertexArray(vao);
+      bool const bTimed=pGpuTimer->Begin();
       glDrawElements(GL_TRIANGLES,static_cast<GLsizei>(indices.size()),GL_UNSIGNED_INT,nullptr);
+      if(bTimed)
+         pGpuTimer->End();
+      adecc::graphics::UpdateGpuCaption(window,"GeoSpatial Density Terrain",
+         aSelection.theDriver,pGpuTimer->LastMilliseconds());
       SDL_GL_SwapWindow(window);
    }
+   pGpuTimer.reset();
    glDeleteBuffers(1,&ibo);glDeleteBuffers(1,&vbo);
    glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
    SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();
