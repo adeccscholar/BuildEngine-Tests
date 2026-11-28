@@ -304,6 +304,21 @@ bool ProbeGpu(MesaDriver const theDriver, PreferredAdapter const theAdapter) {
    RecordDiagnostic("SHOWCASE|PROBE|context-complete");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    RecordDiagnostic(std::format("SHOWCASE|PROBE|renderer|{}",strRenderer));
+   bool bZinkDeviceMatched=theDriver!=MesaDriver::zink;
+   if(theDriver==MesaDriver::zink) {
+      std::vector<adecc::graphics::VulkanDeviceEvidence> const vecDevices=
+         adecc::graphics::EnumerateManagedVulkanDevices();
+      for(adecc::graphics::VulkanDeviceEvidence const& theDevice : vecDevices)
+         RecordDiagnostic(std::format(
+            "SHOWCASE|PROBE|vulkan-device|name={} vendor=0x{:04X} device=0x{:04X} hardware={}",
+            theDevice.strName,theDevice.uVendorId,theDevice.uDeviceId,
+            theDevice.IsHardware()?"true":"false"));
+      bZinkDeviceMatched=adecc::graphics::VulkanRendererMatchesDevice(
+         strRenderer,vecDevices);
+      RecordDiagnostic(std::format(
+         "SHOWCASE|CHECK|zink-renderer-device|{}",
+         bZinkDeviceMatched?"PASS":"FAIL"));
+   }
    if(theDriver==MesaDriver::d3d12 && !InspectDxilValidator()) {
       RecordDiagnostic("SHOWCASE|RESULT|FAIL|Mesa DXIL validator unavailable");
       return false;
@@ -383,7 +398,8 @@ void main() {
    RecordDiagnostic(std::format("SHOWCASE|CHECK|mesa-adapter|{}|requested={}",
       bBackend&&bAdapterMatched?"PASS":"FAIL",
       tensor_nebula::arrAdapters.at(static_cast<std::size_t>(theAdapter))));
-   bool const bPassed=bGpuPass && bBackend && bAdapterMatched;
+   bool const bPassed=bGpuPass && bBackend && bAdapterMatched &&
+      bZinkDeviceMatched;
    RecordDiagnostic(std::format("SHOWCASE|RESULT|{}|DirectX Prism GPU probe",
       bPassed?"PASS":"FAIL"));
    return bPassed;

@@ -95,3 +95,32 @@ render, swap, Vulkan device discovery and completed benchmarks.
 
 See the current one-line commands in build.md. Vulkan/Zink native shader
 execution remains [not verified] until an actual GPU run succeeds.
+
+## Native Zink evidence: NVIDIA and Intel ICD isolation (2026-11-28)
+
+Operator-provided actual Windows runs now prove that both Intel RaptorLake-S
+and NVIDIA RTX 4000 Ada ICDs create Vulkan logical devices and graphics
+queues. With VK_LOADER_DRIVERS_SELECT filtering, both expose exactly their
+requested hardware GPU (vendor IDs 0x8086 and 0x10DE).
+
+The native, SDL-independent Mesa Zink WGL context tests differ:
+
+* NVIDIA: wglMakeCurrent, glGetString and context cleanup all PASS;
+  the actual renderer reports
+  "zink Vulkan 1.4(NVIDIA RTX 4000 Ada Generation Laptop GPU
+  (NVIDIA_PROPRIETARY))", OpenGL 4.6 compatibility profile, Mesa 26.2.1;
+  exit code 0.
+* Intel: with verified Intel-only ICD selection, the last event is
+  wglMakeCurrent|begin and the operator manually interrupts the process.
+  No Intel Zink rendering result or process error code was produced.
+
+These are native OpenGL context results, not GPU draw/readback or a
+completed GPU timing benchmark. The Intel-specific hang is not evidence of a
+generic Intel Vulkan logical-device failure. Use NVIDIA ICD for the next
+GPU draw/readback and matched benchmark; investigate Intel's Mesa/Zink
+WGL initialization independently.
+
+The GPU probe now validates a hardware Vulkan device name against the
+actual GL_RENDERER before it can report a Zink PASS, as the full-scene
+benchmark already does. The benchmark remains [not verified] until
+native 200-sample GPU timing completes.

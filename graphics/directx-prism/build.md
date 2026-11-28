@@ -344,3 +344,44 @@ and the operator must provide the observed manifest name before changing
 the code. Do not download or substitute any driver DLL.
 
 **[not verified]** Per-ICD Zink WGL runs require native BCC64X verification.
+
+## Confirmed Zink native context: NVIDIA RTX 4000 Ada
+
+Native operator verification (2026-11-28) isolates the NVIDIA Windows Vulkan
+ICD (nv-vk64.json, vendor 0x10DE). Mesa Zink WGL context completed
+wglMakeCurrent, glGetString, cleanup and returned 0. Actual renderer:
+"zink Vulkan 1.4(NVIDIA RTX 4000 Ada Generation Laptop GPU
+(NVIDIA_PROPRIETARY))", Mesa 26.2.1, OpenGL 4.6 compatibility profile.
+
+Intel-only ICD (igvk64.json, vendor 0x8086) passed Vulkan logical-device
+testing, but native Zink WGL stopped at wglMakeCurrent and was interrupted
+manually. Intel Zink remains unresolved; no silent fallback to NVIDIA.
+
+Next, from the BuildEngine-Tests root, use the same NVIDIA-only ICD.
+Synchronize and rebuild/install first:
+
+~~~bat
+cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+cmake --install ../build/Test/directx-prism/Release/cmake
+~~~
+
+Run the independent 16 x 16 shader/readback test:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-gpu --mesa-backend=zink --mesa-adapter=auto --zink-icd=nvidia
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+If that GPU test succeeds, continue with fixed 640 x 360 workload:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto --zink-icd=nvidia
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+Benchmark requires 30 warm-up frames and 200 completed asynchronous
+GL_TIME_ELAPSED measurements, with a maximum of 2400 frames and the CLI
+supervisor deadline. Output includes median and P95 GPU draw-pass durations,
+not full frame times. No Vulkan performance numbers are yet verified.

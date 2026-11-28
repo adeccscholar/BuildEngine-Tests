@@ -196,3 +196,25 @@ The guessed manifest names must not be presented as operator-confirmed;
 an unsuccessful selection gate invalidates that vendor-specific test.
 No new GPU-performance measurements or fixes to Mesa itself are claimed.
 Native results [not verified].
+
+### Native ICD-isolated Zink results (2026-11-28)
+
+Operator logs confirm Vulkan logical-device and graphics-queue creation
+for Intel RaptorLake-S (0x8086) and NVIDIA RTX 4000 Ada (0x10DE).
+The Vulkan loader's vendor-filtered selection was verified against actual
+physical devices.
+
+NVIDIA ICD (nv-vk64.json): Mesa 26.2.1 Zink creates, makes current,
+identifies and releases an OpenGL context. Actual renderer:
+zink Vulkan 1.4(NVIDIA RTX 4000 Ada Generation Laptop GPU
+(NVIDIA_PROPRIETARY)), OpenGL 4.6 compatibility profile; exit status 0.
+
+Intel ICD (igvk64.json): native wglCreateContext succeeds but
+wglMakeCurrent stalls; the operator interrupts the test. There is no
+verified Intel Zink context, shader draw or benchmark. Investigate
+independently without modifying known-good NVIDIA or D3D12 paths.
+
+Next NVIDIA-only acceptance: --probe-gpu (16x16 GLSL shader and readback),
+then fixed 200-sample --benchmark-gl, both with --zink-icd=nvidia.
+GPU probe now checks the actual Zink renderer against a real Vulkan
+physical hardware device name. The full GPU benchmark is [not verified].
