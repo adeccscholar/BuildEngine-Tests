@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <exception>
 #include <fstream>
@@ -149,14 +150,39 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
    RecordDiagnostic("SHOWCASE|STAGE|Mesa environment configured");
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialization begins");
+   // The visual acceptance test must not run full-screen raymarching.
+   // Interactive rendering keeps the original resolution.
    OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
-      ADECC_MESA_OPENGL_DLL, 1500, 890);
+      ADECC_MESA_OPENGL_DLL, bVerifyGL ? 900 : 1500,
+      bVerifyGL ? 600 : 890);
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
    FullscreenEffect aScene(svPrismShader);
    RecordDiagnostic("SHOWCASE|STAGE|GLSL shader initialized");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    std::println("SHOWCASE|RENDERER|{}",strRenderer);
    RecordDiagnostic(std::format("SHOWCASE|RENDERER|{}",strRenderer));
+   std::string strRendererLower=strRenderer;
+   std::ranges::transform(strRendererLower,strRendererLower.begin(),
+      [](unsigned char const uChar) -> char {
+         return static_cast<char>(std::tolower(uChar));
+      });
+   bool const bD3D12Renderer=strRendererLower.find("d3d12")!=std::string::npos;
+   bool const bSoftwareRenderer=
+      strRendererLower.find("softpipe")!=std::string::npos ||
+      strRendererLower.find("llvmpipe")!=std::string::npos ||
+      strRendererLower.find("software rasterizer")!=std::string::npos ||
+      strRendererLower.find("warp")!=std::string::npos;
+   bool const bAdapterMatched=theDriver!=MesaDriver::d3d12 ||
+      theAdapter==PreferredAdapter::automatic ||
+      (theAdapter==PreferredAdapter::nvidia &&
+         strRendererLower.find("nvidia")!=std::string::npos) ||
+      (theAdapter==PreferredAdapter::intel &&
+         strRendererLower.find("intel")!=std::string::npos);
+   RecordDiagnostic(std::format(
+      "SHOWCASE|ADAPTER|{}|requested={} actual={}",
+      bAdapterMatched?"MATCH":"MISMATCH",
+      tensor_nebula::arrAdapters.at(static_cast<std::size_t>(theAdapter)),
+      strRenderer));
    float flComplexity=.65F;
    float flOrbit=.55F;
    bool bAnimate=true;
@@ -167,7 +193,13 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    std::uint64_t uLastSample {};
 
    while(bContinue && aApp.Running()) {
+      bool const bTraceFrame=bVerifyGL &&
+         (iFrames==0 || iFrames==1 || iFrames==9 || iFrames==29);
+      if(bTraceFrame)
+         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|begin",iFrames+1));
       aApp.BeginFrame();
+      if(bTraceFrame)
+         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|begin-frame-ok",iFrames+1));
       float const flTime=std::chrono::duration<float>(
          std::chrono::steady_clock::now()-theStart).count();
       ImGui::SetNextWindowPos({0,0});
@@ -211,12 +243,23 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
             DirectX::XMVectorSet(1.0F,0.0F,0.0F,0.0F),
             DirectX::XMMatrixRotationY(flOrbit)));
       float const flMathOrbit=std::atan2(-aCamera.z,aCamera.x);
-      GLuint const uTexture=aScene.Render(iWidth,iHeight,
+      int const iRenderWidth=bVerifyGL?std::min(iWidth,640):iWidth;
+      int const iRenderHeight=bVerifyGL?std::min(iHeight,360):iHeight;
+      if(bTraceFrame)
+         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-start|{}x{}",
+            iFrames+1,iRenderWidth,iRenderHeight));
+      GLuint const uTexture=aScene.Render(iRenderWidth,iRenderHeight,
          bAnimate?flTime:0.0F,flComplexity,flMathOrbit);
+      if(bTraceFrame)
+         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-complete",iFrames+1));
       ImGui::Image(static_cast<ImTextureID>(uTexture),aAvailable,{0,1},{1,0});
       ImGui::EndChild();
       ImGui::End();
+      if(bTraceFrame)
+         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-start",iFrames+1));
       aApp.EndFrame();
+      if(bTraceFrame)
+         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-complete",iFrames+1));
       ++iFrames;
       if(bBenchmark && iFrames>30 &&
          aScene.CompletedSamples()!=uLastSample) {
@@ -233,8 +276,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
             vecGpuSamples[static_cast<std::size_t>(
                (vecGpuSamples.size()-1)*.95)]:0.0;
          bool const bHardware=(theDriver!=MesaDriver::d3d12) ||
-            (strRenderer.find("D3D12")!=std::string::npos &&
-             strRenderer.find("softpipe")==std::string::npos);
+            (bD3D12Renderer && !bSoftwareRenderer && bAdapterMatched);
          std::println("SHOWCASE|BENCHMARK|{}|renderer={} samples={} median_ms={:.3f} p95_ms={:.3f}",
             bEnough&&bHardware?"PASS":"FAIL",
             strRenderer,vecGpuSamples.size(),flMedian,flP95);
@@ -244,8 +286,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       }
       if(bVerifyGL&&iFrames>=30) {
          bool const bBackend=(theDriver!=MesaDriver::d3d12) ||
-            (strRenderer.find("D3D12")!=std::string::npos &&
-             strRenderer.find("softpipe")==std::string::npos);
+            (bD3D12Renderer && !bSoftwareRenderer && bAdapterMatched);
          bool const bValid=aScene.CompletedSamples()>0 &&
             strRenderer.find("unavailable")==std::string::npos && bBackend;
          std::println("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
