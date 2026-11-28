@@ -1,0 +1,60 @@
+{
+   "schemaVersion": 1,
+   "kind": "showcase",
+   "title": "DXC Shader Foundry — The Language of Light",
+   "summary": "Native HLSL-to-DXIL compilation through IDxcCompiler3 with actual compiler diagnostics and a separate cinematic managed OpenGL ray-marching theater.",
+   "dependencies": [
+      {
+         "library": "dxc",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "spirv-tools",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "imgui",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "sdl2",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "opengl",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "glew",
+         "version": "active",
+         "direct": true
+      }
+   ],
+   "externalDependencies": [],
+   "status": "not-verified",
+   "applications": [
+      {
+         "name": "dxc-shader-foundry",
+         "summary": "Interactive native DXC compiler and independent original GLSL scene",
+         "command": "..\\build\\Test\\dxc-shader-foundry\\Release\\dxc-shader-foundry.exe",
+         "interactive": true
+      },
+      {
+         "name": "dxc-shader-foundry --verify",
+         "summary": "Actual managed DXC IDxcCompiler3 Shader Model 6 compilation",
+         "command": "..\\build\\Test\\dxc-shader-foundry\\Release\\dxc-shader-foundry.exe --verify",
+         "interactive": false
+      }
+   ],
+   "images": {
+      "tile": "/images/showcase/graphics-dxc-shader-foundry/tile.svg",
+      "hero": "/images/showcase/graphics-dxc-shader-foundry/tile.svg",
+      "kind": "generated-concept",
+      "alt": "Original shader foundry concept graphic, not an actual application screenshot"
+   }
+}

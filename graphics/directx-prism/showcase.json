@@ -1,0 +1,67 @@
+{
+   "schemaVersion": 1,
+   "kind": "showcase",
+   "title": "DirectX Prism — The Geometry of Light",
+   "summary": "A cinematic GPU torus cathedral with actual Microsoft DirectXMath SIMD transformations, native OpenGL ray marching, nonblocking GPU timers, and explicit Mesa renderer evidence.",
+   "dependencies": [
+      {
+         "library": "directxmath",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "imgui",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "sdl2",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "opengl",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "glew",
+         "version": "active",
+         "direct": true
+      }
+   ],
+   "externalDependencies": [],
+   "status": "not-verified",
+   "applications": [
+      {
+         "name": "directx-prism",
+         "summary": "Live spectral torus GPU scene with DirectXMath evidence",
+         "command": "..\\build\\Test\\directx-prism\\Release\\directx-prism.exe",
+         "interactive": true
+      },
+      {
+         "name": "directx-prism --verify",
+         "summary": "Native DirectXMath matrix/inverse roundtrip",
+         "command": "..\\build\\Test\\directx-prism\\Release\\directx-prism.exe --verify",
+         "interactive": false
+      },
+      {
+         "name": "directx-prism --verify-gl",
+         "summary": "Real OpenGL context, shader render and deferred GPU timer",
+         "command": "..\\build\\Test\\directx-prism\\Release\\directx-prism.exe --verify-gl",
+         "interactive": false
+      },
+      {
+         "name": "directx-prism --benchmark-gl",
+         "summary": "Quantitative renderer comparison with GPU timer samples, median and p95",
+         "command": "..\\build\\Test\\directx-prism\\Release\\directx-prism.exe --benchmark-gl --mesa-backend=softpipe",
+         "interactive": false
+      }
+   ],
+   "images": {
+      "tile": "/images/showcase/graphics-directx-prism/tile.svg",
+      "hero": "/images/showcase/graphics-directx-prism/tile.svg",
+      "kind": "generated-concept",
+      "alt": "Original luminous torus concept visualization, not a screenshot of native BCC64X output"
+   }
+}

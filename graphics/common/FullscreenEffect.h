@@ -1,0 +1,174 @@
+#pragma once
+
+#include <GL/glew.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+/**
+\brief Owns an offscreen OpenGL 3.3 GPU fragment-stage laboratory.
+\details Renders a genuine GLSL full-screen triangle to an RGBA8 framebuffer.
+   Uses a deferred GL_TIME_ELAPSED query so GPU timing does not stall the current
+   render pass. It does not claim that a different native shader tool generated GLSL.
+\note The owning OpenGLShowcase SDL context must outlive this object.
+*/
+class FullscreenEffect final {
+   GLuint uProgram {};
+   GLuint uVertexArray {};
+   GLuint uFramebuffer {};
+   GLuint uColor {};
+   GLuint uQuery {};
+   int iWidth {};
+   int iHeight {};
+   double flLastGpuMs {};
+   bool bPendingQuery {};
+   std::uint64_t uCompletedSamples {};
+
+   static GLuint Compile(GLenum const eType, char const* const szSource) {
+      GLuint const uShader = glCreateShader(eType);
+      glShaderSource(uShader, 1, &szSource, nullptr);
+      glCompileShader(uShader);
+      GLint iSuccess {};
+      glGetShaderiv(uShader, GL_COMPILE_STATUS, &iSuccess);
+      if(!iSuccess) {
+         std::array<char, 8192> arrError {};
+         glGetShaderInfoLog(uShader, static_cast<GLsizei>(arrError.size()), nullptr,
+            arrError.data());
+         glDeleteShader(uShader);
+         throw std::runtime_error { std::string {"GLSL compile: "} + arrError.data() };
+      }
+      return uShader;
+   }
+
+   void Resize(int const iRequestedWidth, int const iRequestedHeight) {
+      int const iNewWidth = std::clamp(iRequestedWidth, 1, 4096);
+      int const iNewHeight = std::clamp(iRequestedHeight, 1, 4096);
+      if(iWidth == iNewWidth && iHeight == iNewHeight) return;
+      iWidth = iNewWidth;
+      iHeight = iNewHeight;
+      glBindTexture(GL_TEXTURE_2D, uColor);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, iWidth, iHeight,
+         0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      glBindFramebuffer(GL_FRAMEBUFFER, uFramebuffer);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+         GL_TEXTURE_2D, uColor, 0);
+      if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+         throw std::runtime_error { "FullscreenEffect framebuffer incomplete" };
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+   }
+
+public:
+   /**
+   \brief Initializes the actual OpenGL renderer with a supplied GLSL program.
+   \details No generated concept image is used as rendered output.
+   \param svFragment Source of an original OpenGL 3.3 fragment program.
+   \throw std::runtime_error On shader, program or framebuffer failure.
+   */
+   explicit FullscreenEffect(std::string_view const svFragment) {
+      static constexpr char szVertex[] = R"(#version 330 core
+         out vec2 vUV;
+         void main() {
+            vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+            vUV = p * 0.5;
+            gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+         })";
+      std::string const strFragment { svFragment };
+      GLuint const uVertex = Compile(GL_VERTEX_SHADER, szVertex);
+      GLuint const uFragment = Compile(GL_FRAGMENT_SHADER, strFragment.c_str());
+      uProgram = glCreateProgram();
+      glAttachShader(uProgram, uVertex);
+      glAttachShader(uProgram, uFragment);
+      glLinkProgram(uProgram);
+      glDeleteShader(uVertex);
+      glDeleteShader(uFragment);
+      GLint iLinked {};
+      glGetProgramiv(uProgram, GL_LINK_STATUS, &iLinked);
+      if(!iLinked) {
+         std::array<char, 8192> arrError {};
+         glGetProgramInfoLog(uProgram, static_cast<GLsizei>(arrError.size()), nullptr,
+            arrError.data());
+         throw std::runtime_error { std::string { "GLSL link: " } + arrError.data() };
+      }
+      glGenVertexArrays(1, &uVertexArray);
+      glGenFramebuffers(1, &uFramebuffer);
+      glGenTextures(1, &uColor);
+      glBindTexture(GL_TEXTURE_2D, uColor);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glGenQueries(1, &uQuery);
+   }
+
+   FullscreenEffect(FullscreenEffect const&) = delete;
+   FullscreenEffect& operator=(FullscreenEffect const&) = delete;
+
+   ~FullscreenEffect() {
+      if(uQuery) glDeleteQueries(1, &uQuery);
+      if(uColor) glDeleteTextures(1, &uColor);
+      if(uFramebuffer) glDeleteFramebuffers(1, &uFramebuffer);
+      if(uVertexArray) glDeleteVertexArrays(1, &uVertexArray);
+      if(uProgram) glDeleteProgram(uProgram);
+   }
+
+   /**
+   \brief Renders the next offscreen frame.
+   \details The deferred timer query reports completed GPU work without a forced
+      query-result wait. Time zero means that no result is available yet.
+   \param iRequestedWidth Output width.
+   \param iRequestedHeight Output height.
+   \param flTime Animation time in seconds.
+   \param flComplexity User-controlled scene complexity.
+   \param flOrbit Angular camera orbit.
+   \returns OpenGL texture handle for the official ImGui OpenGL backend.
+   \throw std::runtime_error If the framebuffer cannot be completed.
+   */
+   [[nodiscard]] GLuint Render(int const iRequestedWidth,
+      int const iRequestedHeight, float const flTime,
+      float const flComplexity, float const flOrbit) {
+      Resize(iRequestedWidth, iRequestedHeight);
+      if(bPendingQuery) {
+         GLuint iAvailable {};
+         glGetQueryObjectuiv(uQuery, GL_QUERY_RESULT_AVAILABLE, &iAvailable);
+         if(iAvailable) {
+            GLuint64 uElapsed {};
+            glGetQueryObjectui64v(uQuery, GL_QUERY_RESULT, &uElapsed);
+            flLastGpuMs = static_cast<double>(uElapsed) / 1000000.0;
+            ++uCompletedSamples;
+            bPendingQuery = false;
+         }
+      }
+
+      glBindFramebuffer(GL_FRAMEBUFFER, uFramebuffer);
+      glViewport(0, 0, iWidth, iHeight);
+      glDisable(GL_DEPTH_TEST);
+      glUseProgram(uProgram);
+      glUniform2f(glGetUniformLocation(uProgram, "uResolution"),
+         static_cast<float>(iWidth), static_cast<float>(iHeight));
+      glUniform1f(glGetUniformLocation(uProgram, "uTime"), flTime);
+      glUniform1f(glGetUniformLocation(uProgram, "uComplexity"), flComplexity);
+      glUniform1f(glGetUniformLocation(uProgram, "uOrbit"), flOrbit);
+      glBindVertexArray(uVertexArray);
+      if(!bPendingQuery) glBeginQuery(GL_TIME_ELAPSED, uQuery);
+      glDrawArrays(GL_TRIANGLES, 0, 3);
+      if(!bPendingQuery) {
+         glEndQuery(GL_TIME_ELAPSED);
+         bPendingQuery = true;
+      }
+      glBindFramebuffer(GL_FRAMEBUFFER, 0);
+      return uColor;
+   }
+
+   /** \brief Returns the last completed, nonblocking GPU timer result. */
+   [[nodiscard]] double GpuMilliseconds() const noexcept {
+      return flLastGpuMs;
+   }
+
+   /** \brief Returns the number of completed, nonblocking GPU timing samples. */
+   [[nodiscard]] std::uint64_t CompletedSamples() const noexcept {
+      return uCompletedSamples;
+   }
+};

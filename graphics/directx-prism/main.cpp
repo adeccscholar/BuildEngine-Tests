@@ -1,0 +1,257 @@
+#include "../common/GraphicsDllImports.h"
+#include "../common/OpenGLShowcase.h"
+#include "../common/FullscreenEffect.h"
+#include "../tensor-nebula/MesaBackend.h"
+
+#include <DirectXMath.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <exception>
+#include <print>
+#include <ranges>
+#include <vector>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+namespace {
+using tensor_nebula::MesaDriver;
+using tensor_nebula::PreferredAdapter;
+
+constexpr std::string_view svPrismShader = R"(#version 330 core
+in vec2 vUV;
+out vec4 FragColor;
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uComplexity;
+uniform float uOrbit;
+
+mat2 rot(float a) { return mat2(cos(a),-sin(a),sin(a),cos(a)); }
+
+float shape(vec3 p) {
+   p.xz *= rot(uTime*.09+uOrbit);
+   p.xy *= rot(.21*sin(uTime*.16));
+   float a=atan(p.y,p.x);
+   float r=length(p.xy);
+   float torus=length(vec2(r-1.5,p.z))-.22;
+   float ribs=sin(a*(9.0+floor(uComplexity*9.0))+uTime*.55)*.065;
+   return torus+ribs;
+}
+vec3 spectrum(float t) {
+   return .5+.5*cos(6.28318*(vec3(.05,.35,.70)+t));
+}
+void main() {
+   vec2 uv=(gl_FragCoord.xy-.5*uResolution)/max(uResolution.y,1.);
+   vec3 ro=vec3(0.,0.,4.8);
+   vec3 rd=normalize(vec3(uv,-1.8));
+   vec3 glow=vec3(0.);
+   float distanceTravelled=0.;
+   float hit=0.;
+   float orbitPhase=uTime*.15;
+   for(int i=0;i<75;i++) {
+      vec3 p=ro+rd*distanceTravelled;
+      p.xz*=rot(orbitPhase);
+      float d=shape(p);
+      float halo=exp(-17.*abs(d));
+      glow+=halo*(.007+.012*uComplexity)*spectrum(.25+.09*float(i)+uTime*.07);
+      if(abs(d)<.006){hit=1.;break;}
+      distanceTravelled+=max(.025,abs(d)*.68);
+      if(distanceTravelled>12.)break;
+   }
+   vec3 col=vec3(.006,.012,.035);
+   float stars=pow(max(0.,sin(dot(floor(uv*390.),vec2(127.1,311.7)))*43758.5453-
+      floor(sin(dot(floor(uv*390.),vec2(127.1,311.7)))*43758.5453)-.997),2.)*30000.;
+   col+=stars*vec3(.3,.5,1.);
+   if(hit>.5){
+      vec3 p=ro+rd*distanceTravelled;
+      p.xz*=rot(orbitPhase);
+      vec2 e=vec2(.005,0.);
+      vec3 n=normalize(vec3(shape(p+e.xyy)-shape(p-e.xyy),
+         shape(p+e.yxy)-shape(p-e.yxy),
+         shape(p+e.yyx)-shape(p-e.yyx)));
+      float light=.25+.8*max(0.,dot(n,normalize(vec3(-.5,.7,1.))));
+      col+=spectrum(.33+distanceTravelled*.12+uTime*.04)*light*1.35;
+   }
+   col+=glow;
+   col=1.-exp(-col*1.3);
+   col=pow(max(col,vec3(0.)),vec3(.85));
+   FragColor=vec4(col,1.);
+})";
+
+/**
+\brief Verifies installed DirectXMath vector and matrix operations without a GPU.
+\details Uses actual library functions and analytical identity checks.
+\returns True when the native C++23 SIMD/matrix consumer behaves as expected.
+\throw None.
+*/
+bool VerifyMath() {
+   using namespace DirectX;
+   XMVECTOR const theVector=XMVectorSet(2.0F,0.0F,0.0F,1.0F);
+   XMMATRIX const theRotation=XMMatrixRotationZ(XM_PIDIV2);
+   XMVECTOR const theTransformed=XMVector3TransformCoord(theVector,theRotation);
+   XMFLOAT3 thePosition {};
+   XMStoreFloat3(&thePosition,theTransformed);
+   bool const bRotation=std::abs(thePosition.x)<.0002F &&
+      std::abs(thePosition.y-2.0F)<.0002F;
+   XMMATRIX const theInverse=XMMatrixInverse(nullptr,theRotation);
+   XMVECTOR const theRecovered=XMVector3TransformCoord(theTransformed,theInverse);
+   XMFLOAT3 theOriginal {};
+   XMStoreFloat3(&theOriginal,theRecovered);
+   bool const bRoundTrip=std::abs(theOriginal.x-2.0F)<.0002F &&
+      std::abs(theOriginal.y)<.0002F;
+   std::println("SHOWCASE|CHECK|directxmath-rotation|{}|quarter-turn matrix",
+      bRotation?"PASS":"FAIL");
+   std::println("SHOWCASE|CHECK|directxmath-inverse|{}|matrix roundtrip",
+      bRoundTrip?"PASS":"FAIL");
+   std::println("SHOWCASE|RESULT|{}|DirectX Prism native mathematics",
+      bRotation&&bRoundTrip?"PASS":"FAIL");
+   return bRotation&&bRoundTrip;
+}
+
+/**
+\brief Runs the interactive offscreen GLSL visualization with explicit Mesa choice.
+\details The Microsoft library computes camera-orientation evidence, while the
+   actual GPU stage is native OpenGL, not DXC-generated or Direct3D 12 code.
+\param theDriver Requested Gallium driver.
+\param theAdapter Requested GPU adapter.
+\param bVerifyGL Whether to execute bounded desktop GPU verification instead of UI.
+\returns True on successful application/verification completion.
+\throw std::exception On failed native runtime initialization.
+*/
+bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
+   bool const bVerifyGL, bool const bBenchmark) {
+   tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
+   OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
+      ADECC_MESA_OPENGL_DLL, 1500, 890);
+   FullscreenEffect aScene(svPrismShader);
+   std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
+   std::println("SHOWCASE|RENDERER|{}",strRenderer);
+   float flComplexity=.65F;
+   float flOrbit=.55F;
+   bool bAnimate=true;
+   bool bContinue=true;
+   auto const theStart=std::chrono::steady_clock::now();
+   int iFrames {};
+   std::vector<double> vecGpuSamples;
+   std::uint64_t uLastSample {};
+
+   while(bContinue && aApp.Running()) {
+      aApp.BeginFrame();
+      float const flTime=std::chrono::duration<float>(
+         std::chrono::steady_clock::now()-theStart).count();
+      ImGui::SetNextWindowPos({0,0});
+      ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+      ImGui::Begin("DirectX Prism",nullptr,ImGuiWindowFlags_NoDecoration |
+         ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoResize);
+      OpenGLShowcase::Header("DIRECTX PRISM / LIVING GEOMETRY",
+         "Microsoft DirectXMath 3.21 / managed Mesa OpenGL 3.3 / GPU timer queries");
+      ImGui::TextColored({.96F,.73F,.43F,1.0F},
+         "A mathematical light cathedral: 3D torus ray marching, spectral glow and live GPU evidence.");
+      ImGui::Separator();
+      ImGui::BeginChild("Controls",{330,0},true);
+      ImGui::TextColored({.39F,.9F,.96F,1.0F},"PHYSICS / GEOMETRY");
+      ImGui::SliderFloat("Lattice complexity",&flComplexity,.15F,1.0F);
+      ImGui::SliderFloat("DirectXMath orbit",&flOrbit,-3.14F,3.14F);
+      ImGui::Checkbox("Animated light field",&bAnimate);
+      if(!bAnimate) flComplexity=std::clamp(flComplexity,.15F,1.0F);
+      ImGui::Separator();
+      ImGui::TextColored({.39F,.9F,.96F,1.0F},"RENDERER / MEASUREMENTS");
+      ImGui::TextWrapped("%s",strRenderer.c_str());
+      ImGui::Text("Last completed GPU pass: %.3f ms",aScene.GpuMilliseconds());
+      ImGui::TextDisabled("GPU time is deferred; no synchronous query stall.");
+      ImGui::TextDisabled("Requested driver: %s",
+         tensor_nebula::arrMesaDrivers.at(static_cast<std::size_t>(theDriver)));
+      ImGui::Separator();
+      if(ImGui::Button("Verify DirectXMath"))
+         VerifyMath();
+      ImGui::TextWrapped(
+         "DirectXMath transforms and GLSL visualization are separate paths. "
+         "Mesa D3D12 must report a real hardware renderer to claim acceleration.");
+      ImGui::TextDisabled("F1 About  |  F11 Fullscreen");
+      ImGui::EndChild();
+      ImGui::SameLine();
+      ImGui::BeginChild("GPU Scene",{0,0},true);
+      ImVec2 const aAvailable=ImGui::GetContentRegionAvail();
+      int const iWidth=std::clamp(static_cast<int>(aAvailable.x),1,1600);
+      int const iHeight=std::clamp(static_cast<int>(aAvailable.y),1,900);
+      DirectX::XMFLOAT3 aCamera {};
+      DirectX::XMStoreFloat3(&aCamera,
+         DirectX::XMVector3TransformNormal(
+            DirectX::XMVectorSet(1.0F,0.0F,0.0F,0.0F),
+            DirectX::XMMatrixRotationY(flOrbit)));
+      float const flMathOrbit=std::atan2(-aCamera.z,aCamera.x);
+      GLuint const uTexture=aScene.Render(iWidth,iHeight,
+         bAnimate?flTime:0.0F,flComplexity,flMathOrbit);
+      ImGui::Image(static_cast<ImTextureID>(uTexture),aAvailable,{0,1},{1,0});
+      ImGui::EndChild();
+      ImGui::End();
+      aApp.EndFrame();
+      ++iFrames;
+      if(bBenchmark && iFrames>30 &&
+         aScene.CompletedSamples()!=uLastSample) {
+         uLastSample=aScene.CompletedSamples();
+         if(aScene.GpuMilliseconds()>0.0)
+            vecGpuSamples.push_back(aScene.GpuMilliseconds());
+      }
+      if(bBenchmark&&iFrames>=240) {
+         std::ranges::sort(vecGpuSamples);
+         bool const bEnough=vecGpuSamples.size()>=30;
+         double const flMedian=bEnough?
+            vecGpuSamples[vecGpuSamples.size()/2]:0.0;
+         double const flP95=bEnough?
+            vecGpuSamples[static_cast<std::size_t>(
+               (vecGpuSamples.size()-1)*.95)]:0.0;
+         bool const bHardware=(theDriver!=MesaDriver::d3d12) ||
+            (strRenderer.find("D3D12")!=std::string::npos &&
+             strRenderer.find("softpipe")==std::string::npos);
+         std::println("SHOWCASE|BENCHMARK|{}|renderer={} samples={} median_ms={:.3f} p95_ms={:.3f}",
+            bEnough&&bHardware?"PASS":"FAIL",
+            strRenderer,vecGpuSamples.size(),flMedian,flP95);
+         return bEnough&&bHardware;
+      }
+      if(bVerifyGL&&iFrames>=30) {
+         bool const bBackend=(theDriver!=MesaDriver::d3d12) ||
+            (strRenderer.find("D3D12")!=std::string::npos &&
+             strRenderer.find("softpipe")==std::string::npos);
+         bool const bValid=aScene.CompletedSamples()>0 &&
+            strRenderer.find("unavailable")==std::string::npos && bBackend;
+         std::println("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
+            bValid?"PASS":"FAIL",strRenderer,aScene.GpuMilliseconds());
+         return bValid;
+      }
+   }
+   return !bVerifyGL;
+}
+}
+
+int main(int const iArgc,char const* const* const pszArgv) {
+   try {
+      MesaDriver theDriver=MesaDriver::softpipe;
+      PreferredAdapter theAdapter=PreferredAdapter::automatic;
+      bool bVerify=false;
+      bool bVerifyGL=false;
+      bool bBenchmark=false;
+      for(int i=1;i<iArgc;++i) {
+         std::string_view const svArg {pszArgv[i]};
+         if(svArg=="--verify") bVerify=true;
+         else if(svArg=="--verify-gl") bVerifyGL=true;
+         else if(svArg=="--benchmark-gl") bBenchmark=true;
+         else if(svArg.starts_with("--mesa-backend="))
+            theDriver=tensor_nebula::ParseMesaBackend(
+               svArg.substr(std::string_view{"--mesa-backend="}.size()));
+         else if(svArg.starts_with("--mesa-adapter="))
+            theAdapter=tensor_nebula::ParseMesaAdapter(
+               svArg.substr(std::string_view{"--mesa-adapter="}.size()));
+         else throw std::invalid_argument {"Unsupported DirectX Prism argument"};
+      }
+      if(bVerify) return VerifyMath()?0:1;
+      return Run(theDriver,theAdapter,bVerifyGL,bBenchmark)?0:1;
+   }
+   catch(std::exception const& aError) {
+      std::println(stderr,"SHOWCASE|ERROR|{}",aError.what());
+      return 2;
+   }
+}

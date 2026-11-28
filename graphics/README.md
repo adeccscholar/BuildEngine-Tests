@@ -1,6 +1,19 @@
 # Native graphics demonstration gallery
 
-This directory groups ten independent **interactive Windows C++23/BCC64X applications**, each with readable controls, animated scenarios, a headless correctness test and optional independent presentation artifacts.
+This directory groups twelve independent **interactive Windows C++23/BCC64X applications**, each with readable controls, animated scenarios, a headless correctness test and optional independent presentation artifacts.
+
+## New Microsoft graphics laboratory (28 November 2026)
+
+The integration milestone enables a second experimental journey. These are new, independent C++23/BCC64X showcases with their own CMake contracts and real functional checks; they do not replace previously working graphical demonstrations.
+
+| New showcase | What the user sees | Microsoft evidence | Acceleration evidence |
+| --- | --- | --- | --- |
+| [DirectX Prism](directx-prism/Description.md) | A luminous 3D torus ray marcher, spectral fields and adjustable camera | Real DirectXMath 3.21 SIMD matrix/inverse checks and interactive camera math | Native Mesa OpenGL 3.3 FBO, actual renderer string, nonblocking GPU timer and a `--benchmark-gl` path |
+| [DXC Shader Foundry](dxc-shader-foundry/Description.md) | An animated shader vault with native compiler diagnostics | Actual managed `IDxcCompiler3` HLSL to DXIL 6.0 compile and byte-size test | Independent original GLSL 3.3 scene, explicitly **not** falsely labelled DXIL execution |
+
+**Run both on an interactive Windows desktop.** Headless numerical/compiler CTests do not require a graphics desktop. `F1` About and `F11` fullscreen use the existing OpenGLShowcase. Native GPU capability and actual frame timing must be demonstrated, not inferred from a successful library build. The new applications are **[not verified]** pending BCC64X builds and visual acceptance.
+
+[Measured acceleration protocol](GPU_ACCELERATION.md) · [Microsoft integration retrospective](/news/2026-11-28/)
 
 ## Curated journeys through the laboratory
 

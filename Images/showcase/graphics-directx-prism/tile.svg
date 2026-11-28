@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Generated concept art for a luminous mathematical torus, not an application capture">
+<defs>
+ <radialGradient id="space"><stop stop-color="#152658"/><stop offset=".65" stop-color="#080c2a"/><stop offset="1" stop-color="#040615"/></radialGradient>
+ <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#30e9ff"/><stop offset=".25" stop-color="#4654fd"/><stop offset=".55" stop-color="#ca46ff"/><stop offset=".77" stop-color="#ffae50"/><stop offset="1" stop-color="#36f5db"/></linearGradient>
+ <filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="24"/></filter>
+ <filter id="fine" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+</defs>
+<rect width="1600" height="900" fill="url(#space)"/>
+<g fill="#b5ddff" opacity=".65"><circle cx="111" cy="176" r="2"/><circle cx="258" cy="340" r="1.4"/><circle cx="1402" cy="186" r="2"/><circle cx="1461" cy="635" r="1.4"/><circle cx="532" cy="122" r="1.3"/><circle cx="899" cy="91" r="2"/><circle cx="1238" cy="697" r="2"/><circle cx="200" cy="727" r="1.5"/><circle cx="1314" cy="367" r="1.7"/></g>
+<g transform="translate(890 465) rotate(-19)">
+ <ellipse rx="450" ry="230" fill="none" stroke="#2be8ff" stroke-width="65" opacity=".5" filter="url(#glow)"/>
+ <ellipse rx="420" ry="194" fill="none" stroke="url(#ring)" stroke-width="76" opacity=".72" filter="url(#fine)"/>
+ <ellipse rx="420" ry="194" fill="none" stroke="url(#ring)" stroke-width="55"/>
+ <ellipse rx="420" ry="194" fill="none" stroke="#dcf6ff" stroke-width="5" opacity=".9"/>
+ <ellipse rx="358" ry="145" fill="none" stroke="#100b3a" stroke-width="48" opacity=".8"/>
+ <ellipse rx="345" ry="138" fill="none" stroke="#9c79ff" stroke-width="3" opacity=".65"/>
+ <ellipse rx="473" ry="258" fill="none" stroke="#69eaff" stroke-width="2" stroke-dasharray="8 22" opacity=".5"/>
+ <ellipse rx="509" ry="283" fill="none" stroke="#b961ff" stroke-width="1.7" stroke-dasharray="3 19" opacity=".3"/>
+</g>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#f1f7ff">
+ <text x="92" y="95" font-size="29" letter-spacing="8" fill="#75e7fc">BUILDENGINE / MICROSOFT GPU LAB</text>
+ <text x="92" y="722" font-size="82" font-weight="700" letter-spacing="3">DIRECTX PRISM</text>
+ <text x="94" y="778" font-size="30" fill="#a5c4ec">THE GEOMETRY OF LIGHT</text>
+ <text x="94" y="845" font-size="17" letter-spacing="3" fill="#7690b7">GENERATED CONCEPT  /  NOT A NATIVE RUNTIME CAPTURE</text>
+</g>
+</svg>

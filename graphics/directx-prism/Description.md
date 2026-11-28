@@ -1,0 +1,45 @@
+# DirectX Prism — The Geometry of Light
+
+[TOC|Content]
+
+## Experience
+
+A luminous, endlessly moving toroidal cathedral rises out of a spectral star field. Change the radial rib density and orbit angle; observe the real OpenGL framebuffer and deferred GPU timings while the underlying camera transformation is independently checked with Microsoft DirectXMath 3.21.
+
+This is **a native OpenGL visual laboratory** with DirectXMath CPU-side mathematics, not a Direct3D 12 swap-chain or an HLSL application. The renderer can request Mesa Gallium `softpipe` or `d3d12` at process start. A requested backend is not proof of GPU hardware use: the actual `GL_RENDERER` and measured times must be recorded. The D3D12 Gallium option remains experimental until a compatible Mesa package and target GPU have passed the native test.
+
+## Computation and real GPU rendering
+
+The headless check calls `XMMatrixRotationZ`, `XMVector3TransformCoord`, `XMMatrixInverse` and `XMStoreFloat3` from the installed DirectXMath package, verifying a quarter-turn and inverse roundtrip. It never passes only a header-presence check.
+
+The interactive orbit angle is transformed by a genuine DirectXMath matrix before it is used as the GLSL camera parameter. The animated GPU scene uses an independently authored GLSL 330 ray-marching shader. It samples a signed-distance model of a modulated torus:
+
+\[
+d(\mathbf p) = \sqrt{\left(\sqrt{x^2+y^2}-R\right)^2+z^2}-r
+ + a\sin(n\operatorname{atan2}(y,x)+\omega t).
+\]
+
+Lighting, normals and spatial glow are calculated per fragment on the real OpenGL backend. The GPU timer is obtained with a nonblocking `GL_TIME_ELAPSED` query. Each measurement reflects a completed pass; it is **not** a claim of GPU-versus-CPU speedup without matched reference runs.
+
+```mermaid
+flowchart LR
+  A[DirectXMath native SIMD transforms] --> B[Headless rotation / inverse evidence]
+  C[User orbit and complexity] --> D[Original GLSL 3.3 signed-distance raymarcher]
+  D --> E[Managed Mesa OpenGL FBO]
+  E --> F[Official ImGui OpenGL3 backend]
+  E --> G[Asynchronous GPU timer query]
+  H[Selected Gallium backend] --> I[Actual GL renderer and driver]
+  I --> G
+```
+
+## Interactive controls
+
+`F1` displays the shared About dialog; `F11` reversibly toggles fullscreen. The left control panel adjusts torus complexity, orbit angle and animation. A **Verify DirectXMath** button runs the native numerical checks. The right panel shows the live shader composition.
+
+## Evidence and constraints
+
+`--verify` is headless and validates DirectXMath. `--verify-gl` opens a real desktop GL context and validates completion of GPU frames and a timer result. The `--benchmark-gl` mode records a warm-up followed by GPU-timer samples, reporting median and p95; it is the reproducible performance reference for later acceleration experiments. The default run requests software `softpipe` as a reproducible reference. `--mesa-backend=d3d12 --mesa-adapter=nvidia` (or `intel`) requests the experimental Gallium GPU route. The actual renderer must be inspected before claiming hardware execution.
+
+The application is **[not verified]** until C++Builder 13 BCC64X builds and native Windows visual checks complete. This new showcase has not changed existing working library contracts or older showcase sources.
+
+[Build commands](build.md) · [Microsoft integration retrospective](/news/2026-11-28/) · [Showcase gallery](/showcases/)
