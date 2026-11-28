@@ -7,6 +7,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -140,18 +141,7 @@ public:
       int const iRequestedHeight, float const flTime,
       float const flComplexity, float const flOrbit) {
       Resize(iRequestedWidth, iRequestedHeight);
-      if(bEnableTimerQueries && bPendingQuery) {
-         GLuint iAvailable {};
-         glGetQueryObjectuiv(uQuery, GL_QUERY_RESULT_AVAILABLE, &iAvailable);
-         if(iAvailable) {
-            GLuint64 uElapsed {};
-            glGetQueryObjectui64v(uQuery, GL_QUERY_RESULT, &uElapsed);
-            flLastGpuMs = static_cast<double>(uElapsed) / 1000000.0;
-            aGpuAverage.Add(flLastGpuMs);
-            ++uCompletedSamples;
-            bPendingQuery = false;
-         }
-      }
+      (void)PollCompletedSample();
 
       glBindFramebuffer(GL_FRAMEBUFFER, uFramebuffer);
       glViewport(0, 0, iWidth, iHeight);
@@ -187,6 +177,33 @@ public:
    void StartMeasurement() noexcept {
       ResetStatistics();
       bCollectTiming=true;
+   }
+
+   /**
+   \brief Retrieves an available completed timer query without issuing a draw.
+   \details Supports benchmark isolation by fetching the current GPU pass after
+      glFinish, not by rendering an extra frame. Unsupported or perpetually
+      unavailable queries remain unmeasured rather than being imputed.
+   \returns True only when a positive finite GPU duration was completed.
+   \throw Nothing intentionally.
+   */
+   [[nodiscard]] bool PollCompletedSample() noexcept {
+      if(!bEnableTimerQueries || !bPendingQuery || !uQuery)
+         return false;
+      GLuint uAvailable {};
+      glGetQueryObjectuiv(uQuery,GL_QUERY_RESULT_AVAILABLE,&uAvailable);
+      if(!uAvailable)
+         return false;
+      GLuint64 uElapsed {};
+      glGetQueryObjectui64v(uQuery,GL_QUERY_RESULT,&uElapsed);
+      bPendingQuery=false;
+      double const flMilliseconds=static_cast<double>(uElapsed)/1000000.0;
+      if(!std::isfinite(flMilliseconds) || flMilliseconds<=0.0)
+         return false;
+      flLastGpuMs=flMilliseconds;
+      aGpuAverage.Add(flLastGpuMs);
+      ++uCompletedSamples;
+      return true;
    }
 
    /** \brief Returns the last completed, nonblocking GPU timer result. */

@@ -10,6 +10,7 @@ adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
 adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 adecc_package_current_root(VULKAN_HEADERS_PACKAGE vulkan-headers)
+adecc_package_current_root(GOOGLE_BENCHMARK_PACKAGE google-benchmark)
 # Mesa Gallium D3D12 imports DirectX-Guids.dll from its declared dependency.
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
@@ -22,6 +23,8 @@ set(GLEW_DIR "${GLEW_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/GLEW"
 find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
 find_package(GLEW CONFIG REQUIRED PATHS "${GLEW_DIR}" NO_DEFAULT_PATH)
 find_package(SDL2 CONFIG REQUIRED PATHS "${SDL2_PACKAGE}" NO_DEFAULT_PATH)
+set(benchmark_DIR "${GOOGLE_BENCHMARK_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/benchmark")
+find_package(benchmark CONFIG REQUIRED PATHS "${benchmark_DIR}" NO_DEFAULT_PATH)
 if(NOT EXISTS "${OpenGL_RUNTIME_DLL}" OR NOT EXISTS "${OpenGL_GALLIUM_DLL}")
    message(FATAL_ERROR "Managed Mesa WGL runtimes required")
 endif()
@@ -57,14 +60,21 @@ function(_adecc_configure_directx_prism target)
    target_link_libraries(${target} PRIVATE
       Microsoft::DirectXMath "${_imgui}" "${_backend}"
       SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
+   set(_package_roots
+      "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}"
+      "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}"
+      "${VULKAN_LOADER_PACKAGE}" "${VULKAN_HEADERS_PACKAGE}"
+      "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+      "${GLEW_PACKAGE}")
+   set(_runtime_dlls opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
+   if("${target}" STREQUAL "directx-prism-cli")
+      list(APPEND _package_roots "${GOOGLE_BENCHMARK_PACKAGE}")
+      list(APPEND _runtime_dlls libbenchmark.dll)
+   endif()
    adecc_test_install(${target} RUNTIME_CLOSURE
-      PACKAGE_ROOTS "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}"
-         "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}"
-         "${VULKAN_LOADER_PACKAGE}" "${VULKAN_HEADERS_PACKAGE}"
-         "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
-         "${GLEW_PACKAGE}"
+      PACKAGE_ROOTS ${_package_roots}
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-      DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
+      DYNAMIC_DLLS ${_runtime_dlls})
 endfunction()
 
 add_executable(directx-prism WIN32 main.cpp)
@@ -73,6 +83,7 @@ _adecc_configure_directx_prism(directx-prism)
 
 add_executable(directx-prism-cli main.cpp)
 target_compile_definitions(directx-prism-cli PRIVATE ADECC_PRISM_CLI=1)
+target_link_libraries(directx-prism-cli PRIVATE benchmark::benchmark)
 _adecc_configure_directx_prism(directx-prism-cli)
 
 # Refuse an incomplete installed benchmark runtime.
@@ -81,6 +92,7 @@ install(CODE [[
       directx-prism.exe
       directx-prism-cli.exe
       vulkan-1.dll
+      libbenchmark.dll
       opengl32.dll
       libgallium_wgl.dll
       dxil.dll)

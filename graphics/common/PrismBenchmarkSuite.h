@@ -68,6 +68,10 @@ struct PrismBenchmarkResult final {
    std::string strWallSeconds;
    std::string strFrames;
    std::string strFps;
+   std::string strGpuSamples;
+   std::string strGpuMean;
+   std::string strGpuMedian;
+   std::string strGpuP95;
    std::string strRenderer;
    std::string strReason;
    std::string strRelativeLog;
@@ -182,6 +186,10 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    aResult.strWallSeconds=PrismField(strBenchmark,"wall_seconds");
    aResult.strFrames=PrismField(strBenchmark,"frames");
    aResult.strFps=PrismField(strBenchmark,"fps");
+   aResult.strGpuSamples=PrismField(strBenchmark,"gpu_samples");
+   aResult.strGpuMean=PrismField(strBenchmark,"gpu_mean_ms");
+   aResult.strGpuMedian=PrismField(strBenchmark,"gpu_median_ms");
+   aResult.strGpuP95=PrismField(strBenchmark,"gpu_p95_ms");
    aResult.strRenderer=PrismField(strBenchmark,"renderer");
    if(aResult.strSamples!="200" || aResult.strMean.empty() ||
       aResult.strMedian.empty() || aResult.strP95.empty() ||
@@ -190,7 +198,7 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
       return;
    }
    aResult.strStatus="PASS";
-   aResult.strReason="200 completed GPU draw-pass samples";
+   aResult.strReason="200 synchronized Google Benchmark wall-time samples";
 }
 
 /**
@@ -362,9 +370,10 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
       std::filesystem::current_path()/L"benchmark-results"/strRunId;
    std::filesystem::create_directories(theRoot);
    std::ofstream aCsv {theRoot/L"results.csv",std::ios::trunc};
-   aCsv<<"case,trial,status,exit_code,samples,mean_gpu_ms,"
-      "median_gpu_ms,p95_gpu_ms,min_gpu_ms,max_gpu_ms,"
-      "wall_seconds,frames,wall_fps,renderer,reason,diagnostic_log\n";
+   aCsv<<"case,trial,status,exit_code,samples,mean_wall_ms,"
+      "median_wall_ms,p95_wall_ms,min_wall_ms,max_wall_ms,"
+      "wall_seconds,frames,wall_fps,gpu_samples,gpu_mean_ms,"
+      "gpu_median_ms,gpu_p95_ms,renderer,reason,diagnostic_log,google_json\n";
    std::vector<PrismBenchmarkResult> vecResults;
    vecResults.reserve(arrCases.size()*uTrials);
    for(PrismBenchmarkCase const& theCase : arrCases) {
@@ -379,13 +388,17 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
             static_cast<unsigned long>(aResult.uExitCode),
             aResult.strMedian.c_str(),aResult.strP95.c_str());
          std::fflush(stderr);
-         std::array<std::string,16> const arrFields {
+         std::array<std::string,21> const arrFields {
             aResult.strCase,std::to_string(aResult.uTrial),
             aResult.strStatus,std::to_string(aResult.uExitCode),
             aResult.strSamples,aResult.strMean,aResult.strMedian,
             aResult.strP95,aResult.strMinimum,aResult.strMaximum,
             aResult.strWallSeconds,aResult.strFrames,aResult.strFps,
-            aResult.strRenderer,aResult.strReason,aResult.strRelativeLog
+            aResult.strGpuSamples,aResult.strGpuMean,
+            aResult.strGpuMedian,aResult.strGpuP95,
+            aResult.strRenderer,aResult.strReason,aResult.strRelativeLog,
+            aResult.strRelativeLog.substr(0,
+               aResult.strRelativeLog.find_last_of('/')+1)+"google-benchmark.json"
          };
          for(std::size_t uField=0;uField<arrFields.size();++uField) {
             if(uField) aCsv<<',';
@@ -399,8 +412,8 @@ inline void PrismReadResult(std::filesystem::path const& theLog,
    aCsv.flush();
 
    std::ofstream aSummary {theRoot/L"comparison.csv",std::ios::trunc};
-   aSummary<<"case,trials,pass,median_of_medians_gpu_ms,"
-      "median_p95_gpu_ms,comparison_status\n";
+   aSummary<<"case,trials,pass,median_of_medians_wall_ms,"
+      "median_p95_wall_ms,comparison_status\n";
    bool bAllPassed=true;
    for(PrismBenchmarkCase const& theCase : arrCases) {
       std::string const strCase {

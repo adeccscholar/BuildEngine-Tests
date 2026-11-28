@@ -5,6 +5,9 @@
 #include "../common/NativeWglContextProbe.h"
 #include "../common/VulkanLogicalDeviceProbe.h"
 #include "../common/PrismBenchmarkSuite.h"
+#if defined(ADECC_PRISM_CLI)
+#include "../common/PrismGoogleBenchmark.h"
+#endif
 #include "../common/VulkanDeviceEvidence.h"
 #include "../common/FullscreenEffect.h"
 #include "../tensor-nebula/MesaBackend.h"
@@ -917,6 +920,15 @@ int main(int const iArgc,char const* const* const pszArgv) {
          bVerifyGL?"gl-verification":"interactive",
          tensor_nebula::arrMesaDrivers.at(static_cast<std::size_t>(theDriver)),
          tensor_nebula::arrAdapters.at(static_cast<std::size_t>(theAdapter))));
+#if defined(ADECC_PRISM_CLI)
+      if(bBenchmark) {
+         bool const bPassed=adecc::graphics::RunPrismGoogleBenchmark(
+            theDriver,theAdapter,svPrismShader,ADECC_MESA_OPENGL_DLL,
+            &RecordDiagnostic);
+         RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));
+         return bPassed?0:1;
+      }
+#endif
       bool const bPassed=bProbeGpu?
          ProbeGpu(theDriver,theAdapter):
          Run(theDriver,theAdapter,bVerifyGL,bBenchmark);

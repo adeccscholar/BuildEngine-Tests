@@ -242,3 +242,24 @@ Start with --benchmark-suite --benchmark-trials=1, then run three trials
 per case for a more stable comparison. Existing historical timings remain
 historical and cannot be compared quantitatively with the new protocol.
 Native suite compilation and full output remain [not verified].
+
+### Google Benchmark and GPU timer separation (2026-11-28)
+
+Google Benchmark 1.10.0 was already a managed, shared BCC64X BuildEngine
+package, complete with installed CMake target benchmark::benchmark. The
+DirectX Prism CLI now consumes it for the five-backend comparison. Benchmark
+runs use a hidden SDL2/WGL context, the original 640x360 GLSL shader, and no
+ImGui/presentation. This resolves the earlier accidental GUI window in the
+Softpipe suite and removes VSync as a source of frame pacing.
+
+For each backend, 30 untimed draws are synchronized before the 200
+Google Benchmark real-time iterations. Each iteration records the actual
+wall time of a GPU/CPU-completed offscreen render (glFinish). Google
+Benchmark writes JSON results, while the suite retains per-case CSV and
+diagnostics. GPU GL_TIME_ELAPSED results are optional **separate** columns.
+If Softpipe does not expose a usable GPU timer, its real synchronized wall
+measurements still provide a legitimate CPU reference. Historical GPU-pass
+figures cannot be compared directly with this new wall-time metric.
+
+**[not verified]** BCC64X native build and execution of the adapted CLI
+require operator acceptance before publishing a quantitative speedup.

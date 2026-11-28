@@ -448,3 +448,65 @@ sequential; do not start a second suite concurrently.
 BCC64X compile or execution. The NVIDIA Zink 16 x 16 shader/readback is
 operator-verified, not a performance measurement. Intel Zink is expected
 to remain a separate incomplete case until its activation hang is repaired.
+
+## Google Benchmark 1.10.0: native hidden-context matrix
+
+The suite now consumes the **existing BuildEngine package**
+google-benchmark@1.10.0, exported as benchmark::benchmark (shared DLL).
+The CLI benchmark is no longer the visual showcase loop: each trial creates a
+**hidden 640x360 SDL2/WGL OpenGL context** using the same application-local
+Mesa DLL and exact DirectX Prism GLSL shader. Dear ImGui and window presentation
+are deliberately excluded. This removes the GUI window shown during the first
+Softpipe suite attempt and avoids dependence on SDL_GL_SwapWindow/VSync.
+
+The sequence is identical for each backend: shader compilation before timing,
+30 synchronized unmeasured warm-up renders, then exactly 200 iterations in
+Google Benchmark (UseRealTime). Each iteration renders the fixed shader,
+calls glFinish and records actual elapsed host wall time of that synchronized
+offscreen pass. The Google Benchmark JSONReporter writes
+google-benchmark.json beside the trial's existing console and diagnostic logs.
+
+GL_TIME_ELAPSED query results, where supported and available, are retained as
+**separate optional GPU-pass metrics**. Softpipe may provide no GPU timer
+readings; it still produces a valid synchronized wall-time result when actual
+work completes. Results are never substituted with CPU timings under a
+GPU metric name. The common comparative columns in results.csv and
+comparison.csv now explicitly contain **wall** timings; gpu_* columns are
+independent and can be absent. Old GPU timings and new synchronized wall
+timings are NOT directly comparable.
+
+The five-case suite remains sequential, process-isolated and bounded:
+Softpipe, D3D12 Intel, D3D12 NVIDIA, Zink NVIDIA, Zink Intel. The currently
+observed Intel Zink wglMakeCurrent hang is recorded as a separate TIMEOUT
+rather than blocking other trials. Before interpreting a PASS, the requested
+hardware backend must match the actual renderer, with a verified Vulkan
+device when Zink is used. Each case retains its own JSON and diagnostics.
+
+Configure/build/install from the existing native BCC64X Release build tree:
+
+~~~bat
+cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+cmake --install ../build/Test/directx-prism/Release/cmake
+~~~
+
+Start with one measured trial per variant:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=1
+echo ExitCode=%ERRORLEVEL%
+~~~
+
+Then run three sequential repetitions for a more stable comparison:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=3
+echo ExitCode=%ERRORLEVEL%
+~~~
+
+Check benchmark-results/<UTC-run-id>/results.csv and comparison.csv and
+the individual trial google-benchmark.json and diagnostic logs. Benchmark
+exit status may be INCOMPLETE because of the known Intel Zink hang even if
+the four other cases have valid timing evidence.
+
+**[not verified]** The new Google Benchmark integration has not yet been
+compiled or executed with native BCC64X on this workstation.

@@ -138,3 +138,18 @@ Every trial produces an individual diagnostic log and a CSV row. The
 comparison report combines only complete measured runs. The currently
 confirmed Zink NVIDIA shader/readback is PASS, whereas a Zink 200-sample
 performance result is still [not verified]. See build.md for the CLI.
+
+## Google Benchmark on the installed graphics stack
+
+The benchmark harness now uses the already managed Google Benchmark 1.10.0
+shared library for 200 fixed offscreen render iterations and JSON reporting.
+A hidden SDL2/WGL context replaces the visible ImGui showcase during
+performance measurement. The original DirectX Prism shader and workload
+remain identical for Softpipe CPU, Mesa D3D12 Intel/NVIDIA, and Mesa Zink
+Intel/NVIDIA. Each trial has independent synchronized wall-duration metrics
+and optional GL_TIME_ELAPSED GPU-pass values. A missing GPU query result
+does not invalidate the legitimate CPU Softpipe wall-time reference.
+
+All five cases are sequential, isolated and independently supervised.
+Operator-verified NVIDIA Zink shader/readback is PASS; the full Google
+Benchmark comparison is still [not verified].
