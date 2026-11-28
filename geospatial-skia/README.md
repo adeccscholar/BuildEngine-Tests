@@ -225,3 +225,53 @@ $$
 `z` is the zoom factor, `(c_x,c_y)` the movable geographic center, and `w_0,h_0` the original projected width and height. The projection preserves the window aspect ratio and a 3% margin on each side.
 
 **Important:** Addresses outside the viewport are **discarded**, not clamped to an image edge. This was fixed in the shared raster core for point, density and Gaussian relief views. At high zoom, all loaded GPS points are checked and projected again. A spatial index (quadtree/R-tree) and asynchronous tile rendering are possible later optimizations.
+
+## Native 3D density observatory redesign (29 November 2026)
+
+`geospatial_terrain.exe` now consumes the **same authentic
+GeoData.cpp pipeline** as the original benchmark and Win32 Skia viewer:
+`fast_float` input parsing, equirectangular-style local
+projection, a genuine normalized Gaussian count-density
+convolution via serial/oneTBB/OpenMP, and 256x192 heightfield data.
+The result is a real indexed 3D triangle mesh, **not a measured
+geographical elevation model**.
+
+The redesigned native C++23 viewer uses the managed
+**SDL2 / Dear ImGui 1.93.0 / GLEW / Mesa OpenGL 26.2.1**
+stack with Softpipe, D3D12 and Zink backends.
+The new **AsyncGeoTerrain.h** owns a oneTBB task group,
+coalesces expensive dataset/smoothing requests and
+publishes complete immutable numerical snapshots.
+The UI remains available during CPU field processing;
+its OpenGL drawing still owns the UI context.
+
+The new **GeoTerrainGL.h** performs actual normal and
+height-based 3D lighting, three palettes, editable
+iso-density contours, haze, tone mapping and optional
+wireframe view, with GPU supersampling at 100/150/200%
+on hardware paths. A hamburger button hides/restores
+the complete parameter panel. Mouse dragging or
+wheel-zoom begin only over the 3D graphic.
+Softpipe deliberately uses a reduced 320x180
+CPU software-rendering preview.
+
+A startup **without real address input** uses a
+synthetic 48,000-point five-cluster dataset explicitly
+labeled **NOT REAL GEOGRAPHIC ADDRESSES**.
+Real data is loaded only from an operator-selected
+flat file or CompareTest hierarchy root. The 2D
+`geospatial_viewer.exe` retains its actual Skia
+drawing and original controls. There is no replacement
+2D rendering engine.
+
+New **geospatial_async_test.exe** independently
+checks deterministic serial/OpenMP Gaussian heights,
+normal vectors, the 49,152-vertex mesh and oneTBB
+result publication without a graphics desktop.
+
+See [Description.md](Description.md) for source-derived
+math and exact dependency responsibilities and
+[build.md](build.md) for one-line BCC64X commands
+and native UI acceptance. **[not verified]** The
+new 3D viewer and CTest still require Windows
+BCC64X compilation and runtime verification.
