@@ -1090,24 +1090,40 @@ void LogoScene::ProcessInput(float const flDeltaTime) noexcept {
 }
 
 void LogoScene::ProcessEvent(SDL_Event const& aEvent) noexcept {
-   if (!pImplementation || !pImplementation->fInitialized || (aEvent.type != SDL_MOUSEWHEEL)) {
+   if(!pImplementation || !pImplementation->fInitialized)
+      return;
+   if(aEvent.type==SDL_MOUSEMOTION) {
+      constexpr float flAzimuthSensitivity=0.007F;
+      constexpr float flElevationSensitivity=0.005F;
+      if((aEvent.motion.state&SDL_BUTTON_LMASK)!=0U) {
+         pImplementation->aCamera.flAzimuth+=
+            static_cast<float>(aEvent.motion.xrel)*flAzimuthSensitivity;
+         pImplementation->aCamera.flElevation=std::clamp(
+            pImplementation->aCamera.flElevation-
+               static_cast<float>(aEvent.motion.yrel)*flElevationSensitivity,
+            -1.30F,1.30F);
+      }
+      if((aEvent.motion.state&SDL_BUTTON_RMASK)!=0U) {
+         pImplementation->aLight.flAzimuth+=
+            static_cast<float>(aEvent.motion.xrel)*flAzimuthSensitivity;
+         pImplementation->aLight.flElevation=std::clamp(
+            pImplementation->aLight.flElevation-
+               static_cast<float>(aEvent.motion.yrel)*flElevationSensitivity,
+            0.12F,1.42F);
+      }
       return;
    }
-
-   constexpr float flWheelStep = 0.55F;
-   constexpr float flMinimumDistance = 4.0F;
-   constexpr float flMaximumDistance = 16.0F;
-   float flWheelY = static_cast<float>(aEvent.wheel.y);
-
+   if(aEvent.type!=SDL_MOUSEWHEEL)
+      return;
+   constexpr float flWheelStep=0.55F;
+   float flWheelY=static_cast<float>(aEvent.wheel.y);
 #if SDL_VERSION_ATLEAST(2, 0, 4)
-   if (aEvent.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
-      flWheelY = -flWheelY;
-   }
+   if(aEvent.wheel.direction==SDL_MOUSEWHEEL_FLIPPED)
+      flWheelY=-flWheelY;
 #endif
-
-   pImplementation->aCamera.flRadius -= flWheelY * flWheelStep;
-   pImplementation->aCamera.flRadius = std::clamp(pImplementation->aCamera.flRadius,
-      flMinimumDistance, flMaximumDistance);
+   pImplementation->aCamera.flRadius=std::clamp(
+      pImplementation->aCamera.flRadius-flWheelY*flWheelStep,
+      4.0F,16.0F);
 }
 
 void LogoScene::Render(int const iDrawableWidth, int const iDrawableHeight) noexcept {
