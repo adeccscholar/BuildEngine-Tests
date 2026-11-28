@@ -709,3 +709,32 @@ changed by this GUI-only adaptation.
 
 **[not verified]** The new multi-context interactive path has not yet
 been compiled or visually accepted with BCC64X.
+
+## Benchmark raw evidence and external analysis (2026-11-28)
+
+A new suite run now preserves the individual Google Benchmark samples
+**after**, rather than inside, its timed loop. Each trial folder includes:
+
+| Evidence | Content |
+| --- | --- |
+| `google-benchmark.json` | Native Google Benchmark 1.10.0 JSON report |
+| `google-benchmark-framework.log` | Framework diagnostics |
+| `wall-samples.csv` | Every synchronized render wall duration, indexed by iteration |
+| `gpu-samples.csv` | Each available asynchronous GL timer result, indexed independently |
+| `directx-prism-diagnostic.log` | Renderer identity, stages and native check results |
+| `console.log` | Original supervised process output |
+
+The run root's `results.csv` now links to both raw sample files alongside
+its per-trial statistics, and `comparison.csv` retains the grouped
+median-of-medians and P95 summary. Asynchronous GPU and wall samples must
+**not** be assumed to share an iteration index. A missing GPU timer value
+must not be replaced by a wall sample.
+
+Example (from the tests repository root):
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=3 --benchmark-cases=stable-hardware
+~~~
+
+**[not verified]** The new CSV raw-sample export requires a new native BCC64X
+run. Earlier output folders are not retroactively populated.
