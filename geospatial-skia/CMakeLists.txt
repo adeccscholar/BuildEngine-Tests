@@ -8,11 +8,16 @@ adecc_package_current_root(OPENMP_PACKAGE llvm-openmp)
 adecc_package_current_root(FASTFLOAT_PACKAGE fast_float)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(GLEW_PACKAGE glew)
+adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
+adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 list(PREPEND CMAKE_PREFIX_PATH "${SKIA_PACKAGE}")
 find_package(Skia CONFIG REQUIRED)
 list(PREPEND CMAKE_PREFIX_PATH "${SDL2_PACKAGE}" "${GLEW_PACKAGE}")
 find_package(SDL2 CONFIG REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
+set(OpenGL_DIR "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/OpenGL")
+find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
 find_package(TBB CONFIG REQUIRED COMPONENTS tbb
    PATHS "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB"
    NO_DEFAULT_PATH)
@@ -44,8 +49,8 @@ target_link_options(geospatial_viewer PRIVATE "-Wl,--subsystem,windows")
 add_executable(geospatial_terrain WIN32 terrain_viewer.cpp)
 set_property(TARGET geospatial_terrain PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(geospatial_terrain PRIVATE cxx_std_23)
-target_compile_definitions(geospatial_terrain PRIVATE SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(geospatial_terrain PRIVATE geospatial_core SDL2::SDL2 GLEW::GLEW opengl32 shell32 user32)
+target_compile_definitions(geospatial_terrain PRIVATE SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX ADECC_MESA_OPENGL_DLL="${OpenGL_RUNTIME_DLL}")
+target_link_libraries(geospatial_terrain PRIVATE geospatial_core SDL2::SDL2 GLEW::GLEW OpenGL::OpenGL shell32 user32)
 target_link_options(geospatial_terrain PRIVATE "-Wl,--subsystem,windows")
 foreach(_id IN ITEMS zlib bzip2 brotli libjpeg-turbo libpng harfbuzz freetype)
    adecc_package_current_root(_root "${_id}")
@@ -54,10 +59,10 @@ endforeach()
 list(APPEND _runtime_roots "${SKIA_PACKAGE}" "${TBB_PACKAGE}" "${OPENMP_PACKAGE}")
 foreach(_target IN ITEMS geospatial_benchmark geospatial_viewer geospatial_terrain)
    if(_target STREQUAL "geospatial_terrain")
-      adecc_test_install(${_target}
-         PACKAGE_ROOTS ${_runtime_roots} "${SDL2_PACKAGE}" "${GLEW_PACKAGE}"
+      adecc_test_install(${_target} RUNTIME_CLOSURE
+         PACKAGE_ROOTS ${_runtime_roots} "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
          TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-         EXCLUDE_DLLS opengl32.dll)
+         DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
    else()
       adecc_test_install(${_target}
          PACKAGE_ROOTS ${_runtime_roots}
