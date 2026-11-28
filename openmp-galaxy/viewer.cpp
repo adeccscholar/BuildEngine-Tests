@@ -7,6 +7,7 @@
 #include "../graphics/common/OpenGLShowcase.h"
 #include "../graphics/common/ManagedMesaControls.h"
 #include "../graphics/common/MesaRuntime.h"
+#include "../graphics/common/MesaSelection.h"
 
 #include <windows.h>
 #include <algorithm>
