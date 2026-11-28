@@ -43,6 +43,12 @@ void RecordDiagnostic(std::string_view const svMessage) noexcept {
    }
    catch(...) {
    }
+#if defined(ADECC_PRISM_CLI)
+   // Real-time CLI diagnostics survive even when the Vulkan driver blocks.
+   std::fprintf(stderr,"%.*s\n",static_cast<int>(svMessage.size()),
+      svMessage.data());
+   std::fflush(stderr);
+#endif
 }
 
 /**
@@ -74,6 +80,99 @@ LONG WINAPI RecordNativeException(EXCEPTION_POINTERS* const pException) noexcept
    }
    return EXCEPTION_CONTINUE_SEARCH;
 }
+
+#if defined(ADECC_PRISM_CLI)
+/**
+\brief Executes one bounded, independently terminable CLI graphics test.
+\details Vulkan and Mesa driver calls may block synchronously, so a timeout in
+   the same GL thread cannot terminate a hung verification. The parent starts
+   the same console executable with a private child marker, streams its output
+   through the inherited command prompt, and waits with a fixed upper bound.
+   Only the isolated child creates the GL context. A timed-out child is
+   terminated, and the parent reports the last checkpoint from its file log.
+\param bBenchmark True for the longer fixed-workload benchmark run.
+\param bProbeVulkan True for the Vulkan ICD-only inventory.
+\returns Child exit status, or 124 for a timeout, or 125 for a launcher error.
+\throw Nothing intentionally; Win32 launch failures are printed directly.
+*/
+[[nodiscard]] int SuperviseGpuTest(bool const bBenchmark,
+   bool const bProbeVulkan) noexcept {
+   std::array<wchar_t,32768> arrExecutable {};
+   DWORD const uLength=GetModuleFileNameW(nullptr,arrExecutable.data(),
+      static_cast<DWORD>(arrExecutable.size()));
+   if(uLength==0 || uLength>=arrExecutable.size()) {
+      std::fprintf(stderr,
+         "SHOWCASE|SUPERVISOR|FAIL|GetModuleFileNameW error=%lu\n",
+         static_cast<unsigned long>(GetLastError()));
+      return 125;
+   }
+   std::wstring const strExecutable {arrExecutable.data(),uLength};
+   std::wstring strArguments {GetCommandLineW()};
+   strArguments+=L" --isolated-child";
+   STARTUPINFOW aStartup {};
+   aStartup.cb=sizeof(aStartup);
+   PROCESS_INFORMATION aChild {};
+   if(!CreateProcessW(strExecutable.c_str(),strArguments.data(),
+      nullptr,nullptr,FALSE,0,nullptr,nullptr,&aStartup,&aChild)) {
+      std::fprintf(stderr,
+         "SHOWCASE|SUPERVISOR|FAIL|CreateProcessW error=%lu\n",
+         static_cast<unsigned long>(GetLastError()));
+      return 125;
+   }
+   CloseHandle(aChild.hThread);
+   // A separate supervising process can observe a blocked driver operation.
+   // Ordinary GL verification gets one minute; the deterministic benchmark
+   // has more time for the managed Softpipe reference backend.
+   DWORD const uTimeoutMs=bProbeVulkan?30000UL:
+      bBenchmark?360000UL:60000UL;
+   std::fprintf(stderr,
+      "SHOWCASE|SUPERVISOR|START|pid=%lu timeout_ms=%lu\n",
+      static_cast<unsigned long>(aChild.dwProcessId),
+      static_cast<unsigned long>(uTimeoutMs));
+   std::fflush(stderr);
+   DWORD const uWait=WaitForSingleObject(aChild.hProcess,uTimeoutMs);
+   if(uWait==WAIT_TIMEOUT) {
+      std::fprintf(stderr,
+         "SHOWCASE|SUPERVISOR|TIMEOUT|pid=%lu timeout_ms=%lu "
+         "inspect=directx-prism-diagnostic.log\n",
+         static_cast<unsigned long>(aChild.dwProcessId),
+         static_cast<unsigned long>(uTimeoutMs));
+      std::fflush(stderr);
+      // The child has no independent helper subprocesses. A bounded second
+      // wait avoids hanging the supervisor on pathological kernel failures.
+      if(!TerminateProcess(aChild.hProcess,124UL))
+         std::fprintf(stderr,
+            "SHOWCASE|SUPERVISOR|TERMINATE_FAIL|error=%lu\n",
+            static_cast<unsigned long>(GetLastError()));
+      (void)WaitForSingleObject(aChild.hProcess,3000UL);
+      CloseHandle(aChild.hProcess);
+      RecordDiagnostic(
+         "SHOWCASE|SUPERVISOR|TIMEOUT|native operation exceeded deadline");
+      return 124;
+   }
+   if(uWait!=WAIT_OBJECT_0) {
+      std::fprintf(stderr,
+         "SHOWCASE|SUPERVISOR|WAIT_FAIL|error=%lu\n",
+         static_cast<unsigned long>(GetLastError()));
+      CloseHandle(aChild.hProcess);
+      return 125;
+   }
+   DWORD uExitCode {};
+   if(!GetExitCodeProcess(aChild.hProcess,&uExitCode)) {
+      std::fprintf(stderr,
+         "SHOWCASE|SUPERVISOR|EXITCODE_FAIL|error=%lu\n",
+         static_cast<unsigned long>(GetLastError()));
+      CloseHandle(aChild.hProcess);
+      return 125;
+   }
+   CloseHandle(aChild.hProcess);
+   std::fprintf(stderr,
+      "SHOWCASE|SUPERVISOR|EXIT|status=%lu\n",
+      static_cast<unsigned long>(uExitCode));
+   std::fflush(stderr);
+   return static_cast<int>(uExitCode);
+}
+#endif
 
 constexpr std::string_view svPrismShader = R"(#version 330 core
 in vec2 vUV;
@@ -580,12 +679,14 @@ int main(int const iArgc,char const* const* const pszArgv) {
       bool bBenchmark=false;
       bool bProbeGpu=false;
       bool bProbeVulkan=false;
+      bool bIsolatedChild=false;
       for(int i=1;i<iArgc;++i) {
          std::string_view const svArg {pszArgv[i]};
          if(svArg=="--verify") bVerify=true;
          else if(svArg=="--verify-gl") bVerifyGL=true;
          else if(svArg=="--probe-gpu") bProbeGpu=true;
          else if(svArg=="--probe-vulkan") bProbeVulkan=true;
+         else if(svArg=="--isolated-child") bIsolatedChild=true;
          else if(svArg=="--benchmark-gl") bBenchmark=true;
          else if(svArg.starts_with("--mesa-backend="))
             theDriver=tensor_nebula::ParseMesaBackend(
@@ -595,6 +696,11 @@ int main(int const iArgc,char const* const* const pszArgv) {
                svArg.substr(std::string_view{"--mesa-adapter="}.size()));
          else throw std::invalid_argument {"Unsupported DirectX Prism argument"};
       }
+#if defined(ADECC_PRISM_CLI)
+      // The supervisor never creates a Vulkan or OpenGL context.
+      if(!bIsolatedChild && (bVerifyGL||bBenchmark||bProbeGpu||bProbeVulkan))
+         return SuperviseGpuTest(bBenchmark,bProbeVulkan);
+#endif
       if(bVerify) {
          bool const bPassed=VerifyMath();
          RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bPassed?0:1));

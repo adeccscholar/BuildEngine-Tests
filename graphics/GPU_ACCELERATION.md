@@ -125,3 +125,21 @@ directx-prism-cli.exe --benchmark-gl, and inspect
 directx-prism-diagnostic.log if either fails. A successful Vulkan physical
 device inventory is not evidence that the Zink graphics pipeline is working.
 **[not verified]** Native Zink pipeline and GPU performance remain pending.
+
+
+### Bounded diagnostic execution for Zink startup
+
+A Vulkan loader and ICD inventory can succeed while Mesa Zink's OpenGL context
+blocks during SDL/WGL creation or GPU command submission. The diagnostic CLI
+now runs graphics verification in an isolated child process, streams flushed
+SHOWCASE checkpoints, and terminates a stalled child with exit code 124.
+The parent performs no GL work. The implementation uses native Win32 process
+handles and waits, not std::thread, std::async, external scripting or an SDK
+driver substitution. The GUI showcase is unchanged.
+
+The first recommended Zink graphics test is --probe-gpu on
+directx-prism-cli.exe: a real 16 x 16 GLSL draw/readback with detailed
+context and GPU synchronization checkpoints. A failure in the context cannot
+be fixed by changing GPU benchmark statistics. Read the last incomplete
+SHOWCASE|GL_STARTUP / SHOWCASE|PROBE step from the diagnostic log.
+**[not verified]** These changes have not been run on the target Windows host.

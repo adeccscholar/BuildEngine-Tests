@@ -161,3 +161,43 @@ in the same working directory.
 
 **[not verified]** Native BCC64X compile and Zink/GL runtime execution
 must be checked on the development machine.
+
+
+## Bounded Zink diagnostics when the console appears frozen
+
+The companion directx-prism-cli.exe now supervises its GPU checks in a separate
+**native Windows child process**. The supervisor never enters SDL/WGL or Vulkan.
+Every native startup checkpoint is immediately written to stderr and flushed,
+while the child also writes directx-prism-diagnostic.log. The last
+SHOWCASE|GL_STARTUP|...|begin message without a matching |ok identifies the
+operation that is still blocked. This is diagnostic evidence, not proof of an
+upstream driver defect.
+
+Verification has a 60-second process deadline, Vulkan-only device enumeration
+has 30 seconds, and the 200-sample graphics benchmark has 360 seconds to allow
+the CPU Softpipe reference path. On timeout the supervisor terminates the
+isolated process, records SHOWCASE|SUPERVISOR|TIMEOUT and returns exit code 124.
+Launcher failures return 125. These limits bound the console test rather than
+the interactive GUI. They do not replace the exact GPU timing protocol.
+
+Run these from the BuildEngine-Tests root, after rebuilding and installing the
+new CLI executable:
+
+~~~bat
+cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+cmake --install ../build/Test/directx-prism/Release/cmake
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-gpu --mesa-backend=zink --mesa-adapter=auto
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+The small 16 x 16 shader/readback probe is the first independent graphics
+checkpoint. Only proceed to --verify-gl and --benchmark-gl when the initial
+GPU probe succeeds. To inspect a currently running unmodified test, open a
+second command prompt in the same tests directory and read
+directx-prism-diagnostic.log without launching another instance.
+Do not delete, replace or download arbitrary Vulkan driver DLLs from elsewhere.
+
+**[not verified]** The supervised CLI and native Zink graphics context require
+BCC64X Release acceptance. The prior Vulkan ICD enumeration succeeded on
+Intel and NVIDIA, but no actual Zink rendering result has yet been supplied.

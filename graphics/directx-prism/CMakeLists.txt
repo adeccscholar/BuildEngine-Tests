@@ -72,6 +72,7 @@ target_link_options(directx-prism PRIVATE "-Wl,--subsystem,windows")
 _adecc_configure_directx_prism(directx-prism)
 
 add_executable(directx-prism-cli main.cpp)
+target_compile_definitions(directx-prism-cli PRIVATE ADECC_PRISM_CLI=1)
 _adecc_configure_directx_prism(directx-prism-cli)
 
 # Refuse an incomplete installed benchmark runtime.
