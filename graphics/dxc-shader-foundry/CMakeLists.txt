@@ -5,6 +5,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/BuildEngineTests.cmake")
 include(CTest)
 
 adecc_package_current_root(DXC_PACKAGE dxc)
+adecc_package_current_root(TBB_PACKAGE onetbb)
 adecc_package_current_root(SPIRV_PACKAGE spirv-tools)
 adecc_package_current_root(IMGUI_PACKAGE imgui)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
@@ -19,6 +20,8 @@ set(GLEW_DIR "${GLEW_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/GLEW"
 find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
 find_package(GLEW CONFIG REQUIRED PATHS "${GLEW_DIR}" NO_DEFAULT_PATH)
 find_package(SDL2 CONFIG REQUIRED PATHS "${SDL2_PACKAGE}" NO_DEFAULT_PATH)
+set(TBB_DIR "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
+find_package(TBB 2023.2 CONFIG REQUIRED PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 if(NOT EXISTS "${OPENGL_RUNTIME_DLL}" OR NOT EXISTS "${OPENGL_GALLIUM_DLL}")
    message(FATAL_ERROR "Managed Mesa OpenGL and Gallium WGL runtimes required")
 endif()
@@ -43,10 +46,10 @@ add_executable(dxc-shader-foundry WIN32 main.cpp)
 set_target_properties(dxc-shader-foundry PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF CXX_SCAN_FOR_MODULES OFF)
 target_compile_definitions(dxc-shader-foundry PRIVATE SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX ADECC_MESA_OPENGL_DLL="${OpenGL_RUNTIME_DLL}" ADECC_DXC_RUNTIME_DLL="${_dxc}")
 target_include_directories(dxc-shader-foundry PRIVATE "${DXC_PACKAGE}/include" "${IMGUI_PACKAGE}/include" "${GLEW_PACKAGE}/include" "${OPENGL_PACKAGE}/include" "${SDL2_PACKAGE}/include/SDL2")
-target_link_libraries(dxc-shader-foundry PRIVATE "${_imgui}" "${_backend}" SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
+target_link_libraries(dxc-shader-foundry PRIVATE "${_imgui}" "${_backend}" SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW TBB::tbb)
 target_link_options(dxc-shader-foundry PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(dxc-shader-foundry RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${DXC_PACKAGE}" "${SPIRV_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
+   PACKAGE_ROOTS "${DXC_PACKAGE}" "${SPIRV_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${TBB_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
    DYNAMIC_DLLS dxcompiler.dll opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
