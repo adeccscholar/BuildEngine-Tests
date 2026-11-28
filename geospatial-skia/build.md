@@ -1,49 +1,118 @@
-# Build — Geospatial and Skia
+# GeoSpatial Density Observatory — Build and acceptance
 
-Run from the BuildEngine-Tests root in the RAD Studio 13 Developer Command Prompt:
+## Managed toolchain and separation of duties
 
-```bat
-cmake -P bootstrap/Bootstrap.cmake
-```
+Use the BuildEngine-provisioned **BCC64X/Clang 20.1.7**,
+**CMake/Ninja**, and exclusively managed shared DLL packages.
+The original **Win32/Skia 2D viewer** and numerical benchmark
+continue to exist. Only the Mesa/SDL2 **3D terrain**
+viewer has been redesigned with official Dear ImGui.
 
-```bat
+From `D:\local\embarcadero\test_v3\tests`:
+
+~~~bat
 cmake -S geospatial-skia -B ../build/Test/geospatial-skia/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/geospatial-skia/Release
-```
-
-```bat
-cmake --build ../build/Test/geospatial-skia/Release/cmake
-```
-
-```bat
-cmake --install ../build/Test/geospatial-skia/Release/cmake
-```
-
-```bat
+cmake --build ../build/Test/geospatial-skia/Release/cmake --parallel 4
 ctest --test-dir ../build/Test/geospatial-skia/Release/cmake --output-on-failure
-```
+cmake --install ../build/Test/geospatial-skia/Release/cmake
+~~~
 
-Use independent Debug paths and switch both configuration settings to Debug. Ensure the BuildEngine package catalog and DLL staging are available; CTest may report zero tests when only an interactive viewer is defined.
+The first new CTest requires **no external dataset and
+no graphics desktop**. It uses an explicitly synthetic,
+deterministic 48,000-point, five-cluster input and
+verifies identical serial/OpenMP Gaussian heights,
+valid unit normals, a 256 × 192 mesh and real
+oneTBB asynchronous snapshot publication. Required
+diagnostic prefixes:
 
-## Launch individual applications
+~~~text
+SHOWCASE|CHECK|geo-synthetic-serial|PASS
+SHOWCASE|CHECK|geo-async-openmp|PASS
+SHOWCASE|RESULT|PASS
+~~~
 
-**geospatial_benchmark:** Geospatial calculation and raster benchmark.
+These are **expected**, not asserted results. The
+existing geospatial_benchmark still requires an
+operator-supplied flat or hierarchical CompareTest
+address dataset; it does not invent input files.
+Running `ctest -N` shows which tests were registered.
 
-```bat
-..\build\Test\geospatial-skia\Release\geospatial_benchmark.exe
-```
+## Launch the redesigned 3D terrain
 
-**geospatial_viewer:** Interactive native Win32/Skia 2D address-point, density and relief view.
+~~~bat
+..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
+..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=d3d12 --mesa-adapter=intel
+..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=zink
+..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=softpipe
+~~~
 
-```bat
+Starting without a data path shows the conspicuously
+labeled synthetic demonstration, **not** an address
+distribution or measured geographic height. A real
+flat CSV input may be passed after the backend arguments
+or loaded through **Open address file**.
+**Open hierarchy** selects the root directory of
+genuine CompareTest street data. The renderer
+never downloads geographic records.
+
+For genuine input, launch for example:
+
+~~~bat
+..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=d3d12 --mesa-adapter=nvidia D:\path\to\input.dat
+~~~
+
+The path above is a placeholder, not a claimed
+existing file; replace it with an actual accessible
+local dataset.
+
+### Visual interaction and verification matrix
+
+| Feature | Expected observation |
+| --- | --- |
+| Three-stroke menu | Right sidebar hides/restores; the 3D viewport expands |
+| Input provenance | Synthetic demo is clearly labeled; loading real file changes the label and totals |
+| Left-drag in image | Rotates terrain yaw/pitch without affecting UI sliders |
+| Right-drag in image | Pans camera |
+| Mouse wheel | Zooms only inside the actual 3D viewport |
+| Gaussian sigma | Rebuilds actual geospatial density and alters rendered hills |
+| Compute method | Serial/oneTBB/OpenMP are selectable and produce the same density |
+| Visual height | Changes shader height only, not CPU density normalization |
+| Iso-density contours | Real GLSL lines follow the normalized density field, without CPU reprocessing |
+| Palette | Changes colors without modifying input counts |
+| Light and fog | Changes directional shading, haze and exposure only |
+| Wireframe | Shows actual 97,410 triangle edges |
+| Native GPU scaling | D3D12/Zink render at 100%, 150%, 200% of the DPI-adjusted viewport, 4096 max per axis |
+| Softpipe | Renders a genuine at-most-320×180 preview while preserving full CPU data resolution |
+| Timer | Caption/sidepanel report completed OpenGL GPU-pass rolling mean separately from CPU Gaussian time |
+| F1/F11 | Native About and fullscreen |
+| Shutdown | No outstanding oneTBB worker may outlive UI/data state |
+
+**The separate original Skia viewer remains unchanged:**
+
+~~~bat
 ..\build\Test\geospatial-skia\Release\geospatial_viewer.exe
-```
+~~~
 
-**geospatial_terrain:** Interactive SDL2/OpenGL synthetic address-density terrain.
+Its controls remain Ctrl+O for flat input, Ctrl+D for
+hierarchical street input, 1/2/3 for points/density/relief,
+S/T/P for serial/TBB/OpenMP, wheel for pointer-centered zoom,
+left-drag for pan, and 0 to reset. The classic
+`geospatial_benchmark.exe` continues to validate
+real input externally.
 
-```bat
-..\build\Test\geospatial-skia\Release\geospatial_terrain.exe
-```
+### Acceptance and hardware integrity
 
-### Controls
+Confirm the sidebar's actual `GL_RENDERER`
+string: requesting NVIDIA/D3D12 or Zink does not
+prove an accelerated device was created. Intel Zink
+may still have a device-startup problem, as separately
+observed in DirectX Prism. If measuring performance,
+compare equal vertex counts, framebuffer dimensions,
+smoothing sigma, selected driver and visual effects.
+The software preview and supersampled hardware paths
+have **different pixel workloads**.
 
-2D Skia viewer: Ctrl+O opens flat address data, Ctrl+D opens street data/hierarchy, 1/2/3 selects point/density/relief view; S/T/P selects serial/oneTBB/OpenMP; +/- changes cell size; wheel zooms around pointer, left-drag pans, 0 resets extent. 3D terrain viewer: F opens file, D opens directory, L reloads, drag-and-drop changes source, left-drag rotates, wheel zooms, 1/2/3 selects top/side/oblique view and Esc exits. Synthetic elevations describe address density, not physical terrain.
+**[not verified]** New code and CMake definitions
+have been committed but native BCC64X compilation,
+headless CTest and real desktop GPU image remain
+to be checked on the development workstation.
