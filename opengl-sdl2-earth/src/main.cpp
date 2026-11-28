@@ -319,10 +319,6 @@ void AddUiRectangle(std::vector<UiVertex>& vecVertices, UiRectangle const& aRect
  \throw Nichts.
  */
 std::array<std::uint8_t, 7> GlyphRows(char chCharacter) noexcept {
-   if ((chCharacter >= 'a') && (chCharacter <= 'z')) {
-      chCharacter = static_cast<char>(chCharacter - 'a' + 'A');
-   }
-
    switch (chCharacter) {
    case 'A': return { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
    case 'B': return { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E };
@@ -368,7 +364,38 @@ std::array<std::uint8_t, 7> GlyphRows(char chCharacter) noexcept {
    case '-': return { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 };
    case '(': return { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 };
    case ')': return { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 };
-   default:  return { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+   case 'a': return { 0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F };
+   case 'b': return { 0x10, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x1E };
+   case 'c': return { 0x00, 0x00, 0x0F, 0x10, 0x10, 0x10, 0x0F };
+   case 'd': return { 0x01, 0x01, 0x0F, 0x11, 0x11, 0x11, 0x0F };
+   case 'e': return { 0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E };
+   case 'f': return { 0x06, 0x09, 0x08, 0x1C, 0x08, 0x08, 0x08 };
+   case 'g': return { 0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x0E };
+   case 'h': return { 0x10, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x11 };
+   case 'i': return { 0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E };
+   case 'j': return { 0x02, 0x00, 0x06, 0x02, 0x02, 0x12, 0x0C };
+   case 'k': return { 0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12 };
+   case 'l': return { 0x0C, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E };
+   case 'm': return { 0x00, 0x00, 0x1A, 0x15, 0x15, 0x15, 0x15 };
+   case 'n': return { 0x00, 0x00, 0x1E, 0x11, 0x11, 0x11, 0x11 };
+   case 'o': return { 0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E };
+   case 'p': return { 0x00, 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10 };
+   case 'q': return { 0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x01 };
+   case 'r': return { 0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10 };
+   case 's': return { 0x00, 0x00, 0x0F, 0x10, 0x0E, 0x01, 0x1E };
+   case 't': return { 0x08, 0x08, 0x1E, 0x08, 0x08, 0x09, 0x06 };
+   case 'u': return { 0x00, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0D };
+   case 'v': return { 0x00, 0x00, 0x11, 0x11, 0x11, 0x0A, 0x04 };
+   case 'w': return { 0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0A };
+   case 'x': return { 0x00, 0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11 };
+   case 'y': return { 0x00, 0x11, 0x11, 0x11, 0x0F, 0x01, 0x0E };
+   case 'z': return { 0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F };
+   case ' ': return { 0,0,0,0,0,0,0 };
+   case '+': return { 0x00,0x04,0x04,0x1F,0x04,0x04,0x00 };
+   case '=': return { 0x00,0x1F,0x00,0x1F,0x00,0x00,0x00 };
+   case ',': return { 0,0,0,0,0x06,0x04,0x08 };
+   case '_': return { 0,0,0,0,0,0,0x1F };
+   default:  return { 0, 0, 0, 0, 0, 0, 0 };
    }
 }
 
@@ -387,7 +414,7 @@ std::array<std::uint8_t, 7> GlyphRows(char chCharacter) noexcept {
  \returns Nichts.
  \throw Nichts.
  */
-void AddUiText(std::vector<UiVertex>& vecVertices, std::string_view const svText,
+void AddUiTextPixels(std::vector<UiVertex>& vecVertices, std::string_view const svText,
    float flX, float const flY, float const flPixelSize,
    float const flRed, float const flGreen, float const flBlue, float const flAlpha) {
    for (char const chCharacter : svText) {
@@ -414,6 +441,32 @@ void AddUiText(std::vector<UiVertex>& vecVertices, std::string_view const svText
 
       flX += flPixelSize * 6.0F;
    }
+}
+
+/**
+\brief Draws crisp mixed-case glyphs with a 1-pixel soft dark shadow.
+\details The existing 5x7 glyphs retain their native OpenGL triangle
+   pipeline. Real lower-case forms and explicit dark outlines improve
+   legibility without introducing fonts or new runtime dependencies.
+\param vecVertices Destination UI vertex sequence.
+\param svText Text to draw.
+\param flX Left logical pixel coordinate.
+\param flY Top logical pixel coordinate.
+\param flPixelSize Glyph pixel scale.
+\param flRed Linear UI red component.
+\param flGreen Linear UI green component.
+\param flBlue Linear UI blue component.
+\param flAlpha UI opacity.
+\returns Nothing.
+\throw std::bad_alloc On vertex allocation failure.
+*/
+void AddUiText(std::vector<UiVertex>& vecVertices,std::string_view const svText,
+   float const flX,float const flY,float const flPixelSize,
+   float const flRed,float const flGreen,float const flBlue,float const flAlpha) {
+   AddUiTextPixels(vecVertices,svText,flX+1.0F,flY+1.0F,
+      flPixelSize,0.0F,0.015F,0.04F,flAlpha*0.78F);
+   AddUiTextPixels(vecVertices,svText,flX,flY,flPixelSize,
+      flRed,flGreen,flBlue,flAlpha);
 }
 
 /**
@@ -512,20 +565,25 @@ void DrawUi(GLuint const uProgram, UiBuffer const& aBuffer,
 
    vecVertices.reserve(9000U);
 
-   AddUiRectangle(vecVertices, aPanel, 0.035F, 0.045F, 0.060F, 0.82F);
+   // Higher-contrast layered HUD with a slender cyan status accent.
+   AddUiRectangle(vecVertices,{16.0F,16.0F,654.0F,150.0F},
+      0.005F,0.016F,0.038F,0.55F);
+   AddUiRectangle(vecVertices,aPanel,0.018F,0.041F,0.076F,0.88F);
+   AddUiRectangle(vecVertices,{18.0F,18.0F,3.0F,146.0F},
+      0.14F,0.83F,0.93F,0.98F);
    AddModeButton(vecVertices, aLogoButton, "Logo", aMode == DemoMode::Logo);
    AddModeButton(vecVertices, aEarthDayButton, "Earth (Day)", aMode == DemoMode::EarthDay);
    AddModeButton(vecVertices, aEarthNightButton, "Earth (Night)", aMode == DemoMode::EarthNight);
 
-   AddUiText(vecVertices, "Demoprogramm OpenGL mit Shader und Licht",
-      34.0F, 32.0F, 1.65F, 0.94F, 0.96F, 1.0F, 1.0F);
+   AddUiText(vecVertices,"EARTH / OPENGL EXPLORER",
+      34.0F,32.0F,2.0F,0.92F,0.97F,1.0F,1.0F);
 
    if (aMode == DemoMode::Logo) {
-      AddUiText(vecVertices, "Logo Kamera: LEFT/RIGHT drehen  UP/DOWN neigen",
+      AddUiText(vecVertices, "Camera: left drag / arrows | Wheel: zoom",
          34.0F, 56.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
-      AddUiText(vecVertices, "Logo Licht: HOME/END drehen  PAGEUP/PAGEDOWN Hoehe",
+      AddUiText(vecVertices, "Light: right drag / Home End PgUp PgDn",
          34.0F, 73.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
-      AddUiText(vecVertices, "Logo Abstand: + / - oder Mausrad",
+      AddUiText(vecVertices, "Logo: metallic shader / projected shadow",
          34.0F, 90.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
 
       float const flCreditY = static_cast<float>((std::max)(iWindowHeight - 28, 4));
@@ -533,11 +591,11 @@ void DrawUi(GLuint const uProgram, UiBuffer const& aBuffer,
          22.0F, flCreditY, 1.35F, 0.86F, 0.89F, 0.94F, 0.58F);
       }
    else {
-      AddUiText(vecVertices, "Earth Licht: LEFT/RIGHT drehen  UP/DOWN neigen",
+      AddUiText(vecVertices, "Camera: left drag | Light: right drag",
          34.0F, 56.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
-      AddUiText(vecVertices, "Earth Kamera: POS1/END links/rechts verschieben",
+      AddUiText(vecVertices, "Light: arrows | Camera pan: Home End",
          34.0F, 73.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
-      AddUiText(vecVertices, "Earth Abstand: + / - oder Mausrad",
+      AddUiText(vecVertices, "Zoom: mouse wheel | F8: GPU quality",
          34.0F, 90.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
 
       float const flSourceY = static_cast<float>((std::max)(iWindowHeight - 43, 4));
@@ -548,8 +606,8 @@ void DrawUi(GLuint const uProgram, UiBuffer const& aBuffer,
          22.0F, flLicenseY, 1.10F, 0.86F, 0.89F, 0.94F, 0.62F);
       }
 
-   AddUiText(vecVertices, "F8: GPU SCALE  ESC: Ende",
-      500.0F, 90.0F, 1.25F, 0.82F, 0.86F, 0.92F, 1.0F);
+   AddUiText(vecVertices,"F1 ABOUT  F11 FULLSCREEN",
+      466.0F,104.0F,1.1F,0.62F,0.82F,0.90F,1.0F);
 
    glDisable(GL_DEPTH_TEST);
    glDisable(GL_CULL_FACE);
