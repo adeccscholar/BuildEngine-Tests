@@ -6,8 +6,8 @@ namespace adecc::graphics {
 \brief Stateful, shared Dear ImGui backend controls.
 \details Selection is applied by a new process, never by replacing the active
    OpenGL function table or modifying an existing SDL/WGL context. The current
-   managed Mesa package enables softpipe and d3d12 only. Zink remains visible
-   as an unavailable future option and cannot be launched.
+   managed Mesa package enables softpipe and d3d12 only. Zink is enabled when its managed Vulkan Loader DLL is staged and exposes
+   a Vulkan entrypoint. The actual GPU and Vulkan ICD require verification.
 */
 class MesaBackendControls final {
    tensor_nebula::MesaDriver const theActiveDriver;
@@ -42,13 +42,15 @@ public:
       static constexpr std::array<char const*,3> arrChoices {
          "Softpipe / CPU reference",
          "D3D12 / GPU (Mesa)",
-         "Zink / Vulkan (not built)"
+         "Zink / Vulkan (experimental)"
       };
       ImGui::Combo("OpenGL backend",&iRequestedDriver,
          arrChoices.data(),static_cast<int>(arrChoices.size()));
       if(iRequestedDriver==static_cast<int>(tensor_nebula::MesaDriver::zink)) {
+         iRequestedAdapter=static_cast<int>(
+            tensor_nebula::PreferredAdapter::automatic);
          ImGui::TextDisabled(
-            "Zink unavailable: managed Mesa 26.2.1 was built without Zink.");
+            "Zink: automatic Vulkan device only; confirm GL_RENDERER.");
       }
       static constexpr std::array<char const*,3> arrAdapters {
          "Automatic", "Intel", "NVIDIA"
@@ -63,12 +65,7 @@ public:
          iRequestedAdapter!=static_cast<int>(theActiveAdapter);
       if(bChanged) {
          ImGui::TextDisabled("Switching backend requires a new process.");
-         if(iRequestedDriver==static_cast<int>(tensor_nebula::MesaDriver::zink)) {
-            ImGui::BeginDisabled();
-            ImGui::Button("Apply backend and restart");
-            ImGui::EndDisabled();
-         }
-         else if(ImGui::Button("Apply backend and restart"))
+         if(ImGui::Button("Apply backend and restart"))
             return LaunchMesaSelection(
                static_cast<tensor_nebula::MesaDriver>(iRequestedDriver),
                static_cast<tensor_nebula::PreferredAdapter>(iRequestedAdapter));
