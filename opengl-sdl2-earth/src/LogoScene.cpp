@@ -533,7 +533,10 @@ void main() {
    vec3 aEdgeReflection = aHighlightColor * aFresnel * flEdgeStrength;
    vec3 aFinalColor = aAmbientColor + aDiffuseColor + aMetalBodyColor + aSpecularColor + aEdgeReflection;
 
-   aColor = vec4(min(aFinalColor, vec3(1.0)), 1.0);
+   // Gentle filmic compression retains metallic highlight detail
+   // instead of abruptly clipping all channels at intensity 1.0.
+   vec3 aToneMapped=vec3(1.0)-exp(-max(aFinalColor,vec3(0.0))*1.08);
+   aColor=vec4(pow(aToneMapped,vec3(1.0/2.2)),1.0);
 }
 )GLSL";
 
