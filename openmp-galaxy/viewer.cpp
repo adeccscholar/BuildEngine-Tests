@@ -286,11 +286,8 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR const pszArgs,int) {
             fps,stepsPerSecond,averageMs,bodiesPerSecond/1000000.0,
             gpuRenderer.c_str(),galaxy.stars.size(),threads,simulationSpeed,
             paused?"PAUSED":ScheduleName(schedule));
-         std::string const strCaption=std::string(title)+
-            std::format(" | {} GPU pass {:.3f} ms",
-               aSelection.theDriver==tensor_nebula::MesaDriver::d3d12?
-                  "D3D12":"Softpipe",*pGpuTimer);
-         SDL_SetWindowTitle(window,strCaption.c_str());
+         adecc::graphics::UpdateGpuCaption(window,std::string_view{title},
+            aSelection.theDriver,*pGpuTimer);
          frameCount=0;
          stepCount=0;
          stepMilliseconds=0.0;
