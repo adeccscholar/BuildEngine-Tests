@@ -753,7 +753,7 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
          aGpuTimer.End();
       adecc::graphics::UpdateGpuCaption(pWindow.get(),
          "OpenGL SDL2 Earth / Shader Demo",aSelection.theDriver,
-         aGpuTimer.LastMilliseconds());
+         aGpuTimer);
       Uint64 const uSwapBegin = SDL_GetPerformanceCounter();
       SDL_GL_SwapWindow(pWindow.get());
       Uint64 const uSwapEnd = SDL_GetPerformanceCounter();
