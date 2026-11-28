@@ -8,6 +8,222 @@ A rotating, iridescent vault of refracted rings illustrates the journey from cod
 
 **There are two explicitly different pipelines:** the real native HLSL → DXIL compiler test and the separate real OpenGL → GLSL animation. The DXIL blob is *not* represented as having been executed by the OpenGL shader. A later pure Direct3D 12 showcase can consume native DXIL through a D3D12 command queue and pipeline-state object; that is not asserted here.
 
+## Mathematical background: compiler experiment versus rendered scene
+
+Shader Foundry has **two intentionally independent mathematical programs**.
+The managed DXC compiler translates an embedded HLSL compute shader into
+Shader Model 6.0 DXIL. A separately authored GLSL 3.30 fragment shader
+creates the animated image using the managed Mesa OpenGL implementation.
+The DXIL object is **not dispatched or displayed** by this application.
+Consequently, the DXC compiler result and OpenGL visual result must be
+evaluated separately.
+
+### HLSL: radial wave texture (DXIL compilation only)
+
+The HLSL source declares `RWTexture2D<float4> Destination : register(u0)`
+and a thread-group shape of `[numthreads(8,8,1)]`. Its entry point
+receives a global `SV_DispatchThreadID`. For a hypothetical
+1024 × 576 output image, each pixel with integer coordinates
+\((i,j)\) is evaluated at its center:
+
+\[
+u=\frac{i+0.5}{1024},\qquad
+v=\frac{j+0.5}{576},\qquad
+\rho=\sqrt{(2u-1)^2+(2v-1)^2}.
+\]
+
+The radial intensity is a cosine wave whose values remain within
+the unit interval:
+
+\[
+w(u,v)=0.5+0.5\cos(36\rho),\qquad 0\le w\le1.
+\]
+
+Each thread would write the following RGBA result:
+
+\[
+\mathrm{Destination}[i,j]=(w(u,v),\ u,\ v,\ 1).
+\]
+
+The red channel would form concentric bright and dark rings, while the
+green and blue channels would encode the horizontal and vertical
+coordinates. The HLSL shader contains no time-dependent animation.
+For this image size the theoretical D3D12 dispatch would be
+`Dispatch(128, 72, 1)`, as 1024 and 576 are divisible by
+the 8 × 8 thread-group dimensions. **Shader Foundry does not create a
+D3D12 compute pipeline or perform this dispatch.** The calculation is
+specified by HLSL source but not executed in this application.
+
+The native verification loads the managed `dxcompiler.dll`, creates
+`IDxcCompiler3`, compiles UTF-8 HLSL using
+`-E main -T cs_6_0`, checks the DXC result status, and retrieves
+`DXC_OUT_OBJECT`. An object longer than 64 bytes is required.
+The displayed compile duration measures only the
+`IDxcCompiler3::Compile` invocation with a steady clock.
+Neither DXIL numerical output nor GPU execution time is measured.
+No generated DXIL file is written by the current implementation.
+
+### GLSL: a periodic illuminated torus and sphere
+
+The actual image is generated pixel by pixel using an OpenGL 3.3
+fragment shader. It renders repeated, corrugated torus-like structures,
+a central spherical component, spectral colors and luminous halos.
+The light effects are procedural: they do not implement physical
+refraction or a physically based participating medium.
+
+For the pixel position \((x_f,y_f)\) in an offscreen framebuffer of
+width \(W\) and height \(H\), the shader defines the aspect-corrected
+ray coordinates and a fixed camera:
+
+\[
+\mathbf u=\frac{(x_f,y_f)-(W/2,H/2)}{\max(H,1)},\quad
+\mathbf r_o=(0,0,4.9),\quad
+\mathbf r_d=\frac{(u_x,u_y,-1.6)}
+{\sqrt{u_x^2+u_y^2+1.6^2}}.
+\]
+
+Each sampled scene point undergoes two coordinate-plane rotations,
+exactly as implemented by `p.xz *= turn(uOrbit + 0.2*uTime)`
+and `p.xy *= turn(0.12*uTime)`. With \(\mathbf p'\)
+denoting the rotated point, the shader applies periodic wrapping:
+
+\[
+\mathbf q=\operatorname{mod}(\mathbf p'+2.6,\ 5.2)-2.6.
+\]
+
+The `mod` operation is componentwise. The local torus has major
+radius 1.15 and tube radius 0.13, with signed-distance approximation
+
+\[
+d_T(\mathbf q)=
+\sqrt{\left(\sqrt{q_x^2+q_y^2}-1.15\right)^2+q_z^2}-0.13.
+\]
+
+Its angular ripples have amplitude 0.045 and a 12-fold frequency.
+A sphere with radius 0.35 is combined with the torus using the
+minimum of their distances:
+
+\[
+\begin{aligned}
+d_R(\mathbf q,t)&=
+0.045\sin\left(12\operatorname{atan2}(q_y,q_x)+t\right),\\
+d_S(\mathbf q)&=\|\mathbf q\|-0.35,\\
+d_{\mathrm{world}}(\mathbf q,t)&=
+\min\left(d_T(\mathbf q)+d_R(\mathbf q,t),\ d_S(\mathbf q)\right).
+\end{aligned}
+\]
+
+This is not a globally exact signed-distance field after the ripples
+and periodic wrapping. It is a **distance approximation** used for
+the visual ray marcher.
+
+### Ray marching, visible geometry and lighting
+
+For each pixel the shader starts at \(\ell_0=0\), evaluates
+\(\mathbf p_k=\mathbf r_o+\ell_k\mathbf r_d\), and advances by
+
+\[
+\ell_{k+1}=\ell_k+
+\max\left(0.025,\ 0.70\left|
+d_{\mathrm{world}}(\mathbf p_k,t)\right|\right).
+\]
+
+The loop performs **at most 82 iterations**. It stops on a surface hit
+when \(\left|d_{\mathrm{world}}\right|<0.008\), or when the
+accumulated ray distance exceeds 13. The 0.70 scaling and minimum
+0.025 step are implementation details; they are not an analytical
+guarantee of perfect intersection for a modified distance function.
+
+At a hit the surface normal is approximated by central differences
+with \(\varepsilon=0.003\). For the x component:
+
+\[
+(\nabla_\varepsilon d)_x =
+d(\mathbf p+\varepsilon\mathbf e_x)-
+d(\mathbf p-\varepsilon\mathbf e_x),\qquad
+\mathbf n=\frac{\nabla_\varepsilon d}
+{\|\nabla_\varepsilon d\|}.
+\]
+
+The analogous y and z differences form the other components.
+The common factor \(1/(2\varepsilon)\) is omitted because the
+result is normalized. Diffuse-style light intensity is
+
+\[
+L=0.28+0.72\left|
+\mathbf n\cdot
+\frac{(-0.7,\,0.5,\,1)}{\|(-0.7,\,0.5,\,1)\|}
+\right|.
+\]
+
+The absolute value intentionally produces two-sided artistic
+illumination, not one-sided physical Lambertian lighting.
+
+### Spectral color, halo and tone mapping
+
+Each ray-marching sample accumulates an exponentially weighted glow.
+For the source's three-channel phase vector
+\(\boldsymbol\phi=(0.4,2.0,4.5)\) and the user-selected
+energy \(E=\texttt{uComplexity}\), the exact contribution is
+
+\[
+\begin{aligned}
+\mathbf s(\ell,t)&=
+0.5+0.5\cos(\boldsymbol\phi+0.3\ell+0.23t),\\
+\Delta\mathbf c_{\mathrm{glow}}&=
+e^{-18|d_{\mathrm{world}}|}
+\,\mathbf s(\ell,t)\,(0.007+0.013E).
+\end{aligned}
+\]
+
+Cosine operates componentwise, producing separate red, green and blue
+phases. At a detected surface, another spectral term is added:
+
+\[
+\Delta\mathbf c_{\mathrm{surface}}=
+L\left[0.5+0.5\cos\left(
+(0.4,2.4,4.5)+0.35\ell+0.3t\right)\right].
+\]
+
+The shader starts with a dark-blue background
+\(\mathbf c_0=(0.002,0.006,0.03)\) and applies componentwise tone
+mapping after accumulating the samples:
+
+\[
+\mathbf c_{\mathrm{display}}=
+\left(1-e^{-1.5\mathbf c}\right)^{0.87},
+\qquad \alpha=1.
+\]
+
+The result should be an animated field of luminous, ribbed rings and
+small spherical forms against a mostly dark background. The halo is
+artistic distance-weighted light accumulation, not a simulation
+of transparent optical glass.
+
+### Interactive controls and what they actually change
+
+| User interface | GLSL uniform | Mathematical effect |
+| --- | --- | --- |
+| **Geometry energy** (0.2 to 1.0) | `uComplexity` | Increases the coefficient of accumulated halo radiance; it does **not** change torus radius, ripple count or ray-march iterations |
+| **Orbit angle** (-3.14 to 3.14) | `uOrbit` | Rotates scene sampling in the XZ plane; the camera origin itself remains fixed |
+| **Animation** | `uTime` | Alters scene rotations, corrugation phase and spectral color phases |
+| **Mesa backend** | Selected before WGL creation | Changes how the independent GLSL image is rendered, without changing the HLSL source or DXC compiler output |
+
+The GLSL program runs up to 82 distance evaluations per visible pixel
+and may evaluate the scene again for surface normals. This makes
+software ray marching costly at large resolutions. The interactive
+Softpipe adaptation uses a oneTBB-scheduled shared WGL context and a
+**160 × 90** preview; D3D12/Zink and `--verify-gl` retain
+their original rendering path. The window caption shows the arithmetic
+mean of up to 64 *completed* OpenGL timer-query passes, not compilation
+latency or a complete CPU-plus-GPU frame time.
+
+**Visual acceptance:** a persistently black scene is not expected.
+The HLSL compile test, correct OpenGL image, measured GL renderer
+identity and responsive interactive Softpipe controls are distinct
+acceptance criteria. **[not verified]** BCC64X runtime execution
+and cross-context image visibility remain to be verified on Windows.
+
 ## Observable native behavior
 
 `--verify` dynamically loads the pinned managed `dxcompiler.dll`, obtains `DxcCreateInstance`, constructs `IDxcCompiler3`, compiles a thread-group-based RWTexture2D program for `cs_6_0`, checks the compilation HRESULT and obtains `DXC_OUT_OBJECT`. A real object of nontrivial size is required. The COM objects are released through RAII and the native module is unloaded only after their destruction.
