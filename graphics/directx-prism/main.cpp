@@ -390,7 +390,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       ImGui::Separator();
       ImGui::TextColored({.39F,.9F,.96F,1.0F},"RENDERER / MEASUREMENTS");
       ImGui::TextWrapped("%s",strRenderer.c_str());
-      ImGui::Text("Last completed GPU pass: %.3f ms",aScene.GpuMilliseconds());
+      ImGui::Text("GPU average (last 64 passes): %.3f ms",aScene.AverageMilliseconds());
       ImGui::TextDisabled("GPU time is deferred; no synchronous query stall.");
       if(aBackendControls.Draw(strRenderer))
          bContinue=false;
@@ -433,23 +433,8 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       ImGui::End();
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-start",iFrames+1));
-      if(bBenchmark && !vecGpuSamples.empty()) {
-         std::vector<double> vecSorted=vecGpuSamples;
-         std::ranges::sort(vecSorted);
-         std::size_t const uCount=vecSorted.size();
-         double const flMedian=vecSorted[uCount/2];
-         double const flP95=vecSorted[static_cast<std::size_t>(
-            (uCount-1)*.95)];
-         std::string const strCaption=std::format(
-            "DirectX Prism | {} | GPU median {:.3f} ms | P95 {:.3f} ms | {} samples",
-            theDriver==MesaDriver::d3d12?"D3D12":"Softpipe",
-            flMedian,flP95,uCount);
-         SDL_SetWindowTitle(aApp.Window(),strCaption.c_str());
-      }
-      else {
-         adecc::graphics::UpdateGpuCaption(aApp.Window(),
-            "DirectX Prism / Living Geometry",theDriver,aScene.GpuMilliseconds());
-      }
+      adecc::graphics::UpdateGpuCaption(aApp.Window(),
+         "DirectX Prism / Living Geometry",theDriver,aScene.AverageMilliseconds());
       aApp.EndFrame(bTraceFrame ? +[](std::string_view const svStage) {
          RecordDiagnostic(svStage);
       } : nullptr);
