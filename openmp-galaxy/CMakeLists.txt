@@ -68,4 +68,11 @@ adecc_test_install(galaxy_viewer RUNTIME_CLOSURE
 if(BUILD_TESTING)
    add_test(NAME GalaxyDeterministicOpenMP
       COMMAND galaxy_benchmark 2048 12 4)
+   add_test(NAME GalaxySpiralSixArmsOpenMP
+      COMMAND galaxy_benchmark 2048 12 4 6 1.35 0.32 0.45 0.09)
+   add_test(NAME GalaxyBulgeOpenMP
+      COMMAND galaxy_benchmark 2048 12 4 5 1.12 0.62 1.40 0.36)
+   set_tests_properties(GalaxyDeterministicOpenMP
+      GalaxySpiralSixArmsOpenMP GalaxyBulgeOpenMP PROPERTIES
+      LABELS "native;openmp;galaxy;reproducible" TIMEOUT 120)
 endif()
