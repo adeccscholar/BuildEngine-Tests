@@ -66,6 +66,9 @@ class GpuPassTimer final {
    bool bPending {};
    bool bRunning {};
    double flLastMs {};
+   std::array<double,128> arrSamples {};
+   std::size_t uSampleCount {};
+   std::size_t uSampleNext {};
 public:
    /**
    \brief Creates the OpenGL timer in the active GL context.
@@ -90,6 +93,11 @@ public:
             GLuint64 uNanoseconds {};
             glGetQueryObjectui64v(uQuery,GL_QUERY_RESULT,&uNanoseconds);
             flLastMs=static_cast<double>(uNanoseconds)/1000000.0;
+            if(flLastMs>0.0) {
+               arrSamples[uSampleNext]=flLastMs;
+               uSampleNext=(uSampleNext+1)%arrSamples.size();
+               uSampleCount=std::min(uSampleCount+1,arrSamples.size());
+            }
             bPending=false;
          }
       }
@@ -119,6 +127,34 @@ public:
    \throw Nothing.
    */
    [[nodiscard]] double LastMilliseconds() const noexcept { return flLastMs; }
+
+   /**
+   \brief Calculates the rolling median over completed GPU samples.
+   \returns Median GPU pass in milliseconds or zero while empty.
+   \throw Nothing intentionally.
+   */
+   [[nodiscard]] double MedianMilliseconds() const {
+      if(!uSampleCount) return 0.0;
+      std::array<double,128> arrSorted=arrSamples;
+      std::sort(arrSorted.begin(),arrSorted.begin()+uSampleCount);
+      std::size_t const uMiddle=uSampleCount/2;
+      return uSampleCount%2?arrSorted[uMiddle]:
+         0.5*(arrSorted[uMiddle-1]+arrSorted[uMiddle]);
+   }
+
+   /**
+   \brief Calculates the rolling 95th-percentile GPU duration.
+   \returns P95 GPU pass in milliseconds or zero while empty.
+   \throw Nothing intentionally.
+   */
+   [[nodiscard]] double P95Milliseconds() const {
+      if(!uSampleCount) return 0.0;
+      std::array<double,128> arrSorted=arrSamples;
+      std::sort(arrSorted.begin(),arrSorted.begin()+uSampleCount);
+      std::size_t const uIndex=static_cast<std::size_t>(
+         std::ceil(0.95*static_cast<double>(uSampleCount)))-1;
+      return arrSorted[uIndex];
+   }
 };
 
 /**
@@ -141,6 +177,34 @@ inline void UpdateGpuCaption(SDL_Window* const pWindow,
    std::string const strTitle=flGpuMs>0.0?
       std::format("{} | {} | GPU pass {:.3f} ms",svName,szDriver,flGpuMs):
       std::format("{} | {} | GPU pass pending",svName,szDriver);
+   SDL_SetWindowTitle(pWindow,strTitle.c_str());
+}
+
+/**
+\brief Updates a native caption with a rolling GPU-pass benchmark.
+\details The median and P95 use at most the 128 latest completed timer
+   samples, and are not complete frame timings. Only measured values appear.
+\param pWindow SDL2 window.
+\param svName Application name.
+\param theDriver Active Gallium backend.
+\param theTimer Completed GPU query statistics.
+\returns Nothing.
+\throw std::format_error If native caption formatting fails.
+*/
+inline void UpdateGpuCaption(SDL_Window* const pWindow,
+   std::string_view const svName,
+   tensor_nebula::MesaDriver const theDriver,GpuPassTimer const& theTimer) {
+   if(theTimer.MedianMilliseconds()<=0.0) {
+      UpdateGpuCaption(pWindow,svName,theDriver,0.0);
+      return;
+   }
+   char const* const szDriver=theDriver==tensor_nebula::MesaDriver::d3d12?
+      "D3D12" : theDriver==tensor_nebula::MesaDriver::softpipe?
+      "Softpipe" : "Zink";
+   std::string const strTitle=std::format(
+      "{} | {} | GPU {:.3f} ms | Median {:.3f} ms | P95 {:.3f} ms",
+      svName,szDriver,theTimer.LastMilliseconds(),
+      theTimer.MedianMilliseconds(),theTimer.P95Milliseconds());
    SDL_SetWindowTitle(pWindow,strTitle.c_str());
 }
 
