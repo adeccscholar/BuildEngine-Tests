@@ -45,3 +45,22 @@ The updated selector, timing instrumentation and managed DXIL/DirectX-Guids stag
 ### Latest GPU caption and backend contracts
 
 The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+
+## Interactive Softpipe UI and render separation (2026-11-28)
+
+The independent GLSL shader theater uses expensive procedural ray marching.
+In the interactive Softpipe mode only, it now renders a **160 x 90 preview**
+on a shared, secondary SDL/WGL OpenGL context scheduled by the managed
+**oneTBB** task group. The main window can present the ImGui controls while
+the software frame is being computed; until the first completed texture
+arrives, the viewport reports that it is preparing the image.
+
+The original native HLSL to DXIL compiler check is unchanged. The
+`--verify` compiler gate and `--verify-gl` verification workload continue
+to use the original direct path rather than the interactive preview.
+The new arrangement does not imply that DXIL runs in the GLSL scene.
+
+**[not verified]** Native BCC64X compilation, cross-context texture sharing,
+first visible preview and UI responsiveness require desktop validation.
+The managed Mesa driver may serialize work between shared contexts, so an
+independent worker does not alone guarantee a responsive UI.
