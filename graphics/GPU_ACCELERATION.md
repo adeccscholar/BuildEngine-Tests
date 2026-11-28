@@ -368,8 +368,38 @@ Three trial medians are descriptive evidence, not a formal confidence
 interval. Run order and thermal / power-state effects may influence a
 small difference; additional interleaved trials could improve confidence.
 
-**[not verified]** The stable-hardware selector is committed but has not
-yet been tested in a native BCC64X execution.
+**Operator-verified (2026-11-28):** The stable-hardware selector completed
+the repeated Full-profile suite successfully, as recorded below.
+
+### Repeated Full-profile stable-hardware acceptance (2026-11-28)
+
+The operator completed the native BCC64X DirectX Prism CLI suite with
+`--benchmark-profile=full --benchmark-trials=3 --benchmark-cases=stable-hardware`.
+All nine independently supervised cases returned **PASS, exit 0**;
+the aggregate result was `BENCH_SUITE|RESULT|PASS`. The suite used the
+640x360 Full workload with 30 warm-up frames and 200 synchronized render
+measurements per trial. The output folder reported by the native run is
+`benchmark-results/20261128T204826Z-26268` (relative to the tests root).
+
+| Backend | Full trial median wall ms (1 / 2 / 3) | Median of trial medians ms | Full trial P95 wall ms (1 / 2 / 3) | Median of trial P95s ms | Result |
+| --- | --- | ---: | --- | ---: | --- |
+| D3D12 Intel | 2.223200 / 2.069500 / 1.931600 | 2.069500 | 4.155600 / 2.292100 / 2.138900 | 2.292100 | PASS 3/3 |
+| D3D12 NVIDIA | 0.152850 / 0.134650 / 0.131450 | 0.134650 | 0.202000 / 0.183000 / 0.167600 | 0.183000 | PASS 3/3 |
+| Zink NVIDIA | 0.164500 / 0.162400 / 0.170800 | 0.164500 | 0.227600 / 0.231800 / 0.226700 | 0.227600 | PASS 3/3 |
+
+For this Full workload, NVIDIA Zink's median-of-medians synchronized
+wall duration is 22.17% higher than NVIDIA D3D12 (0.164500 versus
+0.134650 ms); conversely D3D12's duration is 18.15% lower than Zink's.
+The median of trial P95 values is 24.37% higher for Zink NVIDIA than
+for D3D12 NVIDIA. On the same workload, Intel D3D12's median-of-medians
+duration is 15.37 times the NVIDIA D3D12 duration. These are measured
+workload-specific wall timings, **not** GPU-only timer readings, universal
+API rankings, cross-profile results, or proof of improved UI responsiveness.
+The suite executes backends sequentially rather than interleaving them,
+so thermal/power-state and ordering effects remain possible. The
+D3D12 Intel first-trial P95 (4.155600 ms) illustrates tail variation.
+Intel Zink is excluded by the explicitly requested stable-hardware
+selection and remains unresolved; it was not counted as PASS.
 
 ### GPU-independent BuildEngine and optional Zink capability diagnostics
 
