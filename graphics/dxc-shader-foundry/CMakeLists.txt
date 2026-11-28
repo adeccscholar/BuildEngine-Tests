@@ -49,12 +49,9 @@ target_include_directories(dxc-shader-foundry PRIVATE "${DXC_PACKAGE}/include" "
 target_link_libraries(dxc-shader-foundry PRIVATE "${_imgui}" "${_backend}" SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW TBB::tbb)
 target_link_options(dxc-shader-foundry PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(dxc-shader-foundry RUNTIME_CLOSURE
-   # DXC owns a second dxil.dll with different bytes. Seed only the pinned
-   # dxcompiler.dll; keep the validated Mesa DXIL from dxil-validator.
-   PACKAGE_ROOTS "${SPIRV_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${TBB_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
+   PACKAGE_ROOTS "${DXC_PACKAGE}" "${SPIRV_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${TBB_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   PINNED_DLLS "${_dxc}"
-   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
+   DYNAMIC_DLLS dxcompiler.dll opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
    add_test(NAME DxcShaderFoundryCompiler COMMAND "$<TARGET_FILE:dxc-shader-foundry>" --verify)
    set_tests_properties(DxcShaderFoundryCompiler PROPERTIES LABELS "native;dxc;hlsl;dxil;headless;showcase" TIMEOUT 90)
