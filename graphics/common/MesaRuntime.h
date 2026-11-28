@@ -1,5 +1,6 @@
 #pragma once
 #include "../tensor-nebula/MesaBackend.h"
+#include "GpuRollingAverage.h"
 #include <GL/glew.h>
 #include <SDL.h>
 #include <windows.h>
@@ -66,6 +67,7 @@ class GpuPassTimer final {
    bool bPending {};
    bool bRunning {};
    double flLastMs {};
+   GpuRollingAverage aRollingAverage {};
    std::array<double,128> arrSamples {};
    std::size_t uSampleCount {};
    std::size_t uSampleNext {};
@@ -93,6 +95,7 @@ public:
             GLuint64 uNanoseconds {};
             glGetQueryObjectui64v(uQuery,GL_QUERY_RESULT,&uNanoseconds);
             flLastMs=static_cast<double>(uNanoseconds)/1000000.0;
+            aRollingAverage.Add(flLastMs);
             if(flLastMs>0.0) {
                arrSamples[uSampleNext]=flLastMs;
                uSampleNext=(uSampleNext+1)%arrSamples.size();
@@ -127,6 +130,28 @@ public:
    \throw Nothing.
    */
    [[nodiscard]] double LastMilliseconds() const noexcept { return flLastMs; }
+
+   /**
+   \brief Returns the arithmetic mean of the last 64 completed operations.
+   \returns Average GPU pass duration or zero without samples.
+   \throw Nothing.
+   */
+   [[nodiscard]] double AverageMilliseconds() const noexcept {
+      return aRollingAverage.MeanMilliseconds();
+   }
+
+   /**
+   \brief Clears all GPU statistics, for example after a backend switch.
+   \returns Nothing.
+   \throw Nothing.
+   */
+   void ResetStatistics() noexcept {
+      aRollingAverage.Reset();
+      arrSamples.fill(0.0);
+      uSampleCount=0;
+      uSampleNext=0;
+      flLastMs=0.0;
+   }
 
    /**
    \brief Calculates the rolling median over completed GPU samples.
@@ -194,7 +219,7 @@ inline void UpdateGpuCaption(SDL_Window* const pWindow,
 inline void UpdateGpuCaption(SDL_Window* const pWindow,
    std::string_view const svName,
    tensor_nebula::MesaDriver const theDriver,GpuPassTimer const& theTimer) {
-   if(theTimer.MedianMilliseconds()<=0.0) {
+   if(theTimer.AverageMilliseconds()<=0.0) {
       UpdateGpuCaption(pWindow,svName,theDriver,0.0);
       return;
    }
@@ -202,9 +227,8 @@ inline void UpdateGpuCaption(SDL_Window* const pWindow,
       "D3D12" : theDriver==tensor_nebula::MesaDriver::softpipe?
       "Softpipe" : "Zink";
    std::string const strTitle=std::format(
-      "{} | {} | GPU {:.3f} ms | Median {:.3f} ms | P95 {:.3f} ms",
-      svName,szDriver,theTimer.LastMilliseconds(),
-      theTimer.MedianMilliseconds(),theTimer.P95Milliseconds());
+      "{} | {} | GPU avg(64) {:.3f} ms",
+      svName,szDriver,theTimer.AverageMilliseconds());
    SDL_SetWindowTitle(pWindow,strTitle.c_str());
 }
 
