@@ -21,7 +21,7 @@ A second, genuinely native Direct3D 12 project is an independent milestone. It m
 
 The new DirectX Prism program uses a nonblocking OpenGL timer query. It exposes `--verify` for headless DirectXMath checks, `--verify-gl` for a real OpenGL context, and `--benchmark-gl` for a warm-up followed by a timed series of native rendered frames. The latter reports actual renderer, sample count, median GPU duration and p95. Asynchronous GPU queries are sampled only when a completed query is available.
 
-The first reference command, from BuildEngine-Tests root:
+The first reference command, from BuildEngine-Tests root (run after staging the managed DLL closure):
 
 ```bat
 ..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=softpipe
@@ -39,7 +39,7 @@ A second physical machine or Intel device uses `--mesa-adapter=intel`; do not fo
 
 Tensor Nebula already supports `--mesa-backend=softpipe|d3d12|zink`, `--mesa-adapter=auto|intel|nvidia`, a separate real `--verify-gl`, and actual `GL_VENDOR/GL_RENDERER` reporting. Its CPU xtensor simulation is deliberately independent of OpenGL visualization. No existing Tensor Nebula code or its numerical algorithm was changed to add the new laboratories.
 
-The new measurements in DirectX Prism are a reference instrument for the same Mesa driver selection principle. They must not be presented as speed measurements of Tensor Nebula, OpenCV, CGAL, ImGui or other showcases. Extending those applications with the same timer protocol is a later independently tested change.
+The new measurements in DirectX Prism are a reference instrument for the same Mesa driver selection principle. They must not be presented as speed measurements of Tensor Nebula, OpenCV, CGAL, ImGui or other showcases. These other applications now contain common GPU timer instrumentation and backend selectors, but their new native UI/runtime modifications still require independent BCC64X verification.
 
 ## Verifiability
 
