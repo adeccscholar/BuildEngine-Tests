@@ -70,6 +70,7 @@ class NativeMesaSelector final {
    tensor_nebula::MesaDriver const theDriver;
    tensor_nebula::PreferredAdapter const theAdapter;
    bool bLaunched {};
+   int iLastLayoutWidth {-1};
 
    static HWND CreateCombo(HWND const hParent,int const iX,int const iY,
       int const iWidth) {
@@ -140,6 +141,8 @@ public:
    void Layout() {
       int iWidth {}, iHeight {};
       SDL_GetWindowSize(pWindow,&iWidth,&iHeight);
+      if(iWidth==iLastLayoutWidth) return;
+      iLastLayoutWidth=iWidth;
       int const iLeft=std::max(4,iWidth-305);
       if(hDriverLabel) SetWindowPos(hDriverLabel,nullptr,iLeft,7,112,20,SWP_NOZORDER);
       if(hDriver) SetWindowPos(hDriver,nullptr,iLeft+112,4,185,350,SWP_NOZORDER);
