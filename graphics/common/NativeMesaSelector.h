@@ -1,0 +1,145 @@
+#pragma once
+
+#include "MesaRuntime.h"
+
+#include <SDL.h>
+#include <SDL_syswm.h>
+#include <windows.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <string_view>
+
+namespace adecc::graphics {
+
+/**
+\brief Native Win32 COMBOBOX pair for SDL2 OpenGL demos without Dear ImGui.
+\details One list chooses Softpipe, D3D12 or the explicitly unavailable Zink
+   path. The second chooses the DXGI adapter. Changing either selection
+   launches a new process before any GL context is created. This class
+   does not claim that a backend is available merely because it is listed.
+*/
+class NativeMesaSelector final {
+   SDL_Window* const pWindow;
+   HWND hDriver {};
+   HWND hAdapter {};
+   HWND hDriverLabel {};
+   HWND hAdapterLabel {};
+   tensor_nebula::MesaDriver const theDriver;
+   tensor_nebula::PreferredAdapter const theAdapter;
+   bool bLaunched {};
+
+   static HWND CreateCombo(HWND const hParent,int const iX,int const iY,
+      int const iWidth) {
+      return CreateWindowExW(0,L"COMBOBOX",L"",
+         WS_CHILD|WS_VISIBLE|WS_VSCROLL|CBS_DROPDOWNLIST,
+         iX,iY,iWidth,350,hParent,nullptr,GetModuleHandleW(nullptr),nullptr);
+   }
+
+   static HWND CreateLabel(HWND const hParent,wchar_t const* const wszText,
+      int const iX,int const iY) {
+      return CreateWindowExW(0,L"STATIC",wszText,WS_CHILD|WS_VISIBLE,
+         iX,iY,115,20,hParent,nullptr,GetModuleHandleW(nullptr),nullptr);
+   }
+
+public:
+   /**
+   \brief Creates and initializes native comboboxes over an SDL2 window.
+   \details SDL must already have created its underlying Win32 HWND.
+   \param pSDLWindow Active SDL2 window.
+   \param aDriver Active Gallium backend.
+   \param aAdapter Active DXGI adapter request.
+   \throw std::runtime_error If native Win32 control creation fails.
+   */
+   NativeMesaSelector(SDL_Window* const pSDLWindow,
+      tensor_nebula::MesaDriver const aDriver,
+      tensor_nebula::PreferredAdapter const aAdapter) :
+      pWindow(pSDLWindow),theDriver(aDriver),theAdapter(aAdapter) {
+      SDL_SysWMinfo aInfo {};
+      SDL_VERSION(&aInfo.version);
+      if(!SDL_GetWindowWMInfo(pWindow,&aInfo) ||
+         aInfo.subsystem!=SDL_SYSWM_WINDOWS)
+         throw std::runtime_error {"SDL2 Win32 HWND unavailable for backend selector"};
+      HWND const hParent=aInfo.info.win.window;
+      int iWidth {}, iHeight {};
+      SDL_GetWindowSize(pWindow,&iWidth,&iHeight);
+      int const iLeft=std::max(4,iWidth-305);
+      hDriverLabel=CreateLabel(hParent,L"OpenGL backend",iLeft,7);
+      hDriver=CreateCombo(hParent,iLeft+112,4,185);
+      hAdapterLabel=CreateLabel(hParent,L"GPU adapter",iLeft,35);
+      hAdapter=CreateCombo(hParent,iLeft+112,32,185);
+      if(!hDriver || !hAdapter || !hDriverLabel || !hAdapterLabel)
+         throw std::runtime_error {"Win32 backend combo creation failed"};
+      for(wchar_t const* const wszName : {
+         L"Softpipe / CPU",L"Mesa D3D12",L"Zink / Vulkan (not built)"})
+         SendMessageW(hDriver,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wszName));
+      for(wchar_t const* const wszName : {L"Automatic",L"Intel",L"NVIDIA"})
+         SendMessageW(hAdapter,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wszName));
+      SendMessageW(hDriver,CB_SETCURSEL,static_cast<WPARAM>(theDriver),0);
+      SendMessageW(hAdapter,CB_SETCURSEL,static_cast<WPARAM>(theAdapter),0);
+      ShowWindow(hAdapter,theDriver==tensor_nebula::MesaDriver::d3d12?SW_SHOW:SW_HIDE);
+      ShowWindow(hAdapterLabel,theDriver==tensor_nebula::MesaDriver::d3d12?SW_SHOW:SW_HIDE);
+   }
+
+   NativeMesaSelector(NativeMesaSelector const&)=delete;
+   NativeMesaSelector& operator=(NativeMesaSelector const&)=delete;
+
+   ~NativeMesaSelector() {
+      for(HWND const hControl : {hDriver,hAdapter,hDriverLabel,hAdapterLabel})
+         if(hControl && IsWindow(hControl))
+            DestroyWindow(hControl);
+   }
+
+   /**
+   \brief Moves the native controls when the SDL client area changes size.
+   \returns Nothing.
+   \throw Nothing intentionally.
+   */
+   void Layout() {
+      int iWidth {}, iHeight {};
+      SDL_GetWindowSize(pWindow,&iWidth,&iHeight);
+      int const iLeft=std::max(4,iWidth-305);
+      if(hDriverLabel) SetWindowPos(hDriverLabel,nullptr,iLeft,7,112,20,SWP_NOZORDER);
+      if(hDriver) SetWindowPos(hDriver,nullptr,iLeft+112,4,185,350,SWP_NOZORDER);
+      if(hAdapterLabel) SetWindowPos(hAdapterLabel,nullptr,iLeft,35,112,20,SWP_NOZORDER);
+      if(hAdapter) SetWindowPos(hAdapter,nullptr,iLeft+112,32,185,350,SWP_NOZORDER);
+   }
+
+   /**
+   \brief Detects a changed selection and launches its replacement process.
+   \details A Zink request is refused because the pinned Mesa package has no
+      Zink implementation. The old process continues on launch failure.
+   \returns True if a replacement process was launched.
+   \throw No C++ exception escapes.
+   */
+   [[nodiscard]] bool Poll() noexcept {
+      if(bLaunched)
+         return true;
+      int const iDriver=static_cast<int>(SendMessageW(hDriver,CB_GETCURSEL,0,0));
+      int const iAdapter=static_cast<int>(SendMessageW(hAdapter,CB_GETCURSEL,0,0));
+      if(iDriver<0 || iAdapter<0)
+         return false;
+      if(iDriver==static_cast<int>(tensor_nebula::MesaDriver::zink)) {
+         MessageBoxW(nullptr,L"Zink/Vulkan is not built in Mesa 26.2.1.",
+            L"Backend unavailable",MB_OK|MB_ICONINFORMATION);
+         SendMessageW(hDriver,CB_SETCURSEL,static_cast<WPARAM>(theDriver),0);
+         return false;
+      }
+      if(iDriver==static_cast<int>(theDriver) &&
+         iAdapter==static_cast<int>(theAdapter))
+         return false;
+      try {
+         bLaunched=LaunchMesaSelection(
+            static_cast<tensor_nebula::MesaDriver>(iDriver),
+            static_cast<tensor_nebula::PreferredAdapter>(iAdapter));
+      }
+      catch(std::exception const& aError) {
+         MessageBoxA(nullptr,aError.what(),"Backend restart failed",MB_ICONERROR|MB_OK);
+         SendMessageW(hDriver,CB_SETCURSEL,static_cast<WPARAM>(theDriver),0);
+         SendMessageW(hAdapter,CB_SETCURSEL,static_cast<WPARAM>(theAdapter),0);
+      }
+      return bLaunched;
+   }
+};
+
+} // namespace adecc::graphics
