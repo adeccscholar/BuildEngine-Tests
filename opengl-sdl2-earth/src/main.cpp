@@ -654,6 +654,8 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
    adecc::graphics::GpuPassTimer aGpuTimer;
    aBackendSelector.SetTopOffset(52);
    bool bSettingsOpen=true;
+   bool bSceneLeftDrag=false;
+   bool bSceneRightDrag=false;
    int iRenderScale=0;
    bool const bHardware=aSelection.theDriver!=tensor_nebula::MesaDriver::softpipe;
    EarthHighResolutionBuffer aHighResolution;
@@ -714,35 +716,83 @@ int RunApplication(adecc::graphics::MesaSelection const& aSelection) {
          else if ((aEvent.type == SDL_KEYDOWN) && (aEvent.key.keysym.sym == SDLK_ESCAPE)) {
             fRunning = false;
             }
-         else if ((aEvent.type == SDL_MOUSEBUTTONDOWN)
-            && (aEvent.button.button == SDL_BUTTON_LEFT)) {
+         else if(aEvent.type==SDL_WINDOWEVENT &&
+                 aEvent.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
+            bSceneLeftDrag=false;
+            bSceneRightDrag=false;
+         }
+         else if(aEvent.type==SDL_MOUSEBUTTONUP) {
+            if(aEvent.button.button==SDL_BUTTON_LEFT)
+               bSceneLeftDrag=false;
+            else if(aEvent.button.button==SDL_BUTTON_RIGHT)
+               bSceneRightDrag=false;
+         }
+         else if(aEvent.type==SDL_MOUSEBUTTONDOWN &&
+              (aEvent.button.button==SDL_BUTTON_LEFT ||
+               aEvent.button.button==SDL_BUTTON_RIGHT)) {
             int iMenuW {},iMenuH {};
             SDL_GetWindowSize(pWindow.get(),&iMenuW,&iMenuH);
-            if(IsInside({static_cast<float>(iMenuW-58),10.0F,46.0F,38.0F},
-               aEvent.button.x,aEvent.button.y)) {
+            bool const bInMenu=IsInside(
+               {static_cast<float>(iMenuW-58),10.0F,46.0F,38.0F},
+               aEvent.button.x,aEvent.button.y);
+            bool const bInPanel=bSettingsOpen &&
+               IsInside({18.0F,18.0F,650.0F,146.0F},
+                  aEvent.button.x,aEvent.button.y);
+            bool const bInBackend=bSettingsOpen &&
+               aEvent.button.x>=iMenuW-315 && aEvent.button.y<=150;
+            if(bInMenu && aEvent.button.button==SDL_BUTTON_LEFT) {
                bSettingsOpen=!bSettingsOpen;
                aBackendSelector.SetVisible(bSettingsOpen);
+               bSceneLeftDrag=false;
+               bSceneRightDrag=false;
                continue;
             }
-            if(!bSettingsOpen)
+            if(bInMenu || bInBackend)
                continue;
-            if(IsInside(aLogoButton,aEvent.button.x,aEvent.button.y))
-               aMode=DemoMode::Logo;
-            else if(IsInside(aEarthDayButton,aEvent.button.x,aEvent.button.y)) {
-               if(fEarthInitialized || aEarthScene.Initialize()) {
-                  fEarthInitialized=true;
-                  aEarthScene.SetMode(EarthTextureMode::Day);
-                  aMode=DemoMode::EarthDay;
+            if(bInPanel) {
+               if(aEvent.button.button==SDL_BUTTON_LEFT) {
+                  if(IsInside(aLogoButton,aEvent.button.x,aEvent.button.y))
+                     aMode=DemoMode::Logo;
+                  else if(IsInside(aEarthDayButton,aEvent.button.x,aEvent.button.y)) {
+                     if(fEarthInitialized || aEarthScene.Initialize()) {
+                        fEarthInitialized=true;
+                        aEarthScene.SetMode(EarthTextureMode::Day);
+                        aMode=DemoMode::EarthDay;
+                     }
+                  }
+                  else if(IsInside(aEarthNightButton,
+                     aEvent.button.x,aEvent.button.y)) {
+                     if(fEarthInitialized || aEarthScene.Initialize()) {
+                        fEarthInitialized=true;
+                        aEarthScene.SetMode(EarthTextureMode::Night);
+                        aMode=DemoMode::EarthNight;
+                     }
+                  }
                }
+               continue;
             }
-            else if(IsInside(aEarthNightButton,aEvent.button.x,aEvent.button.y)) {
-               if(fEarthInitialized || aEarthScene.Initialize()) {
-                  fEarthInitialized=true;
-                  aEarthScene.SetMode(EarthTextureMode::Night);
-                  aMode=DemoMode::EarthNight;
-               }
-            }
+            if(aEvent.button.button==SDL_BUTTON_LEFT)
+               bSceneLeftDrag=true;
+            else
+               bSceneRightDrag=true;
             continue;
+         }
+         else if(aEvent.type==SDL_MOUSEMOTION) {
+            if(!bSceneLeftDrag && !bSceneRightDrag)
+               continue;
+            int iX=aEvent.motion.x,iY=aEvent.motion.y,iW {},iH {};
+            SDL_GetWindowSize(pWindow.get(),&iW,&iH);
+            bool const bInMenu=iX>=iW-70 && iY<56;
+            bool const bInPanel=bSettingsOpen &&
+               iX>=18 && iX<=668 && iY>=18 && iY<=164;
+            bool const bInBackend=bSettingsOpen &&
+               iX>=iW-315 && iY<=150;
+            if(bInMenu || bInPanel || bInBackend ||
+               iX<0 || iY<0 || iX>=iW || iY>=iH)
+               continue;
+            aEvent.motion.state=0U;
+            if(bSceneLeftDrag)aEvent.motion.state|=SDL_BUTTON_LMASK;
+            if(bSceneRightDrag)aEvent.motion.state|=SDL_BUTTON_RMASK;
          }
 
          if(aEvent.type==SDL_MOUSEWHEEL) {
