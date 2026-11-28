@@ -24,6 +24,7 @@
 #include <string_view>
 #include <string>
 #include <chrono>
+#include <thread>
 #include <atomic>
 #include <format>
 #include <vector>
@@ -581,8 +582,34 @@ bool Verify() {
       iCorridorTriangles > 0 &&
       iCorridorTriangles <= static_cast<int>(
          theRouteField.theRoute.vecNavigationTriangles.size());
+   // Exercise the real oneTBB request-coalescing path without creating
+   // a graphics context. The last revision must win rapid UI-style edits.
+   bool bAsync=false;
+   std::uint64_t uExpected {};
+   {
+      AsyncNavigationBuild theComputer;
+      (void)theComputer.RequestBuild(70.0F,0.5F,true);
+      (void)theComputer.RequestBuild(15.0F,1.3F,true);
+      uExpected=theComputer.RequestBuild(70.0F,0.5F,false);
+      auto const theDeadline=std::chrono::steady_clock::now()+
+         std::chrono::seconds {45};
+      while(std::chrono::steady_clock::now()<theDeadline && !bAsync) {
+         if(std::optional<AsyncNavigationBuild::Result> optResult=
+               theComputer.TakeCompleted()) {
+            if(optResult->uRevision==uExpected) {
+               bAsync=optResult->strError.empty() &&
+                  optResult->pField &&
+                  optResult->pField->theRoute.bPathComplete &&
+                  optResult->pField->theRoute.vecPoints.size()>=2;
+               break;
+            }
+         }
+         std::this_thread::sleep_for(std::chrono::milliseconds {10});
+      }
+   }
    bool const bPassed = bMesh && bLowRaster && bHighRaster &&
-      bSlopeResponse && bDetour && bSurfaceSampling && bNavMeshCorridor;
+      bSlopeResponse && bDetour && bSurfaceSampling && bNavMeshCorridor &&
+      bAsync;
    std::println("SHOWCASE|CHECK|mesh-topology|{}|trianglesLow={} trianglesHigh={} expected=8000",
       bMesh ? "PASS" : "FAIL", theLow.iTotalTriangles, theHigh.iTotalTriangles);
    std::println("SHOWCASE|CHECK|low-slope-raster|{}|spans={} threshold=nonzero",
@@ -602,6 +629,8 @@ bool Verify() {
    std::println("SHOWCASE|CHECK|detour-surface-sampling|{}|points={} max-horizontal-step=0.5m",
       bSurfaceSampling ? "PASS" : "FAIL",
       theRouteField.theRoute.vecPoints.size());
+   std::println("SHOWCASE|CHECK|onetbb-recast-latest|{}|latestRevision={}",
+      bAsync?"PASS":"FAIL",uExpected);
    std::println("SHOWCASE|RESULT|{}|Recast rasterization and Detour surface pathfinding",
                 bPassed ? "PASS" : "FAIL");
    return bPassed;
