@@ -299,9 +299,22 @@ bool VerifyMath() {
       bRotation?"PASS":"FAIL");
    std::println("SHOWCASE|CHECK|directxmath-inverse|{}|matrix roundtrip",
       bRoundTrip?"PASS":"FAIL");
+   adecc::graphics::GpuRollingAverage aAverage;
+   for(int iValue=1;iValue<=64;++iValue)
+      aAverage.Add(static_cast<double>(iValue));
+   bool const bFirstMean=std::abs(aAverage.MeanMilliseconds()-32.5)<1e-12;
+   aAverage.Add(65.0);
+   bool const bRolling=std::abs(aAverage.MeanMilliseconds()-33.5)<1e-12 &&
+      aAverage.Count()==64;
+   aAverage.Reset();
+   bool const bReset=aAverage.Count()==0 &&
+      aAverage.MeanMilliseconds()==0.0;
+   std::println("SHOWCASE|CHECK|gpu-rolling-average|{}|window=64 reset={}",
+      bFirstMean&&bRolling&&bReset?"PASS":"FAIL",bReset);
+   bool const bAll=bRotation&&bRoundTrip&&bFirstMean&&bRolling&&bReset;
    std::println("SHOWCASE|RESULT|{}|DirectX Prism native mathematics",
-      bRotation&&bRoundTrip?"PASS":"FAIL");
-   return bRotation&&bRoundTrip;
+      bAll?"PASS":"FAIL");
+   return bAll;
 }
 
 /**
