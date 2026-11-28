@@ -52,46 +52,6 @@ if(IS_DIRECTORY "${ADECC_RUNTIME_TOOLCHAIN_BIN}")
 endif()
 list(REMOVE_DUPLICATES _search)
 
-# Explicit package DLL pins are PE seeds without expanding their source
-# directory into a candidate search root. This permits DXC dxcompiler.dll
-# alongside the different, selected dxil-validator dxil.dll. Collisions
-# among all non-pinned candidate DLLs remain fatal.
-set(_pinned)
-if(DEFINED ADECC_RUNTIME_PINNED_DLLS_FILE AND
-   EXISTS "${ADECC_RUNTIME_PINNED_DLLS_FILE}")
-   if(NOT DEFINED ADECC_RUNTIME_INSTALL_ROOT OR
-      NOT IS_DIRECTORY "${ADECC_RUNTIME_INSTALL_ROOT}/packages")
-      message(FATAL_ERROR "Pinned runtime requires the managed install root")
-   endif()
-   file(REAL_PATH "${ADECC_RUNTIME_INSTALL_ROOT}/packages" _allowed_package_root)
-   file(TO_CMAKE_PATH "${_allowed_package_root}" _allowed_package_root)
-   string(TOLOWER "${_allowed_package_root}/" _allowed_package_root)
-   file(STRINGS "${ADECC_RUNTIME_PINNED_DLLS_FILE}" _pinned_paths ENCODING UTF-8)
-   foreach(_pin IN LISTS _pinned_paths)
-      if(NOT IS_ABSOLUTE "${_pin}" OR NOT EXISTS "${_pin}" OR IS_DIRECTORY "${_pin}")
-         message(FATAL_ERROR "Pinned DLL must be an existing absolute file: ${_pin}")
-      endif()
-      file(REAL_PATH "${_pin}" _resolved_pin)
-      file(TO_CMAKE_PATH "${_resolved_pin}" _resolved_pin_norm)
-      string(TOLOWER "${_resolved_pin_norm}" _resolved_pin_lower)
-      string(FIND "${_resolved_pin_lower}" "${_allowed_package_root}" _pin_pos)
-      if(NOT _pin_pos EQUAL 0)
-         message(FATAL_ERROR "Pinned DLL outside managed packages: ${_resolved_pin}")
-      endif()
-      get_filename_component(_pin_name "${_resolved_pin}" NAME)
-      if(NOT _pin_name MATCHES "^[A-Za-z0-9_+.-]+[.]([Dd][Ll][Ll])$")
-         message(FATAL_ERROR "Pinned module not a named DLL: ${_resolved_pin}")
-      endif()
-      file(READ "${_resolved_pin}" _pin_mz OFFSET 0 LIMIT 2 HEX)
-      if(NOT _pin_mz STREQUAL "4d5a")
-         message(FATAL_ERROR "Pinned module not PE: ${_resolved_pin}")
-      endif()
-      list(APPEND _pinned "${_resolved_pin}")
-      list(APPEND _seed "${_resolved_pin}")
-   endforeach()
-endif()
-list(REMOVE_DUPLICATES _pinned)
-
 # Target output directories are isolated. Remove only DLLs previously staged
 # by this target, before scanning, to prevent stale DLL version resolution.
 set(_manifest "${ADECC_RUNTIME_OUTPUT_DIR}/.buildengine-runtime-closure.txt")
@@ -364,14 +324,8 @@ foreach(_source IN LISTS _selected)
       endif()
    endforeach()
    if(NOT _approved)
-      list(FIND _pinned "${_source}" _pin_index)
-      if(NOT _pin_index EQUAL -1)
-         set(_approved TRUE)
-      endif()
-   endif()
-   if(NOT _approved)
       message(FATAL_ERROR "Unmanaged PE import ${_source}; "
-         "use a declared BuildEngine package runtime directory or package pin")
+         "use a declared BuildEngine package runtime directory")
    endif()
 
    list(FIND _keys "${_key}" _existing)
