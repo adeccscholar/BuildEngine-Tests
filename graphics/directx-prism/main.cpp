@@ -11,6 +11,7 @@
 #endif
 #include "../common/VulkanDeviceEvidence.h"
 #include "../common/FullscreenEffect.h"
+#include "../common/SoftpipeBackgroundRenderer.h"
 #include "../tensor-nebula/MesaBackend.h"
 
 #include <DirectXMath.h>
@@ -482,16 +483,27 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       strOpenGLPath=theMesaProbe->OpenGLPathUTF8();
       RecordDiagnostic("SHOWCASE|STAGE|native-mesa-dll-preflight|ok");
    }
-   // The visual acceptance test must not run full-screen raymarching.
-   // Interactive rendering keeps the original resolution.
+   // Fixed-workload verification and benchmarks retain their original path.
+   // Interactive Softpipe uses a low-resolution background GL worker.
    bool const bBounded=bVerifyGL||bBenchmark;
+   bool const bBackgroundSoftpipe=theDriver==MesaDriver::softpipe &&
+      !bVerifyGL && !bBenchmark;
    OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
       strOpenGLPath, bBounded ? 900 : 1500,
       bBounded ? 600 : 890,&RecordDiagnostic);
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
    RecordDiagnostic("SHOWCASE|STAGE|GLSL shader compilation begins");
-   FullscreenEffect aScene(svPrismShader,true,!bBenchmark);
-   RecordDiagnostic("SHOWCASE|STAGE|GLSL shader initialized");
+   std::unique_ptr<FullscreenEffect> pScene;
+   std::optional<adecc::graphics::SoftpipeBackgroundRenderer> theSoftpipe;
+   if(bBackgroundSoftpipe) {
+      RecordDiagnostic("SHOWCASE|SOFTPIPE|background-init|begin");
+      theSoftpipe.emplace(aApp.Window(),svPrismShader);
+      RecordDiagnostic("SHOWCASE|SOFTPIPE|background-init|ok|resolution=160x90|scheduler=oneTBB");
+   }
+   else {
+      pScene=std::make_unique<FullscreenEffect>(svPrismShader,true,!bBenchmark);
+   }
+   RecordDiagnostic("SHOWCASE|STAGE|GLSL shader initialized-or-deferred");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    std::println("SHOWCASE|RENDERER|{}",strRenderer);
    RecordDiagnostic(std::format("SHOWCASE|RENDERER|{}",strRenderer));
@@ -552,6 +564,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    std::uint64_t uLastSample {};
    std::chrono::steady_clock::time_point theMeasuredStart {};
    bool bMeasurementsStarted=false;
+   bool bFirstSoftpipeFrame=true;
    constexpr int iBenchmarkWarmupFrames=30;
    constexpr std::size_t uBenchmarkSamples=200;
    constexpr int iBenchmarkMaximumFrames=2400;
@@ -578,6 +591,10 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|begin",iFrames+1));
       aApp.BeginFrame();
+      if(theSoftpipe && theSoftpipe->Poll() && bFirstSoftpipeFrame) {
+         RecordDiagnostic("SHOWCASE|SOFTPIPE|first-frame|ready|resolution=160x90");
+         bFirstSoftpipeFrame=false;
+      }
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|begin-frame-ok",iFrames+1));
       float const flTime=bBenchmark?0.0F:std::chrono::duration<float>(
@@ -605,7 +622,8 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       if(theDriver==MesaDriver::zink)
          ImGui::Text("Vulkan ICD device match: %s",
             bZinkDeviceMatched?"CONFIRMED":"NOT CONFIRMED");
-      ImGui::Text("GL pass average (last 64): %.3f ms",aScene.AverageMilliseconds());
+      ImGui::Text("GL pass average (last 64): %.3f ms",
+         theSoftpipe?theSoftpipe->AverageMilliseconds():pScene->AverageMilliseconds());
       ImGui::TextDisabled("GPU time is deferred; no synchronous query stall.");
       if(aBackendControls.Draw(strRenderer))
          bContinue=false;
@@ -632,43 +650,61 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
          bVerifyGL?std::min(iWidth,640):iWidth;
       int const iRenderHeight=bBenchmark?360:
          bVerifyGL?std::min(iHeight,360):iHeight;
-      if(bTraceFrame)
-         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-start|{}x{}",
-            iFrames+1,iRenderWidth,iRenderHeight));
-      GLuint const uTexture=aScene.Render(iRenderWidth,iRenderHeight,
-         bAnimate?flTime:0.0F,flComplexity,flMathOrbit);
-      if(bTraceFrame)
-         RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-complete",iFrames+1));
+      GLuint uTexture {};
+      if(theSoftpipe) {
+         uTexture=theSoftpipe->Texture();
+      }
+      else {
+         if(bTraceFrame)
+            RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-start|{}x{}",
+               iFrames+1,iRenderWidth,iRenderHeight));
+         uTexture=pScene->Render(iRenderWidth,iRenderHeight,
+            bAnimate?flTime:0.0F,flComplexity,flMathOrbit);
+         if(bTraceFrame)
+            RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|render-complete",iFrames+1));
+      }
       if(bVerifyGL && iFrames==0) {
          RecordDiagnostic("SHOWCASE|GPU_SYNC|glFinish-start");
          glFinish();
          RecordDiagnostic(std::format("SHOWCASE|GPU_SYNC|glFinish-complete|gl_error=0x{:04X}",
             glGetError()));
       }
-      ImGui::Image(static_cast<ImTextureID>(uTexture),aAvailable,{0,1},{1,0});
+      if(uTexture) {
+         ImGui::Image(static_cast<ImTextureID>(uTexture),aAvailable,{0,1},{1,0});
+      }
+      else {
+         ImGui::TextWrapped(
+            "Softpipe CPU reference: preparing the first 160 x 90 "
+            "ray-marched image in a background oneTBB task.");
+         ImGui::TextDisabled("SDL controls remain active while software rendering runs.");
+      }
       ImGui::EndChild();
       ImGui::End();
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-start",iFrames+1));
       adecc::graphics::UpdateGpuCaption(aApp.Window(),
-         "DirectX Prism / Living Geometry",theDriver,aScene.AverageMilliseconds());
+         "DirectX Prism / Living Geometry",theDriver,
+         theSoftpipe?theSoftpipe->AverageMilliseconds():pScene->AverageMilliseconds());
       aApp.EndFrame(bTraceFrame ? +[](std::string_view const svStage) {
          RecordDiagnostic(svStage);
       } : nullptr);
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|swap-complete",iFrames+1));
+      // Present the interface before starting slow software ray marching.
+      if(theSoftpipe && bContinue && aApp.Running())
+         theSoftpipe->Queue(bAnimate?flTime:0.0F,flComplexity,flMathOrbit);
       ++iFrames;
       if(bBenchmark && iFrames==iBenchmarkWarmupFrames) {
-         aScene.StartMeasurement();
+         pScene->StartMeasurement();
          theMeasuredStart=std::chrono::steady_clock::now();
          bMeasurementsStarted=true;
          RecordDiagnostic("SHOWCASE|BENCHMARK|WARMUP|complete|measurements-reset");
       }
       if(bBenchmark && iFrames>iBenchmarkWarmupFrames &&
-         aScene.CompletedSamples()!=uLastSample) {
-         uLastSample=aScene.CompletedSamples();
-         if(aScene.GpuMilliseconds()>0.0)
-            vecGpuSamples.push_back(aScene.GpuMilliseconds());
+         pScene->CompletedSamples()!=uLastSample) {
+         uLastSample=pScene->CompletedSamples();
+         if(pScene->GpuMilliseconds()>0.0)
+            vecGpuSamples.push_back(pScene->GpuMilliseconds());
       }
       if(bBenchmark && (vecGpuSamples.size()>=uBenchmarkSamples ||
          iFrames>=iBenchmarkMaximumFrames)) {
@@ -722,12 +758,12 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
                ((theDriver==MesaDriver::d3d12 && bD3D12Renderer) ||
                 (theDriver==MesaDriver::zink && bZinkRenderer &&
                   bZinkDeviceMatched)));
-         bool const bValid=aScene.CompletedSamples()>0 &&
+         bool const bValid=pScene->CompletedSamples()>0 &&
             strRenderer.find("unavailable")==std::string::npos && bBackend;
          std::println("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
-            bValid?"PASS":"FAIL",strRenderer,aScene.GpuMilliseconds());
+            bValid?"PASS":"FAIL",strRenderer,pScene->GpuMilliseconds());
          RecordDiagnostic(std::format("SHOWCASE|CHECK|prism-opengl|{}|{} GPU ms={:.3f}",
-            bValid?"PASS":"FAIL",strRenderer,aScene.GpuMilliseconds()));
+            bValid?"PASS":"FAIL",strRenderer,pScene->GpuMilliseconds()));
          return bValid;
       }
    }
