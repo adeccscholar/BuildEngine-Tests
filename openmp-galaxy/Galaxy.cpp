@@ -40,7 +40,12 @@ char const* ScheduleName(Schedule schedule) noexcept {
 }
 Galaxy Initialize(Configuration configuration) {
    if(configuration.count<1 || configuration.count>2000000 ||
-      configuration.dt<=0 || configuration.gravity<=0 || configuration.softening<=0)
+      configuration.dt<=0 || configuration.gravity<=0 || configuration.softening<=0 ||
+      configuration.arms<2 || configuration.arms>8 ||
+      configuration.armTwist<0.0f || configuration.armTwist>3.0f ||
+      configuration.armScatter<0.0f || configuration.armScatter>2.0f ||
+      configuration.diskThickness<0.05f || configuration.diskThickness>4.0f ||
+      configuration.bulgeFraction<0.0f || configuration.bulgeFraction>0.8f)
       throw std::invalid_argument("invalid galaxy parameters");
    Galaxy galaxy;
    galaxy.config=configuration;
@@ -49,10 +54,20 @@ Galaxy Initialize(Configuration configuration) {
    constexpr float pi=3.14159265358979323846f;
    for(std::size_t i=0;i<configuration.count;++i) {
       float const u=Random(state), v=Random(state), w=Random(state);
-      float const radius=0.35f+8.0f*std::sqrt(u);
-      float const arm=static_cast<float>(i%4)*pi*0.5f;
-      float const theta=arm+radius*0.82f+(v-0.5f)*0.65f;
-      float const height=(w-0.5f)*(0.12f+radius*0.07f);
+      // A reproducible central bulge plus parameterized spiral-arm disk.
+      // This is an initial distribution, not a self-gravitating density wave.
+      bool const bBulge=u<configuration.bulgeFraction;
+      float const radius=bBulge?
+         0.15f+1.90f*std::sqrt(Random(state)):
+         0.35f+8.0f*std::sqrt(u);
+      float const arm=static_cast<float>(i%static_cast<std::size_t>(configuration.arms))*
+         (2.0f*pi/static_cast<float>(configuration.arms));
+      float const theta=bBulge?
+         2.0f*pi*v:
+         arm+radius*configuration.armTwist+
+            (v-0.5f)*configuration.armScatter;
+      float const height=(w-0.5f)*(0.12f+radius*0.07f)*
+         configuration.diskThickness*(bBulge?2.5f:1.0f);
       float const x=radius*std::cos(theta), y=radius*std::sin(theta);
       float const denom=std::pow(radius*radius+configuration.softening*configuration.softening,1.5f);
       float const orbital=std::sqrt(configuration.gravity*radius*radius/denom);
