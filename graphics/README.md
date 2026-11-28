@@ -109,3 +109,18 @@ headless checks, Vulkan ICD inventory and Zink/Direct3D 12/Softpipe GPU
 benchmarks; directx-prism.exe is retained for interactive windows. The
 console target waits in cmd.exe and reports an exit code while the diagnostic
 log now records every SDL/WGL startup phase. Native execution [not verified].
+
+## Next desktop acceptance: interactive Softpipe and measured evidence
+
+DirectX Prism and DXC Shader Foundry now use a oneTBB-scheduled, secondary
+shared OpenGL context for the **interactive** Softpipe 160 x 90 ray-marched
+preview. The UI presents a preparation panel before the first software
+frame completes. GPU and compiler verification paths continue unchanged.
+The new worker/context integration is **[not verified]** until an operator
+has compiled and visually accepted both applications on BCC64X.
+
+The DirectX Prism suite additionally exports per-iteration wall-time and
+independent asynchronous GPU-time CSV files in each trial folder.
+The run root retains `results.csv` and `comparison.csv`.
+See [GPU acceleration and evidence](GPU_ACCELERATION.md) and the individual
+showcase build instructions.
