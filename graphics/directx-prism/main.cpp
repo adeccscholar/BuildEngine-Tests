@@ -184,9 +184,11 @@ bool InspectDxilValidator() noexcept {
 */
 bool ProbeGpu(MesaDriver const theDriver, PreferredAdapter const theAdapter) {
    SetUnhandledExceptionFilter(&RecordNativeException);
+   RecordDiagnostic("SHOWCASE|PROBE|mesa-select|begin");
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
+   RecordDiagnostic("SHOWCASE|PROBE|mesa-select|ok");
    RecordDiagnostic("SHOWCASE|PROBE|context-start");
-   OpenGLShowcase aApp("DIRECTX PRISM / GPU PROBE",ADECC_MESA_OPENGL_DLL,160,120);
+   OpenGLShowcase aApp("DIRECTX PRISM / GPU PROBE",ADECC_MESA_OPENGL_DLL,160,120,&RecordDiagnostic);
    RecordDiagnostic("SHOWCASE|PROBE|context-complete");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
    RecordDiagnostic(std::format("SHOWCASE|PROBE|renderer|{}",strRenderer));
@@ -334,6 +336,7 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
       tensor_nebula::arrMesaDrivers.at(static_cast<std::size_t>(theDriver)),
       tensor_nebula::arrAdapters.at(static_cast<std::size_t>(theAdapter)),
       bVerifyGL, bBenchmark));
+   RecordDiagnostic("SHOWCASE|STAGE|Mesa backend selection begins");
    tensor_nebula::SelectMesaBackend(theDriver,theAdapter);
    RecordDiagnostic("SHOWCASE|STAGE|Mesa environment configured");
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialization begins");
@@ -342,9 +345,9 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    bool const bBounded=bVerifyGL||bBenchmark;
    OpenGLShowcase aApp("DIRECTX PRISM / LIVING GEOMETRY",
       ADECC_MESA_OPENGL_DLL, bBounded ? 900 : 1500,
-      bBounded ? 600 : 890);
-   SetUnhandledExceptionFilter(&RecordNativeException);
+      bBounded ? 600 : 890,&RecordDiagnostic);
    RecordDiagnostic("SHOWCASE|STAGE|OpenGL context initialized");
+   RecordDiagnostic("SHOWCASE|STAGE|GLSL shader compilation begins");
    FullscreenEffect aScene(svPrismShader);
    RecordDiagnostic("SHOWCASE|STAGE|GLSL shader initialized");
    std::string const strRenderer=tensor_nebula::ActualOpenGLRenderer();
@@ -410,15 +413,18 @@ bool Run(MesaDriver const theDriver, PreferredAdapter const theAdapter,
    constexpr int iBenchmarkMaximumFrames=2400;
    if(bBenchmark) {
       vecGpuSamples.reserve(uBenchmarkSamples);
-      std::println(
+      std::string const strConfiguration=std::format(
          "SHOWCASE|BENCHMARK|CONFIG|resolution=640x360 warmup_frames={} "
          "required_samples={} max_frames={} complexity=0.65 phase=0.0",
          iBenchmarkWarmupFrames,uBenchmarkSamples,iBenchmarkMaximumFrames);
+      std::println("{}",strConfiguration);
+      RecordDiagnostic(strConfiguration);
    }
 
    while(bContinue && aApp.Running()) {
-      bool const bTraceFrame=bVerifyGL &&
-         (iFrames==0 || iFrames==1 || iFrames==9 || iFrames==29);
+      bool const bTraceFrame=(bVerifyGL||bBenchmark) &&
+         (iFrames==0 || iFrames==1 || iFrames==9 || iFrames==29 ||
+            (bBenchmark && iFrames>=30 && iFrames%200==0));
       if(bTraceFrame)
          RecordDiagnostic(std::format("SHOWCASE|FRAME|{}|begin",iFrames+1));
       aApp.BeginFrame();
@@ -565,6 +571,8 @@ int main(int const iArgc,char const* const* const pszArgv) {
          if(aLog)
             aLog << "SHOWCASE|START|DirectX Prism\n" << std::flush;
       }
+      SetUnhandledExceptionFilter(&RecordNativeException);
+      RecordDiagnostic("SHOWCASE|STARTUP|native-exception-filter|installed");
       MesaDriver theDriver=MesaDriver::d3d12;
       PreferredAdapter theAdapter=PreferredAdapter::automatic;
       bool bVerify=false;
@@ -615,8 +623,15 @@ int main(int const iArgc,char const* const* const pszArgv) {
          RecordDiagnostic(std::format(
             "SHOWCASE|VULKAN|INVENTORY|{}|devices={}",
             bHasHardware?"PASS":"FAIL",vecDevices.size()));
+         RecordDiagnostic(std::format("SHOWCASE|EXIT|{}",bHasHardware?0:1));
          return bHasHardware?0:1;
       }
+      RecordDiagnostic(std::format(
+         "SHOWCASE|DISPATCH|{}|driver={} adapter={}",
+         bProbeGpu?"gpu-probe":bBenchmark?"gpu-benchmark":
+         bVerifyGL?"gl-verification":"interactive",
+         tensor_nebula::arrMesaDrivers.at(static_cast<std::size_t>(theDriver)),
+         tensor_nebula::arrAdapters.at(static_cast<std::size_t>(theAdapter))));
       bool const bPassed=bProbeGpu?
          ProbeGpu(theDriver,theAdapter):
          Run(theDriver,theAdapter,bVerifyGL,bBenchmark);

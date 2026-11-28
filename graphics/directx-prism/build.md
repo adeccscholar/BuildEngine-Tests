@@ -41,7 +41,7 @@ cmake --install ../build/Test/directx-prism/Release/cmake
 **Optional native desktop OpenGL check**
 
 ```bat
-..\build\Test\directx-prism\Release\directx-prism.exe --verify-gl
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --verify-gl
 ```
 
 Use a separate Debug directory and configuration-specific package imports; do not mix Release and Debug artifacts. The headless test is safe without a graphics desktop, while `--verify-gl` requires an interactive OpenGL-capable Windows session.
@@ -53,10 +53,10 @@ Use a separate Debug directory and configuration-specific package imports; do no
 Run after the pinned Vulkan Loader, Mesa Zink and showcase DLL closure are staged:
 
 ~~~bat
-..\build\Test\directx-prism\Release\directx-prism.exe --probe-vulkan
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=softpipe
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=softpipe
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
 ~~~
 
 The protocol fixes 640 x 360, initial shader parameters, 30 warm-up frames,
@@ -107,8 +107,57 @@ Windows SDK or system Vulkan runtime as a workaround.
 Only after installation succeeds, run:
 
 ~~~bat
-..\build\Test\directx-prism\Release\directx-prism.exe --probe-vulkan
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan
 ~~~
 
 **[not verified]** Requires a BCC64X Release build/install and actual
 Windows Vulkan ICD execution on the development machine.
+
+
+## Command-line diagnostics: the console executable
+
+The graphical directx-prism.exe retains the Windows GUI subsystem; Windows
+cmd.exe does not wait for this process as it would for a normal console
+application, and its std::println output may be invisible. All verification,
+probes and GPU benchmarks should use **directx-prism-cli.exe** instead.
+This is a second native BCC64X console target built from the same main.cpp,
+linked to the same managed DLL imports and staged runtime closure. It does
+not replace the interactive showcase.
+
+From BuildEngine-Tests root, rebuild and stage **both** targets, then install
+their exact DLL closures (do not merely copy an older executable):
+
+~~~bat
+cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+cmake --install ../build/Test/directx-prism/Release/cmake
+~~~
+
+A deterministic Zink startup check waits for the process and prints its
+exit code to the same command prompt:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --verify-gl --mesa-backend=zink --mesa-adapter=auto
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+For the matched Vulkan benchmark:
+
+~~~bat
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
+echo ExitCode=%ERRORLEVEL%
+type directx-prism-diagnostic.log
+~~~
+
+The diagnostic log now records the selected Mesa backend, every essential
+SDL/WGL/GLEW/ImGui startup boundary, first render/swap boundaries, the
+benchmark protocol, the measured result or a native exception. The
+unhandled-exception filter is installed immediately after opening the
+diagnostic log, **before** driver selection and context creation. A native
+fail-fast or process termination may still bypass that handler; the last
+completed stage remains the principal diagnosis. The log is intentionally
+truncated at the beginning of each run. Do not run simultaneous commands
+in the same working directory.
+
+**[not verified]** Native BCC64X compile and Zink/GL runtime execution
+must be checked on the development machine.

@@ -99,3 +99,13 @@ specific. Historical D3D12 benchmarks do not establish Vulkan performance.
 See GPU_ACCELERATION.md and directx-prism/build.md.
 
 **[not verified]** Native BCC64X Vulkan/Zink GPU evidence is still outstanding.
+
+
+### DirectX Prism GPU-test visibility
+
+The DirectX Prism interactive Windows GUI and the new console-test target
+share the same source and dependency closure. Use directx-prism-cli.exe for
+headless checks, Vulkan ICD inventory and Zink/Direct3D 12/Softpipe GPU
+benchmarks; directx-prism.exe is retained for interactive windows. The
+console target waits in cmd.exe and reports an exit code while the diagnostic
+log now records every SDL/WGL startup phase. Native execution [not verified].

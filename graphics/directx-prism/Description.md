@@ -81,3 +81,17 @@ No Vulkan timing can be inferred from the existing D3D12 numbers.
 See the separate comparison protocol in the parent GPU_ACCELERATION.md.
 
 **[not verified]** Native Zink execution and benchmark evidence pending.
+
+
+## Visible diagnostic console application
+
+The Windows GUI showcase remains directx-prism.exe. Command-line GPU
+verification and benchmark runs use the companion directx-prism-cli.exe,
+compiled from the **same main.cpp**, linked to the same BuildEngine managed
+packages. It gives cmd.exe synchronous completion, visible
+SHOWCASE|CHECK / SHOWCASE|RESULT messages and a process exit code.
+The detailed diagnostic log traces the SDL/Mesa/WGL/GLEW/ImGui start sequence,
+render, swap, Vulkan device discovery and completed benchmarks.
+
+See the current one-line commands in build.md. Vulkan/Zink native shader
+execution remains [not verified] until an actual GPU run succeeds.

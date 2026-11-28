@@ -38,21 +38,47 @@ foreach(_import IN ITEMS "${_imgui}" "${_backend}")
    endif()
 endforeach()
 
+# The GUI showcase retains the Windows subsystem. The console executable
+# uses the same native C++ source and linked DLL packages but blocks cmd.exe
+# until completion, reporting all benchmark checks to stdout and stderr.
+function(_adecc_configure_directx_prism target)
+   set_target_properties(${target} PROPERTIES
+      CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+      CXX_SCAN_FOR_MODULES OFF)
+   target_compile_definitions(${target} PRIVATE
+      SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX
+      ADECC_MESA_OPENGL_DLL="${OpenGL_RUNTIME_DLL}")
+   target_include_directories(${target} PRIVATE
+      "${VULKAN_HEADERS_PACKAGE}/include"
+      "${IMGUI_PACKAGE}/include"
+      "${GLEW_PACKAGE}/include"
+      "${OPENGL_PACKAGE}/include"
+      "${SDL2_PACKAGE}/include/SDL2")
+   target_link_libraries(${target} PRIVATE
+      Microsoft::DirectXMath "${_imgui}" "${_backend}"
+      SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
+   adecc_test_install(${target} RUNTIME_CLOSURE
+      PACKAGE_ROOTS "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}"
+         "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}"
+         "${VULKAN_LOADER_PACKAGE}" "${VULKAN_HEADERS_PACKAGE}"
+         "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+         "${GLEW_PACKAGE}"
+      TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
+      DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
+endfunction()
+
 add_executable(directx-prism WIN32 main.cpp)
-set_target_properties(directx-prism PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF CXX_SCAN_FOR_MODULES OFF)
-target_compile_definitions(directx-prism PRIVATE SDL_MAIN_HANDLED WIN32_LEAN_AND_MEAN NOMINMAX ADECC_MESA_OPENGL_DLL="${OpenGL_RUNTIME_DLL}")
-target_include_directories(directx-prism PRIVATE "${VULKAN_HEADERS_PACKAGE}/include" "${IMGUI_PACKAGE}/include" "${GLEW_PACKAGE}/include" "${OPENGL_PACKAGE}/include" "${SDL2_PACKAGE}/include/SDL2")
-target_link_libraries(directx-prism PRIVATE Microsoft::DirectXMath "${_imgui}" "${_backend}" SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
 target_link_options(directx-prism PRIVATE "-Wl,--subsystem,windows")
-adecc_test_install(directx-prism RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${DIRECTXMATH_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${VULKAN_HEADERS_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
-   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
-# Verify the installed consumer, not just the build-tree staging directory.
-# Fail the installation when the explicitly managed Vulkan DLL is absent.
+_adecc_configure_directx_prism(directx-prism)
+
+add_executable(directx-prism-cli main.cpp)
+_adecc_configure_directx_prism(directx-prism-cli)
+
+# Refuse an incomplete installed benchmark runtime.
 install(CODE [[
    foreach(_required IN ITEMS
       directx-prism.exe
+      directx-prism-cli.exe
       vulkan-1.dll
       opengl32.dll
       libgallium_wgl.dll
@@ -64,16 +90,16 @@ install(CODE [[
    endforeach()
 ]])
 if(BUILD_TESTING)
-   add_test(NAME DirectXPrismMath COMMAND "$<TARGET_FILE:directx-prism>" --verify)
+   add_test(NAME DirectXPrismMath COMMAND "$<TARGET_FILE:directx-prism-cli>" --verify)
    set_tests_properties(DirectXPrismMath PROPERTIES LABELS "native;directxmath;headless;showcase" TIMEOUT 30)
    option(DIRECTX_PRISM_ENABLE_GL_CTEST "Enable interactive-desktop OpenGL checks" OFF)
    if(DIRECTX_PRISM_ENABLE_GL_CTEST)
-      add_test(NAME DirectXPrismGL COMMAND "$<TARGET_FILE:directx-prism>" --verify-gl)
+      add_test(NAME DirectXPrismGL COMMAND "$<TARGET_FILE:directx-prism-cli>" --verify-gl)
       set_tests_properties(DirectXPrismGL PROPERTIES LABELS "native;mesa;opengl;gpu;showcase" TIMEOUT 60)
    endif()
    option(DIRECTX_PRISM_ENABLE_VULKAN_CTEST "Enable native Vulkan ICD inventory on GPU desktop hosts" OFF)
    if(DIRECTX_PRISM_ENABLE_VULKAN_CTEST)
-      add_test(NAME DirectXPrismVulkanDevices COMMAND "$<TARGET_FILE:directx-prism>" --probe-vulkan)
+      add_test(NAME DirectXPrismVulkanDevices COMMAND "$<TARGET_FILE:directx-prism-cli>" --probe-vulkan)
       set_tests_properties(DirectXPrismVulkanDevices PROPERTIES LABELS "native;vulkan;icd;gpu;showcase" TIMEOUT 30)
    endif()
 endif()

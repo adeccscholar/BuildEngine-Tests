@@ -41,43 +41,61 @@ public:
    \param strMesaDLL Full path to managed Mesa opengl32.dll.
    \param iWidth Initial window width.
    \param iHeight Initial window height.
+   \param pTrace Optional, non-owning diagnostic callback for native startup stages.
    \throw std::runtime_error If SDL, Mesa, GLEW or ImGui initialization fails.
    */
    explicit OpenGLShowcase(std::string_view const svTitle,
       std::string const& strMesaDLL, int const iWidth = 1540,
-      int const iHeight = 900) {
+      int const iHeight = 900,
+      void (*pTrace)(std::string_view) = nullptr) {
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_Init|begin");
       if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER) != 0)
          throw std::runtime_error(SDL_GetError());
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_Init|ok");
       SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
       SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
       SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
       SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
       SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
       SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_LoadLibrary|begin");
       if(SDL_GL_LoadLibrary(strMesaDLL.c_str()) != 0)
          throw std::runtime_error("Managed Mesa WGL load failed: " +
             std::string(SDL_GetError()));
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_LoadLibrary|ok");
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_CreateWindow|begin");
       pWindow = SDL_CreateWindow(std::string(svTitle).c_str(),
          SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, iWidth, iHeight,
          SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
       if(!pWindow) throw std::runtime_error(SDL_GetError());
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_CreateWindow|ok");
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_CreateContext|begin");
       pContext = SDL_GL_CreateContext(pWindow);
       if(!pContext) throw std::runtime_error(SDL_GetError());
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_CreateContext|ok");
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_MakeCurrent|begin");
       if(SDL_GL_MakeCurrent(pWindow, pContext) != 0)
          throw std::runtime_error(SDL_GetError());
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_MakeCurrent|ok");
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_SetSwapInterval|begin");
       SDL_GL_SetSwapInterval(1);
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|SDL_GL_SetSwapInterval|ok");
       glewExperimental = GL_TRUE;
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|glewInit|begin");
       GLenum const eGLEW = glewInit();
       if(eGLEW != GLEW_OK)
          throw std::runtime_error("GLEW initialization failed: " +
             std::string(reinterpret_cast<char const*>(glewGetErrorString(eGLEW))));
       if(!GLEW_VERSION_3_3)
          throw std::runtime_error("Managed Mesa does not expose OpenGL 3.3 core");
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|glewInit|ok");
       // glewInit may report an expected INVALID_ENUM from core profile probing.
       while(glGetError() != GL_NO_ERROR) {}
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|ImGui_CreateContext|begin");
       IMGUI_CHECKVERSION();
       pGui = ImGui::CreateContext();
       if(!pGui) throw std::runtime_error("ImGui context creation failed");
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|ImGui_CreateContext|ok");
       ImGuiIO& aIo = ImGui::GetIO();
       aIo.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
       if(std::filesystem::is_regular_file("C:/Windows/Fonts/segoeui.ttf"))
@@ -91,12 +109,16 @@ public:
       aStyle.WindowPadding = {18.0F, 17.0F};
       aStyle.FramePadding = {11.0F, 8.0F};
       aStyle.ItemSpacing = {12.0F, 11.0F};
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|ImGui_ImplSDL2_InitForOpenGL|begin");
       if(!ImGui_ImplSDL2_InitForOpenGL(pWindow, pContext))
          throw std::runtime_error("Official ImGui SDL2 backend initialization failed");
       bSDLBackend = true;
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|ImGui_ImplSDL2_InitForOpenGL|ok");
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|ImGui_ImplOpenGL3_Init|begin");
       if(!ImGui_ImplOpenGL3_Init("#version 330"))
          throw std::runtime_error("Official ImGui OpenGL3 backend initialization failed");
       bGLBackend = true;
+      if(pTrace) pTrace("SHOWCASE|GL_STARTUP|ImGui_ImplOpenGL3_Init|ok");
       aIo.DisplaySize = {static_cast<float>(iWidth), static_cast<float>(iHeight)};
       aIo.DeltaTime = 1.0F / 60.0F;
       uLastTick = SDL_GetTicks64();

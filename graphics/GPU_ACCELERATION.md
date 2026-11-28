@@ -24,13 +24,13 @@ The new DirectX Prism program uses a nonblocking OpenGL timer query. It exposes 
 The first reference command, from BuildEngine-Tests root (run after staging the managed DLL closure):
 
 ```bat
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=softpipe
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=softpipe
 ```
 
 Attempt acceleration through the managed Mesa D3D12 backend, without falsely treating a request as GPU evidence:
 
 ```bat
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
 ```
 
 A second physical machine or Intel device uses `--mesa-adapter=intel`; do not force a GPU that does not exist. The application rejects an obvious software-only GL renderer when the D3D12 path was requested.
@@ -90,10 +90,10 @@ D3D12's DXGI adapter-name selection is not used for Vulkan.
 Run the following after the managed package closure is staged:
 
 ~~~bat
-..\build\Test\directx-prism\Release\directx-prism.exe --probe-vulkan
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=softpipe
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
-..\build\Test\directx-prism\Release\directx-prism.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=softpipe
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
+..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
 ~~~
 
 The pre-existing Intel/NVIDIA results use an earlier sampling protocol and
@@ -102,3 +102,26 @@ A Vulkan device inventory is not a Vulkan render-time benchmark.
 
 **[not verified]** The new Zink path and native BCC64X benchmark still require
 a desktop run on the actual machine. No Vulkan timings are claimed.
+
+
+## Diagnostic console runner (post-probe correction)
+
+DirectX Prism now builds two executables from the **same C++ sources**:
+the Windows GUI application for interactive use, and the
+directx-prism-cli.exe console application for probes and benchmarks.
+The latter blocks the calling command interpreter, returns a visible exit
+code, and writes std::println messages to the command prompt. Both use
+identical pinned Mesa, Vulkan, ImGui and toolchain DLL closures.
+
+Zink startup has detailed checkpoints for SDL initialization, managed Mesa
+library loading, GL context creation, GLEW and official ImGui initialization,
+followed by frame draw and swap phases. This exposes the last completed
+native operation if Zink fails before rendering. An early Windows exception
+filter records normal unhandled structured exceptions but cannot guarantee
+capture of all driver failures or deliberate fail-fast termination.
+
+Use directx-prism-cli.exe --verify-gl before running
+directx-prism-cli.exe --benchmark-gl, and inspect
+directx-prism-diagnostic.log if either fails. A successful Vulkan physical
+device inventory is not evidence that the Zink graphics pipeline is working.
+**[not verified]** Native Zink pipeline and GPU performance remain pending.
