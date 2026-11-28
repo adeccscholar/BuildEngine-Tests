@@ -134,6 +134,7 @@ public:
    struct Result {
       std::shared_ptr<RecastField const> pField;
       std::uint64_t uRevision {};
+      bool bObstacle {};
       std::string strError;
    };
 private:
@@ -162,6 +163,7 @@ private:
          }
          Result theResult;
          theResult.uRevision=theRequest.uRevision;
+         theResult.bObstacle=theRequest.bObstacle;
          try {
             RecastField theField=BuildField(theRequest.flSlope,theRequest.flRelief);
             theField.theRoute=BuildNavigationRoute(
@@ -625,6 +627,7 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
    float flSlope = 70.0F;
    float flRelief = 0.50F;
    bool bObstacle = true;
+   bool bDisplayedObstacle=true;
    bool bAnimate = true;
    bool bView3D = true;
    bool bWireframe = false;
@@ -663,6 +666,7 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
                   theNew.theRoute.vecNavigationTriangles);
             }
             pDisplayedField=std::move(optBuilt->pField);
+            bDisplayedObstacle=optBuilt->bObstacle;
             uLastAccepted=optBuilt->uRevision;
             strRouteError.clear();
          }
@@ -780,7 +784,7 @@ void Interactive(tensor_nebula::MesaDriver const theDriver,
       }
       else if(pDisplayedField) {
          DrawField(*pDisplayedField,aOrigin,aPanel);
-         DrawRoute(*pDisplayedField,aOrigin,aPanel,flPhase,bObstacle);
+         DrawRoute(*pDisplayedField,aOrigin,aPanel,flPhase,bDisplayedObstacle);
       }
       else {
          ImGui::SetCursorScreenPos(aOrigin);
