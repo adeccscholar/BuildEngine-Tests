@@ -9,6 +9,8 @@ adecc_package_current_root(SPIRV_PACKAGE spirv-tools)
 adecc_package_current_root(IMGUI_PACKAGE imgui)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
+adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 adecc_package_current_root(GLEW_PACKAGE glew)
 
 set(OpenGL_DIR "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/OpenGL")
@@ -43,9 +45,9 @@ target_include_directories(dxc-shader-foundry PRIVATE "${DXC_PACKAGE}/include" "
 target_link_libraries(dxc-shader-foundry PRIVATE "${_imgui}" "${_backend}" SDL2::SDL2 OpenGL::OpenGL GLEW::GLEW)
 target_link_options(dxc-shader-foundry PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(dxc-shader-foundry RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${DXC_PACKAGE}" "${SPIRV_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${GLEW_PACKAGE}"
+   PACKAGE_ROOTS "${DXC_PACKAGE}" "${SPIRV_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${GLEW_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   DYNAMIC_DLLS dxcompiler.dll opengl32.dll libgallium_wgl.dll)
+   DYNAMIC_DLLS dxcompiler.dll opengl32.dll libgallium_wgl.dll dxil.dll)
 if(BUILD_TESTING)
    add_test(NAME DxcShaderFoundryCompiler COMMAND "$<TARGET_FILE:dxc-shader-foundry>" --verify)
    set_tests_properties(DxcShaderFoundryCompiler PROPERTIES LABELS "native;dxc;hlsl;dxil;headless;showcase" TIMEOUT 90)
