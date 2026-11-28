@@ -10,6 +10,7 @@ adecc_package_current_root(TBB_PACKAGE onetbb)
 adecc_package_current_root(IMGUI_PACKAGE imgui)
 adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(OPENGL_PACKAGE opengl)
+adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 # Mesa Gallium D3D12 imports DirectX-Guids.dll from its declared dependency.
 adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
@@ -45,9 +46,9 @@ target_link_libraries(tensor-nebula PRIVATE "${_imgui}" "${_imgui_backend}" SDL2
 target_link_options(tensor-nebula PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(tensor-nebula RUNTIME_CLOSURE
    PACKAGE_ROOTS "${XTENSOR_PACKAGE}" "${XTL_PACKAGE}" "${XSIMD_PACKAGE}" "${TBB_PACKAGE}"
-      "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
+      "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${GLEW_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll)
+   DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
    add_test(NAME TensorNebulaVerify COMMAND "$<TARGET_FILE:tensor-nebula>" --verify)
    set_tests_properties(TensorNebulaVerify PROPERTIES LABELS "native;xtensor;xsimd;xtl;onetbb;headless;showcase" TIMEOUT 60)
