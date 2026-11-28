@@ -50,7 +50,9 @@
       "direct": true
     }
   ],
-  "externalDependencies": [],
+  "externalDependencies": [
+    "Windows graphics driver; a working Vulkan ICD is required only for the Zink hardware backend"
+  ],
   "status": "not-verified",
   "applications": [
     {
