@@ -71,8 +71,7 @@ rendering engines. All run on the same managed OpenGL 3.3 core SDL window.
 
 Both Earth scenes display the separately textured radius-40
 star background from `2k_stars_milky_way.jpg`. The Earth
-sphere has model-space radius 2.0 and uses an indexed triangle
-mesh. SOIL2 reads the supplied JPG textures with mipmaps.
+sphere has model-space radius 2.0 and now uses a refined **192-slice × 128-stack** indexed triangle mesh (49,152 surface triangles), improving the silhouette and smoothness of the textured globe. The star sphere retains 96 slices × 64 stacks. SOIL2 reads the supplied JPG textures with mipmaps.
 The Logo mode loads the actual OBJ file; it does not
 replace the model with a generated procedural icon.
 
@@ -96,12 +95,34 @@ The GLSL fragment shader uses the normalized interpolated normal
 d=\max(0,\mathbf n\cdot\mathbf l).
 \]
 
-The two implemented artistic illumination functions are
+The original illumination constants above are historical. The revised
+fragment shader instead uses a smoothed day-night terminator, diffuse
+day lighting, a stronger visible night map on the dark hemisphere and
+an atmosphere-inspired edge rim. It is artistic rendering, not an
+atmospheric optical simulation or physically calibrated astronomy.
+
+Let (d=\max(0,\mathbf n\cdot\mathbf l)),
+(h=\mathbf n\cdot\mathbf l), (\mathbf v) be the
+normalized view direction and (\mathbf c_T) the selected day/night
+texture color. The revised shader computes
 
 \[
-L_{\mathrm{day}}=0.12+0.88d,\qquad
-L_{\mathrm{night}}=0.32+0.68d.
+\begin{aligned}
+\tau&=\operatorname{smoothstep}(-0.13,0.13,h),\\
+L_{\rm day}&=0.065+0.935d,\\
+\mathbf c_{\rm day}&=L_{\rm day}\mathbf c_T,\\
+\mathbf c_{\rm night}&=(0.08+0.12d+0.90(1-\tau))\mathbf c_T,\\
+r&=(1-\max(0,\mathbf n\cdot\mathbf v))^{3.2}.
+\end{aligned}
 \]
+
+The mode selects the day or night expression. A blue rim color
+interpolated by (\tau) adds atmosphere-like edge illumination
+proportional to (r(0.22+0.42\tau)). In day mode a narrow
+Phong-style reflection term using
+\(\max(0,\operatorname{reflect}(-\mathbf l,\mathbf n)
+\cdot\mathbf v)^{70}\) gives a restrained sunlit ocean-like
+highlight. None of these terms alters the source map contents.
 
 `uNightMode` selects which factor modulates the sampled day
 or night surface color. The program does **not** model
@@ -159,11 +180,26 @@ The current scene selection, camera, light and orbit
 state are retained. The selector is placed below the
 hamburger button to avoid control overlap.
 
-**Mouse wheel input** affects the 3D scene only when the
-pointer is outside the visible toolbar/menu, scene-button
-panel and native backend selector. Logo and Earth camera
-keyboard controls remain available; this change does not
-introduce new mouse-drag camera behavior.
+**Mouse interaction is now scene-scoped**: the initial
+left-button press must be on the rendered scene to capture
+camera dragging; right-button dragging moves the scene's
+light source. Left/right drags are ignored when they start in
+the hamburger menu, visible scene-button panel or native
+Win32 backend selector. They also do not continue rotating
+the scene when the pointer enters those areas. Releasing the
+button or losing window focus ends the gesture. The mouse
+wheel continues to zoom only when hovered outside the UI
+regions. Original keyboard shortcuts and controls remain
+available.
+
+Both scenes use the same sensitivities:
+\(\Delta\alpha=0.007\,\Delta x\) radians for horizontal
+mouse motion and \(\Delta\beta=-0.005\,\Delta y\) radians
+for vertical motion, with elevation clamped to each camera
+or light's permitted range. The Earth now has independent
+camera orbit azimuth/elevation, rather than only an X-axis
+camera offset. The globe's steady self-rotation continues
+independently of these controls.
 
 **F8** cycles through 100%, 150% and 200% scene resolution
 on GPU-capable D3D12 or Zink backends. A separate RAII
@@ -196,6 +232,34 @@ F8 supersampling to avoid unnecessary CPU software
 fragment overhead. The existing **F1** About,
 **F11** fullscreen and **F9** VSync controls remain
 available.
+
+### Higher-quality type and lighting
+
+The original self-contained 5×7 bitmap UI now includes **distinct
+lowercase glyphs** rather than converting all words to uppercase.
+Labels are shortened and organized into a higher-contrast translucent
+panel with a cyan accent strip. Each character is drawn with a small
+dark drop shadow and bright foreground, using the existing native
+OpenGL triangles and GLSL UI shader; **no external fonts, Dear ImGui
+dependency or additional DLLs** are introduced. This is still
+pixel typography, not vector-font antialiasing.
+
+The 3D adecc logo now uses smooth exponential highlight compression
+followed by a gamma-like power curve,
+
+\[
+\mathbf c_{\rm final}=
+\left(1-e^{-1.08\max(\mathbf c,0)}\right)^{1/2.2},
+\]
+
+instead of abruptly clipping bright components to 1.0. The
+metallic Fresnel and spotlight shader calculations remain the
+same, and the projected ground shadow is retained.
+
+The Earth lighting adjustments and its more finely tessellated
+mesh preserve the actual day/night textures, normals, star
+background, and managed Mesa backend; they do not substitute
+procedural city data or claim physical atmosphere simulation.
 
 ### Managed libraries and evidence boundaries
 
