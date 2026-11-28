@@ -268,6 +268,8 @@ void main() {
          }
       }
       iIndexCount=static_cast<GLsizei>(vecIndices.size());
+      // GL_ELEMENT_ARRAY_BUFFER binding belongs to a VAO in GL 3.3 core.
+      glBindVertexArray(uVAO);
       glBindBuffer(GL_ARRAY_BUFFER,uVBO);
       glBufferData(GL_ARRAY_BUFFER,
          static_cast<GLsizeiptr>(theResult.vecVertices.size()*
@@ -276,6 +278,7 @@ void main() {
       glBufferData(GL_ELEMENT_ARRAY_BUFFER,
          static_cast<GLsizeiptr>(vecIndices.size()*sizeof(std::uint32_t)),
          vecIndices.data(),GL_STATIC_DRAW);
+      glBindVertexArray(0);
    }
 
    /**
