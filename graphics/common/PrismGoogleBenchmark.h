@@ -322,6 +322,37 @@ public:
    std::size_t const uBenchmarks=benchmark::RunSpecifiedBenchmarks(&aReporter);
    benchmark::Shutdown();
    aJson.flush();
+
+   // Preserve the individual synchronized wall samples for independent
+   // distribution, outlier and confidence-interval analysis. File output
+   // occurs AFTER Google Benchmark has finished, never inside a timed pass.
+   {
+      std::ofstream aSamples {"wall-samples.csv",std::ios::trunc};
+      if(!aSamples)
+         throw std::runtime_error {"Cannot create wall-samples.csv"};
+      aSamples<<"iteration,wall_ms\n";
+      for(std::size_t uSample=0;uSample<vecWallMs.size();++uSample)
+         aSamples<<std::format("{},{:.9f}\n",uSample+1,vecWallMs[uSample]);
+      aSamples.flush();
+      if(!aSamples)
+         throw std::runtime_error {"Cannot finish wall-samples.csv"};
+   }
+   {
+      // The GPU timer is asynchronous and is NOT necessarily paired with
+      // the wall-time sample at the same ordinal. Keep independent indices.
+      std::ofstream aSamples {"gpu-samples.csv",std::ios::trunc};
+      if(!aSamples)
+         throw std::runtime_error {"Cannot create gpu-samples.csv"};
+      aSamples<<"completed_query,gpu_ms\n";
+      for(std::size_t uSample=0;uSample<vecGpuMs.size();++uSample)
+         aSamples<<std::format("{},{:.9f}\n",uSample+1,vecGpuMs[uSample]);
+      aSamples.flush();
+      if(!aSamples)
+         throw std::runtime_error {"Cannot finish gpu-samples.csv"};
+   }
+   pTrace(std::format(
+      "SHOWCASE|GOOGLE_BENCHMARK|SAMPLES|wall={} gpu={} files=wall-samples.csv,gpu-samples.csv",
+      vecWallMs.size(),vecGpuMs.size()));
    pTrace(std::format(
       "SHOWCASE|GOOGLE_BENCHMARK|execution|complete|registered={} wall_samples={} gpu_samples={}",
       uBenchmarks,vecWallMs.size(),vecGpuMs.size()));
