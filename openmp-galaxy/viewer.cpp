@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 #include "Galaxy.h"
+#include "../graphics/common/NativeMesaSelector.h"
 #include <GL/glew.h>
 #include <SDL.h>
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <format>
+#include <memory>
 #include <string>
 #include <vector>
 using namespace adecc::galaxy;
@@ -89,10 +92,23 @@ void Fill(Galaxy const& galaxy,std::vector<Vertex>& vertices) {
    }
 }
 }
-int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
+int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR const pszArgs,int) {
+   adecc::graphics::MesaSelection aSelection {};
+   try {
+      aSelection=adecc::graphics::ParseMesaSelection(pszArgs);
+      tensor_nebula::SelectMesaBackend(aSelection.theDriver,aSelection.theAdapter);
+   }
+   catch(std::exception const& aError) {
+      MessageBoxA(nullptr,aError.what(),"OpenMP Galaxy Mesa selection",MB_OK|MB_ICONERROR);
+      return 10;
+   }
    SDL_LogSetOutputFunction(GuiLog,nullptr);
    SDL_SetMainReady();
    if(SDL_Init(SDL_INIT_VIDEO)!=0)return 1;
+   if(SDL_GL_LoadLibrary(ADECC_MESA_OPENGL_DLL)!=0) {
+      SDL_Quit();
+      return 11;
+   }
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
@@ -107,6 +123,9 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
    glewExperimental=GL_TRUE;
    if(glewInit()!=GLEW_OK){SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();return 4;}
    glGetError();
+   adecc::graphics::NativeMesaSelector aBackendSelector(
+      window,aSelection.theDriver,aSelection.theAdapter);
+   auto pGpuTimer=std::make_unique<adecc::graphics::GpuPassTimer>();
    auto glText=[](GLenum property) -> std::string {
       auto const* p=glGetString(property);
       return p?reinterpret_cast<char const*>(p):"unknown";
@@ -145,6 +164,8 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
    double stepMilliseconds=0.0;
    constexpr double statisticsInterval=2.0;
    while(running) {
+      aBackendSelector.Layout();
+      if(aBackendSelector.Poll()) running=false;
       SDL_Event e;
       while(SDL_PollEvent(&e)) {
          if(e.type==SDL_QUIT)running=false;
@@ -243,7 +264,10 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
       glUniform1f(glGetUniformLocation(program,"aspect"),static_cast<float>(w)/(std::max)(h,1));
       glUniform2f(glGetUniformLocation(program,"pan"),panX,panY);
       glBindVertexArray(vao);
+      bool const bTimed=pGpuTimer->Begin();
       glDrawArrays(GL_POINTS,0,static_cast<GLsizei>(vertices.size()));
+      if(bTimed)
+         pGpuTimer->End();
       SDL_GL_SwapWindow(window);
       ++frameCount;
       Uint64 const statisticsNow=SDL_GetPerformanceCounter();
@@ -262,13 +286,18 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR,int) {
             fps,stepsPerSecond,averageMs,bodiesPerSecond/1000000.0,
             gpuRenderer.c_str(),galaxy.stars.size(),threads,simulationSpeed,
             paused?"PAUSED":ScheduleName(schedule));
-         SDL_SetWindowTitle(window,title);
+         std::string const strCaption=std::string(title)+
+            std::format(" | {} GPU pass {:.3f} ms",
+               aSelection.theDriver==tensor_nebula::MesaDriver::d3d12?
+                  "D3D12":"Softpipe",pGpuTimer->LastMilliseconds());
+         SDL_SetWindowTitle(window,strCaption.c_str());
          frameCount=0;
          stepCount=0;
          stepMilliseconds=0.0;
          statisticsStart=statisticsNow;
       }
    }
+   pGpuTimer.reset();
    glDeleteBuffers(1,&vbo);glDeleteVertexArrays(1,&vao);glDeleteProgram(program);
    SDL_GL_DeleteContext(context);SDL_DestroyWindow(window);SDL_Quit();
    return 0;
