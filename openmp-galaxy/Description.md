@@ -1,61 +1,204 @@
-# OpenMP galaxy
+# OpenMP Galaxy — Living Cosmos
 
-## Showcase in action: science and architecture
+## Scientific purpose and the actual implementation
 
-### Why this example matters
+OpenMP Galaxy is a configurable, reproducible spiral-galaxy experiment. Three
+distinct workloads operate together: **LLVM OpenMP** integrates CPU stellar
+orbits, **oneTBB** schedules bounded physics batches away from SDL/ImGui,
+and **Mesa OpenGL 3.3** renders the completed stellar positions with new
+cinematic effects. The simulation describes independent stars in a *fixed
+analytic softened central potential*, **not** self-gravitating N-body physics.
+The arms, bulge and colors are visualization-friendly initial conditions,
+not measured stellar populations or a physical density-wave solution.
 
-Explore a stylized star galaxy whose particles move in a seeded analytic central potential. OpenMP parallelizes updates, while SDL2/OpenGL renders star motion. The experiment is about deterministic numerical workloads and scheduling, not a gravitational N-body solver.
+## Real galaxy structure variants
 
-### The demonstration
+| Preset | Stars | Arms | Twist | Scatter | Thickness | Bulge |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grand design / four arms | 35,000 | 4 | 0.82 | 0.65 | 1.00 | 0.14 |
+| Andromeda / broad disk | 65,000 | 3 | 0.57 | 0.90 | 0.75 | 0.27 |
+| Starburst / luminous core | 90,000 | 5 | 1.12 | 0.62 | 1.40 | 0.36 |
+| Delicate spiral / six arms | 45,000 | 6 | 1.35 | 0.32 | 0.45 | 0.09 |
 
-Rotate the galaxy, pause, switch serial/static/dynamic/guided scheduling and compare CPU time, steps per second and effective threads on the same simulation state.
+The parameters may also be edited individually: 5,000–150,000 stars,
+2–8 spiral arms, arm twist/scatter, disk thickness, central bulge
+fraction, softened gravity, fixed time step, simulation speed,
+OpenMP schedule and worker count. The seed is deterministic.
 
-### Mathematical and technical foundations
+For disk star \(i\), random variates \(u,v,w\in[0,1)\), arm index
+\(j=i\bmod A\), arm count \(A\), arm twist \(k_s\), scatter
+\(\sigma_s\), and thickness \(h\), the real source uses
 
-$$\mathbf a(\mathbf r)=-\frac{GM\,\mathbf r}{\left(\|\mathbf r\|^2+\varepsilon^2\right)^{3/2}}.$$
+\[
+\begin{aligned}
+r&=0.35+8\sqrt{u},\\
+\theta&=\frac{2\pi j}{A}+k_sr+(v-0.5)\sigma_s,\\
+(x,y)&=(r\cos\theta,r\sin\theta),\\
+z&=(w-0.5)(0.12+0.07r)h.
+\end{aligned}
+\]
 
-The equation provides context for the implemented numerical or rendering path. It is not evidence of runtime success or a claim that a simplified model represents every possible physical case.
+Bulge stars are selected with probability \(b\), assigned
+\(r_b=0.15+1.90\sqrt{u_b}\) and a random angle \(2\pi v\),
+with 2.5 times the vertical spread. These are *initial positions*,
+not a dynamically calculated equilibrium bulge.
 
-### Native data flow and dependencies
+### Central gravitational potential
 
-```mermaid
-flowchart LR
-   S0["Seeded star positions"] --> S1["Analytic central-force update"]
-   S1["Analytic central-force update"] --> S2["LLVM OpenMP scheduling"]
-   S2["LLVM OpenMP scheduling"] --> S3["CPU star trajectory buffer"]
-   S3["CPU star trajectory buffer"] --> S4["SDL2 OpenGL starfield"]
-```
+With dimensionless gravity parameter \(\mu\), softening
+\(\varepsilon>0\), and location \(\mathbf r\), the actual model is
 
-All package/library identities remain those declared in the existing showcase manifest. Existing build and verification instructions below are retained.
+\[
+\Phi(\mathbf r)=-\frac{\mu}{\sqrt{\|\mathbf r\|^2+\varepsilon^2}},
+\qquad
+\mathbf a(\mathbf r)=
+-\frac{\mu\mathbf r}{(\|\mathbf r\|^2+\varepsilon^2)^{3/2}}.
+\]
 
----
+The near-circular seeded velocity uses
 
+\[
+v_c(r)=\sqrt{\frac{\mu r^2}
+{(r^2+\varepsilon^2)^{3/2}}}.
+\]
 
-**Test purpose:** Visualizes a particle galaxy and benchmarks native OpenMP simulations through an SDL2/OpenGL viewer.
+A fixed-step *kick–drift symplectic Euler* integrator evolves each
+star independently:
 
-This independent BuildEngine-Tests project exercises **llvm-openmp, SDL2, GLEW** with native BCC64X/C++23 consumer code. Its source and its runtime dependency closure are defined by this directory's CMake/IDE configuration and the BuildEngine package catalog.
+\[
+\mathbf v_{n+1}=\mathbf v_n+\Delta t\,\mathbf a(\mathbf r_n),
+\qquad
+\mathbf r_{n+1}=\mathbf r_n+\Delta t\,\mathbf v_{n+1}.
+\]
 
-**Programs:** galaxy_benchmark, galaxy_viewer.
+The reported *energy* is an unnormalized sum of specific
+unit-mass orbital energies:
 
-See [build.md](build.md), [LICENSE.md](LICENSE.md), [SBOM.md](SBOM.md) and the generated machine-readable CycloneDX declaration for each program. This page is test documentation, not a statement of verified production suitability.
+\[
+E=\sum_i\left(
+\frac{\|\mathbf v_i\|^2}{2}-
+\frac{\mu}{\sqrt{\|\mathbf r_i\|^2+\varepsilon^2}}
+\right).
+\]
 
-## Applications and interactive operation
+It is not photometric or GPU energy, and does not establish physical
+realism. Future direct N-body gravity or Barnes–Hut remain distinct
+planned algorithms, not features of this implementation.
 
-**`galaxy_benchmark.exe`** — Deterministic galaxy-simulation benchmark.
+## Cinematic GPU effects
 
-**`galaxy_viewer.exe`** — Interactive SDL2/OpenGL 3.3 star galaxy with CPU OpenMP updates.
+All visible stars come from **real, completed OpenMP numerical
+snapshots**, uploaded to a dynamic vertex buffer. The GLSL star
+shader projects each point through a user-controlled orbit,
+tilt, perspective, pan and point size. The fragment shader
+calculates a narrow bright core, a soft Gaussian-style halo,
+and a narrow spark component within each point sprite.
 
-Left-drag rotates, right-drag or arrows pan, wheel zooms. F1/F2/F3 select top/edge/oblique cameras; C resets camera; Space pauses; R resets seeded stars; 1/2/3/4 select serial/static/dynamic/guided; +/- changes threads; [ and ] change simulation speed; Esc exits. Window title reports FPS, simulation steps/s, CPU timing and GPU. The star dynamics model an analytic central potential, not N-body gravity.
+For centered sprite coordinate \(\mathbf q=2\mathbf{uv}-1\),
+\(r^2=\mathbf q\cdot\mathbf q\), and glow setting \(G\),
 
-## Managed GPU backend controls (28 November 2026)
+\[
+L_{\rm sprite}=
+1.6e^{-24r^2}
++0.35G e^{-5.6r^2}
++0.12(1-|q_xq_y|)^{22}e^{-15r^2}.
+\]
 
-The OpenGL application now includes native Windows combobox controls and a GPU timer for the OpenMP-generated point-cloud draw; its CPU simulation benchmarks remain independent. The selectable managed Gallium paths are **Softpipe (CPU reference)** and **D3D12** with automatic, Intel or NVIDIA device preference. The active renderer must still be confirmed using the actual GL renderer string; a requested GPU name by itself is not evidence. Changing a backend starts a new process because existing SDL/WGL contexts cannot safely change Gallium drivers in place. The native window caption displays the most recently *completed GPU draw-pass duration* in milliseconds, or an explicit pending indication before the first sample. This is neither CPU simulation time nor full frame presentation time.
+Outside the unit disc fragments are discarded. **Twinkling**
+applies a deterministic time modulation using the actual
+stellar coordinates as phase inputs. **Exposure** and
+**Warm/cool color** alter the GL appearance but not the
+stellar orbits. A separate GLSL pass adds procedural
+spiral-shaped cloud radiance, dust bands and a luminous
+galactic center; it is an artistic nebula, not a simulation
+of interstellar gas.
 
-The updated Mesa 26.2.1 build contract now requests `softpipe,d3d12,zink` and includes the version-pinned Vulkan Loader 1.4.368. Zink can be requested as an **experimental** backend, but its BCC64X native build, working Vulkan ICD, rendered output and performance are **[not verified]**. Explicit DXGI device selection works only with D3D12; Zink currently supports automatic Vulkan device selection. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
+**Persistent star trails** use *two alternating
+GL_RGBA16F framebuffers*. The completed previous frame
+is attenuated by an adjustable factor \(\lambda\),
+the procedural background is refreshed and the newly
+rendered real stars are added:
 
-The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain **[not verified] on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
+\[
+\mathbf C_{n+1}=\lambda\mathbf C_n+
+(1-\lambda)\mathbf B(t)+\mathbf S_{n+1},
+\quad 0\le\lambda\le0.98.
+\]
 
+The controls **Star size**, **Stellar glow**, **Twinkling**,
+**Nebula intensity**, **Persistent star trails**,
+**Exposure** and **Warm/cool color** apply exclusively
+to rendering. **Clear trails** invalidates the prior
+framebuffer history. **Animated visual effects** can
+be frozen while the CPU galaxy continues integrating.
 
-### Latest GPU caption and backend contracts
+## Direct graphical controls and parameters
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+A small three-stroke hamburger icon is always visible
+at the top-right. It opens/closes a scrollable right
+sidebar. Closing the panel gives the rendered galaxy
+essentially the full application width, retaining the
+numerical state, camera and GPU backend.
+
+| Mouse/key | Actual action |
+| --- | --- |
+| Left mouse drag **inside image** | Orbit galaxy azimuth and elevation |
+| Right mouse drag **inside image** | Pan camera |
+| Mouse wheel **inside image** | Zoom |
+| Hamburger icon | Hide/show all options |
+| Preset selection | Deterministically reinitialize a different spiral configuration |
+| Pause / Resume | Stop/start CPU timesteps, keep UI and GPU display available |
+| Reset seeded stars | Rebuild initial stars and clear persistent trails |
+| F1 / F11 | Showcase information / fullscreen |
+
+The viewport is exactly one Dear ImGui interaction item;
+the completed OpenGL image is drawn onto its rectangle.
+Controls are separately hit-tested. On the managed GPU
+backends, **100/150/200% render resolution** uses actual
+DPI-aware offscreen pixel dimensions, each capped at 4096.
+Softpipe uses a smaller interactive 320×180-pixel
+CPU software preview but does not lower the physical
+stellar population or its OpenMP work.
+
+## Managed libraries and their responsibilities
+
+| Package | Version | Role |
+| --- | --- | --- |
+| llvm-openmp | active BuildEngine version | CPU numerical integration; serial/static/dynamic/guided execution |
+| oneTBB | 2023.2.0 | Asynchronous short work scheduling and immutable snapshot handoff |
+| SDL2 | 2.32.10 | Windows GL window, events and application lifecycle |
+| Dear ImGui | 1.93.0 | Editable scientific controls, hamburger sidebar and official SDL2/OpenGL3 rendering |
+| GLEW | 2.3.1 | OpenGL shaders, VBOs, framebuffer textures and timer queries |
+| Mesa OpenGL | 26.2.1 | Managed WGL path with Softpipe, Gallium D3D12 and Zink |
+| Vulkan Loader | 1.4.368 | Zink/Vulkan runtime |
+| DirectX-Headers | 1.619.1 | Mesa D3D12 dependency |
+| DXIL Validator | 1.9.2609 | Shared DXIL validation runtime for Mesa D3D12 |
+
+The viewer **does not** implement CUDA, HLSL compute, OpenGL compute
+or GPU-accelerated gravitational dynamics. The GPU renders
+a completed CPU-generated array of particle positions.
+
+The display reports current star count, OpenMP workers, numerical
+time per completed CPU batch, number of physics steps,
+the energy diagnostic, actual GL_RENDERER and the rolling
+mean of up to 64 **completed GPU pass measurements**.
+The CPU timing excludes OpenGL upload/draw; GPU timing excludes
+OpenMP simulation and whole-frame presentation.
+
+The separate *galaxy_benchmark* executable compares identical
+seeded inputs under serial, static, dynamic and guided scheduling.
+It rejects a maximum velocity or position deviation above
+\(10^{-6}\). The default CTest and two additional
+parameterized six-arm and high-bulge CTests exercise
+the native producer independently of the desktop.
+
+**[not verified]** These modifications are committed
+but have not yet been compiled or run on BCC64X Windows.
+The mathematical models and API calls are source-inspected;
+live rendering, GPU identity, shader compilation,
+software responsiveness and new CTest passes remain
+subject to native acceptance.
+
+Related documentation: [architecture.md](architecture.md),
+[build.md](build.md), [README.md](README.md),
+[LICENSE.md](LICENSE.md).
