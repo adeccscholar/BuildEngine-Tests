@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -54,7 +55,6 @@ class AsyncGalaxy final {
    Configuration theConfiguration {};
    std::uint64_t uRevision {};
    std::uint64_t uTotalSteps {};
-   std::string strFailure;
 
    [[nodiscard]] static bool ReinitializeRequired(Configuration const& a,
       Configuration const& b) noexcept {
