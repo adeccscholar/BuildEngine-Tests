@@ -93,9 +93,12 @@ float4 PSMain(VertexOut input):SV_Target {
             float diffuse=max(.12,dot(normal,normalize(float3(-.5,.8,1.0))));
             float fresnel=pow(1.0-max(0.0,dot(normal,-direction)),2.0);
             float selected=abs(uDetail-(float(j)+1.0))<.5?1.0:0.0;
+            float contactFlash=abs(uCameraAngles.w-(float(j)+1.0))<.5?
+               uCameraTarget.w:0.0;
             orbColor=spectrum(float(j)/12.0+uTime*.035)*
                (.35+diffuse*1.4+fresnel*2.1)+
-               selected*float3(.9,.85,.28)*2.5;
+               selected*float3(.9,.85,.28)*2.5+
+               contactFlash*float3(1.6,.50,.07)*3.4;
          }
       }
       float3 relative=body.xyz-origin;
@@ -104,7 +107,10 @@ float4 PSMain(VertexOut input):SV_Target {
          (1.7/max(.05,projectedDepth));
       float halo=projectedDepth>0.0?
          exp(-250.0*dot(uv-projected,uv-projected)):0.0;
-      color+=spectrum(float(j)/12.0+uTime*.035)*halo*.2;
+      float contactHalo=abs(uCameraAngles.w-(float(j)+1.0))<.5?
+         uCameraTarget.w:0.0;
+      color+=spectrum(float(j)/12.0+uTime*.035)*halo*.2+
+         float3(1.0,.34,.05)*halo*contactHalo*1.5;
    }
    // Whichever surface is closer to the camera determines the final
    // opaque shading. Additive halo remains visible beyond contacts.
