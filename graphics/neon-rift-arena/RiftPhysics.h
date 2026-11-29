@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include "RiftCamera.h"
 
 /**
 \brief Native Jolt Physics 5.7 rigid-body scene for Neon Rift Arena.
@@ -23,6 +24,8 @@ public:
    struct ShockResult {
       int iPicked {-1};
       unsigned uAffected {};
+      float flDirectImpulse {};
+      float flWaveImpulse {};
    };
 
 private:
@@ -64,12 +67,13 @@ public:
    \param flPointerX Horizontal normalized device coordinate, -1 to +1.
    \param flPointerY Vertical normalized device coordinate, -1 to +1.
    \param flAspectRatio Viewport width divided by viewport height.
-   \param flStrength Shockwave impulse scale.
+   \param flStrength Direct-impact energy multiplier.
+   \param theCamera Shared view projection for physically accurate picking.
    \returns Picked rigid-body index, if any, and number of affected bodies.
    \throw std::runtime_error On inconsistent simulation state.
    */
    [[nodiscard]] ShockResult Shock(float flPointerX,float flPointerY,
-      float flAspectRatio,float flStrength);
+      float flAspectRatio,float flStrength,RiftCamera const& theCamera);
 
    /**
    \brief Returns the current genuine rigid-body positions and radii.
