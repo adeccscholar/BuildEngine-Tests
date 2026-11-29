@@ -8,6 +8,7 @@
 #include <directx/d3d12.h>
 #include <dxgi1_4.h>
 #include "RiftPhysics.h"
+#include "RiftCamera.h"
 #include <array>
 #include <algorithm>
 #include <climits>
@@ -170,6 +171,11 @@ struct State {
    bool bPaused {};
    bool bFullscreen {};
    bool bPendingShock {};
+   bool bLeftDragging {};
+   bool bRightDragging {};
+   bool bLeftMoved {};
+   POINT aLastPointer {};
+   RiftCamera aCamera;
    int iSelectedBody {-1};
    unsigned uLastShockAffected {};
    RECT aWindowRect {};
@@ -198,9 +204,11 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
          MessageBoxW(hWnd,
             L"BuildEngine Neon Rift Arena\n"
             L"Native Direct3D 12 / DXGI / DXC Shader Model 6\n\n"
-            L"Left click: launch shockwave\n"
-            L"Up/Down: energy\nSpace: pause\n"
-            L"F11: fullscreen\nEsc: exit",
+            L"Left click: direct body hit and weaker shockwave\n"
+            L"Left drag: orbit camera  Right drag: pan\n"
+            L"Mouse wheel: zoom  C: reset camera\n"
+            L"Up/Down: energy  Space: pause\n"
+            L"F11: fullscreen  Esc: exit",
             L"Neon Rift Arena / Controls",MB_OK|MB_ICONINFORMATION);
       if(wParam==VK_F11) {
          if(!pState->bFullscreen) {
@@ -227,20 +235,87 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
          }
       }
       if(wParam==VK_SPACE)pState->bPaused=!pState->bPaused;
+      if(wParam=='C')pState->aCamera.Reset();
       if(wParam==VK_UP)pState->flEnergy=std::min(4.0F,pState->flEnergy+.2F);
       if(wParam==VK_DOWN)pState->flEnergy=std::max(.2F,pState->flEnergy-.2F);
       return 0;
    }
    if(pState && uMessage==WM_LBUTTONDOWN) {
-      POINT const pt {static_cast<short>(LOWORD(lParam)),
-         static_cast<short>(HIWORD(lParam))};
-      RECT aRect {};
-      GetClientRect(hWnd,&aRect);
-      pState->flPointerX=
-         2.0F*pt.x/std::max(1L,aRect.right-aRect.left)-1.0F;
-      pState->flPointerY=
-         1.0F-2.0F*pt.y/std::max(1L,aRect.bottom-aRect.top);
-      pState->bPendingShock=true; // solver applies the real rigid-body impulse
+      pState->bLeftDragging=true;
+      pState->bLeftMoved=false;
+      pState->aLastPointer={
+         static_cast<short>(LOWORD(lParam)),
+         static_cast<short>(HIWORD(lParam))
+      };
+      SetCapture(hWnd);
+      return 0;
+   }
+   if(pState && uMessage==WM_RBUTTONDOWN) {
+      pState->bRightDragging=true;
+      pState->aLastPointer={
+         static_cast<short>(LOWORD(lParam)),
+         static_cast<short>(HIWORD(lParam))
+      };
+      SetCapture(hWnd);
+      return 0;
+   }
+   if(pState && uMessage==WM_MOUSEMOVE &&
+      (pState->bLeftDragging||pState->bRightDragging)) {
+      POINT const aPoint {
+         static_cast<short>(LOWORD(lParam)),
+         static_cast<short>(HIWORD(lParam))
+      };
+      float const flDX=static_cast<float>(
+         aPoint.x-pState->aLastPointer.x);
+      float const flDY=static_cast<float>(
+         aPoint.y-pState->aLastPointer.y);
+      if(pState->bLeftDragging) {
+         if(std::abs(flDX)+std::abs(flDY)>0.0F) {
+            pState->bLeftMoved=true;
+            pState->aCamera.Orbit(flDX,flDY);
+         }
+      }
+      else {
+         RECT aRect {};
+         GetClientRect(hWnd,&aRect);
+         pState->aCamera.Pan(flDX,flDY,
+            static_cast<float>(aRect.bottom-aRect.top));
+      }
+      pState->aLastPointer=aPoint;
+      return 0;
+   }
+   if(pState && uMessage==WM_LBUTTONUP) {
+      if(pState->bLeftDragging && !pState->bLeftMoved) {
+         RECT aRect {};
+         GetClientRect(hWnd,&aRect);
+         float const flW=static_cast<float>(
+            std::max(1L,aRect.right-aRect.left));
+         float const flH=static_cast<float>(
+            std::max(1L,aRect.bottom-aRect.top));
+         pState->flPointerX=2.0F*
+            static_cast<short>(LOWORD(lParam))/flW-1.0F;
+         pState->flPointerY=1.0F-2.0F*
+            static_cast<short>(HIWORD(lParam))/flH;
+         pState->bPendingShock=true;
+      }
+      pState->bLeftDragging=false;
+      if(!pState->bRightDragging)ReleaseCapture();
+      return 0;
+   }
+   if(pState && uMessage==WM_RBUTTONUP) {
+      pState->bRightDragging=false;
+      if(!pState->bLeftDragging)ReleaseCapture();
+      return 0;
+   }
+   if(pState && uMessage==WM_MOUSEWHEEL) {
+      float const flSteps=static_cast<float>(
+         static_cast<short>(HIWORD(wParam)))/WHEEL_DELTA;
+      pState->aCamera.Zoom(flSteps);
+      return 0;
+   }
+   if(pState && uMessage==WM_CAPTURECHANGED) {
+      pState->bLeftDragging=false;
+      pState->bRightDragging=false;
       return 0;
    }
    return DefWindowProcW(hWnd,uMessage,wParam,lParam);
@@ -255,9 +330,17 @@ struct Constants {
    float flShockTime;
    float flDetail;
    std::array<RiftPhysics::Body,RiftPhysics::uBodyCount> arrBodies;
+   float flCameraYaw;
+   float flCameraPitch;
+   float flCameraDistance;
+   float flCameraUnused;
+   float flTargetX;
+   float flTargetY;
+   float flTargetZ;
+   float flTargetUnused;
 };
 static_assert(sizeof(RiftPhysics::Body)==4*sizeof(float));
-static_assert(sizeof(Constants)==56*sizeof(float));
+static_assert(sizeof(Constants)==64*sizeof(float));
 class D3D12Arena final {
    static constexpr UINT uBuffers=2;
    Loader theLoader;
@@ -397,7 +480,7 @@ public:
       D3D12_ROOT_PARAMETER aRootParameter {};
       aRootParameter.ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
       aRootParameter.Constants.ShaderRegister=0;
-      aRootParameter.Constants.Num32BitValues=56;
+      aRootParameter.Constants.Num32BitValues=64;
       aRootParameter.ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
       D3D12_ROOT_SIGNATURE_DESC aRootDesc {};
       aRootDesc.NumParameters=1;
@@ -503,7 +586,7 @@ public:
       pList->RSSetViewports(1,&aViewport);
       pList->RSSetScissorRects(1,&aScissor);
       pList->SetGraphicsRootSignature(pRoot.Get());
-      pList->SetGraphicsRoot32BitConstants(0,56,&aConstants,0);
+      pList->SetGraphicsRoot32BitConstants(0,64,&aConstants,0);
       pList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
       pList->DrawInstanced(3,1,0,0);
       aBarrier.Transition.StateBefore=D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -543,7 +626,8 @@ public:
          TraceStartup("SHOWCASE|PHASE|GPU-probe-first-frame");
          RiftPhysics thePhysics;
          Constants const aConstants {0.25F,1.0F,0.0F,0.0F,
-            640.0F,400.0F,-100.0F,0.0F,thePhysics.Bodies()};
+            640.0F,400.0F,-100.0F,0.0F,thePhysics.Bodies(),
+            0.0F,0.0F,4.9F,0.0F,0.0F,0.0F,0.0F,0.0F};
          anArena.Frame(aConstants);
          TraceStartup("SHOWCASE|CHECK|D3D12-first-frame|PASS");
       }
@@ -580,7 +664,7 @@ public:
       for(unsigned uStep=0;uStep<240;++uStep)
          uUpdates+=thePhysics.Step(1.0F/120.0F);
       RiftPhysics::ShockResult const aShock=
-         thePhysics.Shock(0.0F,0.0F,1.6F,2.0F);
+         thePhysics.Shock(0.0F,0.0F,1.6F,2.0F,RiftCamera {});
       for(unsigned uStep=0;uStep<120;++uStep)
          uUpdates+=thePhysics.Step(1.0F/120.0F);
       auto const arrFinal=thePhysics.Bodies();
@@ -686,14 +770,16 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                   std::max(1L,aShockRect.bottom-aShockRect.top));
             RiftPhysics::ShockResult const aShock=thePhysics.Shock(
                aState.flPointerX,aState.flPointerY,flAspect,
-               1.4F*aState.flEnergy);
+               1.0F*aState.flEnergy,aState.aCamera);
             aState.iSelectedBody=aShock.iPicked;
             aState.uLastShockAffected=aShock.uAffected;
             aState.flShock=static_cast<float>(flElapsed);
             aState.bPendingShock=false;
             TraceStartup(std::format(
-               "SHOWCASE|INTERACTION|shock|selected={}|affected={}",
-               aShock.iPicked,aShock.uAffected));
+               "SHOWCASE|INTERACTION|shock|selected={}|affected={}|"
+               "direct={:.4f}|wave={:.4f}",
+               aShock.iPicked,aShock.uAffected,
+               aShock.flDirectImpulse,aShock.flWaveImpulse));
          }
          RECT aClient {};
          GetClientRect(hWnd,&aClient);
@@ -704,7 +790,11 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
             static_cast<float>(aClient.bottom),
             aState.flShock,
             static_cast<float>(aState.iSelectedBody+1),
-            thePhysics.Bodies()
+            thePhysics.Bodies(),
+            aState.aCamera.flYaw,aState.aCamera.flPitch,
+            aState.aCamera.flDistance,0.0F,
+            aState.aCamera.flTargetX,aState.aCamera.flTargetY,
+            aState.aCamera.flTargetZ,0.0F
          };
          auto const aFrameBegin=std::chrono::steady_clock::now();
          theArena.Frame(aConstants);
