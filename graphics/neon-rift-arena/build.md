@@ -239,3 +239,34 @@ GPU support.
 
 **[not verified]** The fixed PSO and startup diagnostic instrumentation
 still require native BCC64X compilation and interactive GPU acceptance.
+
+## GUI entry point corrected after successful native GPU probe
+
+The installed CLI checks passed with actual native outputs:
+`--verify`: VS 3048 bytes, PS 10440 bytes; and
+`--verify-gpu`: D3D12 device, PSO, swapchain and first frame PASS.
+
+However launching the GUI executable returned immediately, and the
+diagnostic file still contained only the preceding GPU probe run.
+The source had two executable entry points in one translation unit:
+`main()` always selected the CLI-only argument parser and returned 2
+for no arguments, while the interactive path was in `wWinMain()`.
+BCC64X builds the GUI using the same `main()` Windows-subsystem
+startup convention already used by DirectX Prism and DXC Shader
+Foundry. As a result no GUI diagnostic start marker was emitted.
+
+The GUI implementation was moved to `RunInteractive(HINSTANCE)`.
+A single `main()` now dispatches at compile time: the GUI target calls
+`RunInteractive(GetModuleHandleW(nullptr))`, while the console
+target receives the explicit `ADECC_NEON_RIFT_CLI=1` definition and
+continues to support `--verify` and `--verify-gpu`.
+The native D3D12 renderer and compiled shader objects are unchanged.
+
+This modification changes the CMake target's compile definitions.
+**Run the original one-line configure command again** after pulling,
+then build, install and launch the GUI. The new GUI launch should
+write `SHOWCASE|PHASE|register-Win32-window` to the installed
+`neon-rift-arena-diagnostic.log`, followed by D3D12 initialization.
+
+**[not verified]** A native rebuild and interactive launch of the
+corrected GUI still require the development workstation.
