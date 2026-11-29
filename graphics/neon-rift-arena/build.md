@@ -98,3 +98,30 @@ still require a separate DXIL validator runtime.
 
 **[not verified]** Successful native DXC invocation and Shader Model 6
 compilation remain subject to the next BCC64X build.
+
+## SPIRV-Tools-opt missing from the tool runtime (29 November 2026)
+
+The next native stage reported a real transitive PE import:
+`dxcompiler.dll -> libSPIRV-Tools-opt.dll`. Examination of the active
+BuildEngine catalog found an independent root cause: the `dxc@1.9.2609`
+library opening line contains **literal backslash-n separators** followed
+by the three dependency tags for `dxil-validator`, `spirv-headers`,
+and `spirv-tools`. The old `adecc_package_dependency_roots()` CMake
+implementation inspected at most one tag per physical line, silently
+losing those dependencies.
+
+The shared test integration now extracts and processes **each tag on
+each catalog line** in document order, retains active-version checking
+and continues to exclude superseded package versions. With this
+correction, the DXC tool-runtime roots include `spirv-tools@2026.4`,
+whose managed dynamic installation is the permitted source of
+`libSPIRV-Tools-opt.dll`. The existing PE closure still determines
+the exact set of files copied; package roots alone do not request
+full-package staging. No SDK fallback or manually copied DLL was added.
+
+The catalog source itself remains unchanged. Its embedded literal
+backslash-n characters should be corrected independently by the
+BuildEngine-Admin owner when project-file changes are authorized.
+
+**[not verified]** Correct transitive roots and native DLL staging still
+require CMake configure and BCC64X execution on the development host.
