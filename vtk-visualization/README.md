@@ -1,64 +1,84 @@
-# BuildEngine VTK 9.7.2 Visualization
+# BuildEngine VTK 9.7.2 | SCIENTIFIC THEATER
 
-The **VTK Scientific Visualization Laboratory** is a standalone native
-BCC64X/C++23 Windows project. Its interactive 1600 × 900 scene combines a
-lit isosurface and transparent wireframe with GPU volume raycasting in two
-live VTK OpenGL2 viewports. The executable also performs headless mathematical
-verification, multi-backend SMP tests, and repeatable CPU load measurements.
+Native **BCC64X / C++23 / Win64** science-visualization showcase built on
+actual VTK 9.7.2 algorithms and its OpenGL2 volume renderer.
 
-## Quick start
+## Four cinematic synthetic datasets
 
-Use a RAD Studio 13 developer prompt in the **BuildEngine-Tests root**
-(`D:\local\embarcadero\test_v3\tests`). Complete the BuildEngine VTK 9.7.2
-rendering build and installation first.
+1. **Plasma Reactor:** a rippling high-energy torus with a concentrated core
+2. **Magnetic Storm:** two intertwined vortex channels and helical flow
+3. **Quantum Gyroid:** triply periodic implicit material structure
+4. **Seismic Rift:** layered distorted stratigraphy and a displaced fault
+
+All four scenes are **analytical mathematical visualizations**. No medical,
+geophysical or experimental data is implied.
+
+The application shows three simultaneously live VTK viewports:
+
+- **01 / FlyingEdges + Topology:** actual extracted/normal-mapped
+  triangulated isosurface, a second wireframe shell, and 3D axes
+- **02 / GPU Volume Raycast:** `vtkGPUVolumeRayCastMapper` sampling the
+  same immutable scalar volume with a vibrant transfer function
+- **03 / Streamlines + Data Slice:** real `vtkStreamTracer` / Runge-Kutta4
+  integration of per-voxel vector data; `vtkTubeFilter` converts results
+  into illuminated tubes and `vtkCutter` extracts a movable slice
+
+Every panel shares a single camera and actual VTK datasets. The orientation
+marker and camera trackball come from VTK's native InteractionWidgets.
+
+## Real scheduling and metrics
+
+The UI/OpenGL context remains on the VTK interactor thread.
+Managed **oneTBB** schedules one CPU producer at a time. A producer calls
+`vtkSMPTools::For` to calculate the field and vector data, then runs
+`vtkFlyingEdges3D`, `vtkPolyDataNormals`, `vtkStreamTracer`
+and `vtkTubeFilter`. Finished datasets are transferred on the interactor
+thread to the three native rendering pipelines. Intermediate scene revisions
+are superseded; workers never touch OpenGL.
+
+The on-screen measurements distinguish completed **CPU field generation**,
+**CPU pipeline filters**, and a rolling mean over the last 64 completed
+**whole `vtkRenderWindow::Render()` calls**. The latter is **not a hardware
+GPU timestamp or pure GPU execution duration**. There are no fabricated
+benchmark values.
+
+## Keys and interaction
+
+| Key | Action |
+| --- | --- |
+| `1`–`4` | Switch between the four scientific fields |
+| `Space` | Pause/resume progressive field animation |
+| `[` / `]` | Lower/raise actual FlyingEdges isovalue |
+| `Up` / `Down` | Move the physical `vtkCutter` slice |
+| `F` | Toggle VTK stream tubes |
+| `F1` | Show algorithm and interaction help |
+| `F11` | Fullscreen |
+| Mouse | VTK-native trackball orbit/pan/zoom |
+
+## Build and verification
+
+Run in `D:\local\embarcadero\test_v3\tests`:
 
 ```bat
-cmake -P bootstrap/Bootstrap.cmake
+git pull --ff-only
 cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release
 cmake --build ../build/Test/vtk-visualization/Release/cmake --parallel 4
 ctest --test-dir ../build/Test/vtk-visualization/Release/cmake --output-on-failure
 cmake --install ../build/Test/vtk-visualization/Release/cmake
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --resolution 161 --backend TBB
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --resolution 129 --backend TBB
 ```
 
-## Tests and run modes
+The new `--verify-scenes` headless command checks all four sources, actual
+FlyingEdges triangles and nonempty StreamTracer tube geometry. Existing
+`--verify` remains the separate analytic spherical-volume and topology
+proof. `--screenshot vtk-theater.png` uses VTK's real window-to-image
+pipeline.
 
-| Mode | Details |
-| --- | --- |
-| `--verify --resolution 129 --backend Sequential` | Analytic sphere geometry, topology, volume and area |
-| `--verify --resolution 129 --backend TBB` | Same verification with oneTBB |
-| `--verify --resolution 129 --backend OpenMP` | Same verification with LLVM OpenMP |
-| `--stress --resolution 257 --iterations 6 --backend TBB` | Repeated geometric workload; performance records |
-| `--screenshot vtk-lab.png --resolution 161 --backend TBB` | Render actual VTK OpenGL2 scene to PNG |
-| `--resolution 161 --backend TBB` | Interactive dual-viewport application |
+The VTK BuildEngine package itself must first be rebuilt with the newly
+enabled `FiltersGeneral`, `FiltersFlowPaths`, `FiltersModeling`,
+`InteractionWidgets` and `RenderingContext2D` modules. This is an
+explicit BuildEngine-package dependency upgrade, not a local SDK fallback.
 
-CTest registers `VTK972Geometry`, `VTK972TBB`, `VTK972OpenMP` and
-`VTK972Load` by default. `VTK972Screenshot` is opt-in via
-`-DVTK_ENABLE_GRAPHICS_CTEST=ON` and needs an interactive Windows
-desktop with a functional OpenGL driver. The numerical tests do not
-require a graphics desktop.
-
-```bat
-ctest --test-dir ../build/Test/vtk-visualization/Release/cmake -N
-ctest --test-dir ../build/Test/vtk-visualization/Release/cmake -R VTK972Load --output-on-failure -V
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --stress --resolution 257 --iterations 6 --backend OpenMP
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --screenshot vtk-lab.png --resolution 161 --backend TBB
-```
-
-## Exact dependencies and GPU selection
-
-Requires installed active `vtk@9.7.2`, `onetbb@2023.2.0`,
-`llvm-openmp@20.1.7`, and `opengl@26.2.1`. The Mesa package supplies
-the managed build-time OpenGL import library, while the installed
-executable deliberately does not stage Mesa `opengl32.dll`: the native
-Windows graphics driver handles runtime OpenGL dispatch.
-The actual graphics acceleration is host-dependent and not assumed.
-
-See the [root test README](../README.md#vtk-972-interactive-opengl2-visualization-and-stress-tests)
-for full Release/Debug CMake commands, screenshot CTest configuration,
-test evidence and troubleshooting. Also see [build details](build.md),
-[architecture and algorithms](Description.md), [license](LICENSE.md),
-and [SBOM declaration](SBOM.md).
-
-**[not verified]** Native BCC64X build, OpenGL2 screenshots, and measured
-performance remain pending validation on the target Windows machine.
+**[not verified]** The new VTK module build, BCC64X showcase compilation,
+native OpenGL context, and rendered screenshot have not been verified on
+the Windows development machine.
