@@ -192,7 +192,8 @@ public:
    \returns Nothing.
    \throw Nothing intentionally.
    */
-   void EndFrame(void (*pTrace)(std::string_view) = nullptr) {
+   void EndFrame(void (*pTrace)(std::string_view) = nullptr,
+      bool const bPreserveScene = false) {
       if(pTrace) pTrace("END_FRAME|popup-start");
       if(bAboutRequested) {
          ImGui::OpenPopup("About this showcase");
@@ -230,7 +231,8 @@ public:
       glBindFramebuffer(GL_FRAMEBUFFER, 0);
       glViewport(0, 0, iWidth, iHeight);
       glClearColor(0.025F, 0.045F, 0.09F, 1.0F);
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      if(!bPreserveScene)
+         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
       if(pTrace) pTrace("END_FRAME|backbuffer-prepare-complete");
       if(pTrace) pTrace("END_FRAME|imgui-gpu-draw-start");
       ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
