@@ -86,11 +86,7 @@ target_link_options(geospatial_terrain PRIVATE "-Wl,--subsystem,windows")
 # output directory. In particular, numerical tools must not import Skia's
 # zlib and graphics package runtime DLLs merely because they share a project.
 # The file conflict diagnostics in StageRuntimeClosure.cmake stay enabled.
-set(_skia_dependency_roots)
-foreach(_id IN ITEMS zlib bzip2 brotli libjpeg-turbo libpng harfbuzz freetype)
-   adecc_package_current_root(_root "${_id}")
-   list(APPEND _skia_dependency_roots "${_root}")
-endforeach()
+adecc_package_dependency_roots(_skia_dependency_roots skia)
 
 # Benchmark: CPU parsing, TBB and LLVM OpenMP only.
 adecc_test_install(geospatial_benchmark RUNTIME_CLOSURE
