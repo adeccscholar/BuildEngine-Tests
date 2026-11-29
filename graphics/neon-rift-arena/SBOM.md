@@ -26,3 +26,17 @@ package roots, not installed manually from a separate SDK.
 `directxmath` remains an available managed math package but the
 current Jolt vectors and D3D12 shader arithmetic do not claim
 to call its SIMD API.
+
+
+## Audio dependency extension
+
+| Managed package | Active version | Role |
+| --- | --- | --- |
+| miniaudio | 0.11.26 | Embedded audio backend and event-driven PCM synthesis |
+
+The program includes the BuildEngine-installed miniaudio.h in one
+implementation translation unit. All game sounds are original
+synthesized effects; no licensed sound recordings or external
+audio assets are shipped. Actual output uses Windows system audio.
+The existing BuildEngine PE import closure remains the authority
+for staging all runtime dependencies.
