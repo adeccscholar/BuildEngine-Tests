@@ -275,3 +275,21 @@ math and exact dependency responsibilities and
 and native UI acceptance. **[not verified]** The
 new 3D viewer and CTest still require Windows
 BCC64X compilation and runtime verification.
+
+## Visual rendering revision (29 November 2026)
+
+The 3D observatory now uses a corrected upward-facing density camera, an
+actual source-address point sample in a dedicated GL buffer, an independent
+local-coordinate floor grid, normalized density statistics, and optional
+GPU bloom/vignette postprocessing. The source overlay contains no more than
+12,000 deterministic samples of the loaded input; it is not the entire point
+set when the input is larger. The grid is in **local display units**, not
+latitude/longitude degrees or measured kilometers. Neither lighting nor
+height exaggeration modifies the Gaussian density values.
+
+The generated cinematic concept image is an artistic target, **not** a
+screenshot or an accepted native build. The application does not implement
+its fictitious geographic basemap, coordinate rulers, or scale bar. Native
+BCC64X compilation, Mesa D3D12/Zink/Softpipe shader acceptance, GPU timing
+and screenshot comparisons remain **[not verified]**.
+
