@@ -1,0 +1,605 @@
+// SPDX-FileCopyrightText: 2026 adecc Systemhaus GmbH
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+#pragma once
+
+#include "VTKScenes.h"
+
+#include <vtkActor.h>
+#include <vtkAxesActor.h>
+#include <vtkCallbackCommand.h>
+#include <vtkCamera.h>
+#include <vtkColorTransferFunction.h>
+#include <vtkCommand.h>
+#include <vtkCubeAxesActor.h>
+#include <vtkCutter.h>
+#include <vtkGPUVolumeRayCastMapper.h>
+#include <vtkInteractorStyleTrackballCamera.h>
+#include <vtkLookupTable.h>
+#include <vtkNew.h>
+#include <vtkOpenGLRenderWindow.h>
+#include <vtkOrientationMarkerWidget.h>
+#include <vtkOutlineFilter.h>
+#include <vtkPNGWriter.h>
+#include <vtkPiecewiseFunction.h>
+#include <vtkPlane.h>
+#include <vtkPolyDataMapper.h>
+#include <vtkProperty.h>
+#include <vtkRenderWindow.h>
+#include <vtkRenderWindowInteractor.h>
+#include <vtkRenderer.h>
+#include <vtkTextActor.h>
+#include <vtkTextProperty.h>
+#include <vtkVolume.h>
+#include <vtkVolumeProperty.h>
+#include <vtkWindowToImageFilter.h>
+
+#include <tbb/task_group.h>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <exception>
+#include <filesystem>
+#include <format>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <print>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace vtkstudio {
+
+/**
+\brief Current scientific theater and render statistics.
+\details GPU processing is performed by native VTK OpenGL2, while the
+   displayed frame measurement is end-to-end wall-clock Render() duration,
+   not a fabricated GPU timestamp query.
+*/
+struct Theater final {
+   using Clock=std::chrono::steady_clock;
+   vtkSmartPointer<vtkRenderWindow> pWindow;
+   vtkSmartPointer<vtkRenderWindowInteractor> pInteractor;
+   vtkSmartPointer<vtkPolyDataMapper> pSurfaceMapper;
+   vtkSmartPointer<vtkPolyDataMapper> pWireMapper;
+   vtkSmartPointer<vtkPolyDataMapper> pFlowMapper;
+   vtkSmartPointer<vtkGPUVolumeRayCastMapper> pVolumeMapper;
+   vtkSmartPointer<vtkCutter> pCutter;
+   vtkSmartPointer<vtkPlane> pSlicePlane;
+   vtkSmartPointer<vtkTextActor> pHud;
+   vtkSmartPointer<vtkTextActor> pSurfaceTitle;
+   vtkSmartPointer<vtkTextActor> pVolumeTitle;
+   vtkSmartPointer<vtkTextActor> pFlowTitle;
+   tbb::task_group theTasks;
+   std::mutex theMutex;
+   std::optional<SceneFrame> optCompleted;
+   std::string strWorkerFailure;
+   std::atomic<bool> bWorkerBusy {false};
+   Scene theScene {Scene::PlasmaReactor};
+   int iResolution {129};
+   int iRevision {};
+   bool bDirty {true};
+   bool bPlaying {true};
+   bool bShowFlow {true};
+   double flPhase {};
+   double flIsoValue {0.52};
+   double flSlicePosition {};
+   double flGenerationMs {};
+   double flPipelineMs {};
+   vtkIdType iTriangles {};
+   vtkIdType iFlowCells {};
+   std::array<double,64> arrRenderMs {};
+   std::size_t uRenderCount {};
+   double flRenderSum {};
+   Clock::time_point tpLastRequest {Clock::now()};
+   Clock::time_point tpLastTick {Clock::now()};
+
+   Theater()=default;
+   Theater(Theater const&)=delete;
+   Theater& operator=(Theater const&)=delete;
+
+   ~Theater() {
+      // Task workers never touch a GL context, but their results and
+      // this state must remain alive until the final task has exited.
+      theTasks.wait();
+   }
+
+   /**
+   \brief Schedule a complete new VTK frame using managed oneTBB.
+   \details At most one worker computes fields, FlyingEdges, normals and
+      StreamTracer geometry. Pending changes supersede obsolete results.
+   \returns Nothing.
+   \throw Does not throw.
+   */
+   void Request() {
+      if(bWorkerBusy.exchange(true))
+         return;
+      bDirty=false;
+      Scene const theRequested=theScene;
+      int const iGrid=iResolution;
+      int const iGeneration=iRevision;
+      double const flRequestedPhase=flPhase;
+      double const flRequestedIso=flIsoValue;
+      tpLastRequest=Clock::now();
+      theTasks.run([this,theRequested,iGrid,iGeneration,
+         flRequestedPhase,flRequestedIso] {
+         try {
+            SceneFrame aNext=MakeSceneFrame(iGrid,
+               theRequested,flRequestedPhase,flRequestedIso);
+            std::lock_guard<std::mutex> aGuard {theMutex};
+            if(iRevision==iGeneration)
+               optCompleted.emplace(std::move(aNext));
+         }
+         catch(std::exception const& theError) {
+            std::lock_guard<std::mutex> aGuard {theMutex};
+            strWorkerFailure=theError.what();
+         }
+         bWorkerBusy.store(false,std::memory_order_release);
+      });
+   }
+
+   /**
+   \brief Publish one finished snapshot to all three render pipelines.
+   \details Called only by VTK's render/event thread; VTK OpenGL mappers
+      never run on the oneTBB worker.
+   \returns True when a scene frame was published.
+   \throw std::runtime_error If the CPU visualization task failed.
+   */
+   [[nodiscard]] bool Consume() {
+      std::optional<SceneFrame> optFrame;
+      {
+         std::lock_guard<std::mutex> aGuard {theMutex};
+         if(!strWorkerFailure.empty())
+            throw std::runtime_error {strWorkerFailure};
+         optFrame.swap(optCompleted);
+      }
+      if(!optFrame)
+         return false;
+      pSurfaceMapper->SetInputData(optFrame->pOuter);
+      pWireMapper->SetInputData(optFrame->pInner);
+      pFlowMapper->SetInputData(optFrame->pStreamTubes);
+      pVolumeMapper->SetInputData(optFrame->aField.pImage);
+      pCutter->SetInputData(optFrame->aField.pImage);
+      flGenerationMs=optFrame->aField.flGenerationMs;
+      flPipelineMs=optFrame->flPipelineMs;
+      iTriangles=optFrame->iTriangles;
+      iFlowCells=optFrame->iStreamCells;
+      std::println(
+         "VTK|FRAME|scene={}|phase={:.3f}|voxels={}|triangles={}|"
+         "stream_cells={}|field_ms={:.3f}|pipeline_ms={:.3f}",
+         arrSceneSlugs[static_cast<std::size_t>(theScene)],flPhase,
+         static_cast<long long>(iResolution)*iResolution*iResolution,
+         iTriangles,iFlowCells,flGenerationMs,flPipelineMs);
+      return true;
+   }
+
+   /**
+   \brief Performs one actual VTK OpenGL2 draw and records host duration.
+   \details A rolling 64-completed-render arithmetic mean is displayed.
+   \returns Nothing.
+   \throw std::exception On a native VTK renderer failure.
+   */
+   void Render() {
+      auto const tpStart=Clock::now();
+      pWindow->Render();
+      double const flMs=std::chrono::duration<double,std::milli>(
+         Clock::now()-tpStart).count();
+      std::size_t const uIndex=uRenderCount%arrRenderMs.size();
+      if(uRenderCount>=arrRenderMs.size())
+         flRenderSum-=arrRenderMs[uIndex];
+      arrRenderMs[uIndex]=flMs;
+      flRenderSum+=flMs;
+      ++uRenderCount;
+   }
+
+   /**
+   \brief Updates status text without reporting synthetic GPU timings.
+   \returns Nothing.
+   \throw Nothing intentionally.
+   */
+   void UpdateHud() {
+      std::size_t const uSamples=std::min(uRenderCount,
+         arrRenderMs.size());
+      double const flMean=uSamples?
+         flRenderSum/static_cast<double>(uSamples):0.0;
+      std::string const strText=std::format(
+         "VTK 9.7.2  |  {}  |  SMP {}  |  {}^3 voxels\n"
+         "FlyingEdges {:L} triangles  |  StreamTracer {:L} cells\n"
+         "CPU field {:.1f} ms  |  CPU filters {:.1f} ms  |  "
+         "Render avg({}) {:.1f} ms\n"
+         "1-4 scenes  SPACE animation  [ ] iso {:.2f}  "
+         "UP/DOWN slice {:.2f}  F flow  F1 help  F11 fullscreen",
+         arrSceneNames[static_cast<std::size_t>(theScene)],
+         vtkSMPTools::GetBackend(),iResolution,
+         iTriangles,iFlowCells,flGenerationMs,flPipelineMs,
+         uSamples,flMean,flIsoValue,flSlicePosition);
+      pHud->SetInput(strText.c_str());
+   }
+
+   /**
+   \brief Process keyboard control changes against native VTK pipelines.
+   \param svKey VTK interactor key symbol.
+   \returns True if a render update should be made.
+   \throw Does not throw.
+   */
+   [[nodiscard]] bool Key(std::string_view const svKey) {
+      if(svKey=="space") {
+         bPlaying=!bPlaying;
+         return true;
+      }
+      if(svKey=="1"||svKey=="2"||svKey=="3"||svKey=="4") {
+         theScene=static_cast<Scene>(svKey[0]-'1');
+         bDirty=true;
+         ++iRevision;
+         return true;
+      }
+      if(svKey=="bracketleft"||svKey=="bracketright") {
+         flIsoValue=std::clamp(flIsoValue+
+            (svKey=="bracketright"?0.025:-0.025),0.36,0.68);
+         bDirty=true;
+         ++iRevision;
+         return true;
+      }
+      if(svKey=="Up"||svKey=="Down") {
+         flSlicePosition=std::clamp(flSlicePosition+
+            (svKey=="Up"?0.10:-0.10),-1.3,1.3);
+         pSlicePlane->SetOrigin(0.0,0.0,flSlicePosition);
+         pCutter->Modified();
+         return true;
+      }
+      if(svKey=="f"||svKey=="F") {
+         bShowFlow=!bShowFlow;
+         // Flow-only visibility is controlled by the owning actor.
+         return true;
+      }
+      if(svKey=="F11") {
+         pWindow->SetFullScreen(!pWindow->GetFullScreen());
+         return true;
+      }
+      if(svKey=="F1") {
+#if defined(_WIN32)
+         MessageBoxW(nullptr,
+            L"VTK SCIENTIFIC THEATER\n\n"
+            L"1-4: plasma / magnetic / gyroid / seismic datasets\n"
+            L"SPACE: pause or resume animation\n"
+            L"Left/right brackets: adjust extracted contour\n"
+            L"Up/down: move analytical slice through the volume\n"
+            L"F: show or hide streamline tubes\n"
+            L"Mouse: VTK trackball rotation and zoom\n"
+            L"F11: fullscreen\n\n"
+            L"CPU field generation / VTK filters / full Render() "
+            L"are separately measured. Render duration is not "
+            L"a GPU timestamp.\n",
+            L"BuildEngine VTK 9.7.2",MB_OK|MB_ICONINFORMATION);
+#endif
+         return true;
+      }
+      return false;
+   }
+};
+
+/**
+\brief Make a native VTK caption on the same real rendering context.
+\param pRenderer Owning VTK renderer.
+\param szLabel Scientific panel title.
+\param flR Red channel.
+\param flG Green channel.
+\param flB Blue channel.
+\returns VTK actor available for updates.
+\throw std::exception On VTK allocation failure.
+*/
+[[nodiscard]] inline vtkSmartPointer<vtkTextActor> Label(
+   vtkRenderer* const pRenderer,char const* const szLabel,
+   double const flR,double const flG,double const flB) {
+   vtkSmartPointer<vtkTextActor> pLabel=
+      vtkSmartPointer<vtkTextActor>::New();
+   pLabel->SetInput(szLabel);
+   pLabel->SetPosition(18,24);
+   pLabel->GetTextProperty()->SetFontSize(20);
+   pLabel->GetTextProperty()->SetBold(1);
+   pLabel->GetTextProperty()->SetColor(flR,flG,flB);
+   pRenderer->AddViewProp(pLabel);
+   return pLabel;
+}
+
+/**
+\brief Build the native three-view scientific visualization.
+\details Surface, GPU volume and a real vtkCutter/vtkStreamTracer
+   reconstruction share the same scalar field and camera. Scene
+   generation and filter extraction are completed by oneTBB workers.
+\param iResolution Voxel grid resolution.
+\param strScreenshot Optional PNG destination, otherwise interactive.
+\returns Zero when completed or closed normally.
+\throw std::exception On VTK or filesystem failure.
+*/
+[[nodiscard]] inline int VisualizeTheater(int const iResolution,
+   std::string const& strScreenshot) {
+   auto pTheater=std::make_unique<Theater>();
+   Theater& aState=*pTheater;
+   aState.iResolution=iResolution;
+
+   // First render has a complete real VTK scene; interactive launch does
+   // not open an empty window while the worker is still building a frame.
+   SceneFrame aFirst=MakeSceneFrame(iResolution,
+      Scene::PlasmaReactor,0.0,0.52);
+
+   vtkNew<vtkRenderer> pSurfaceView;
+   vtkNew<vtkRenderer> pVolumeView;
+   vtkNew<vtkRenderer> pFlowView;
+   pSurfaceView->SetViewport(0.0,0.0,0.333,1.0);
+   pVolumeView->SetViewport(0.333,0.0,0.667,1.0);
+   pFlowView->SetViewport(0.667,0.0,1.0,1.0);
+   for(vtkRenderer* pRenderer:{
+      pSurfaceView.GetPointer(),pVolumeView.GetPointer(),
+      pFlowView.GetPointer()
+   }) {
+      pRenderer->SetBackground(0.014,0.025,0.068);
+      pRenderer->SetBackground2(0.055,0.010,0.10);
+      pRenderer->GradientBackgroundOn();
+   }
+
+   vtkNew<vtkPolyDataMapper> pSurfaceMapper;
+   pSurfaceMapper->SetInputData(aFirst.pOuter);
+   pSurfaceMapper->ScalarVisibilityOff();
+   vtkNew<vtkActor> pSurfaceActor;
+   pSurfaceActor->SetMapper(pSurfaceMapper);
+   pSurfaceActor->GetProperty()->SetColor(0.12,0.80,1.0);
+   pSurfaceActor->GetProperty()->SetSpecular(0.85);
+   pSurfaceActor->GetProperty()->SetSpecularPower(90);
+   pSurfaceActor->GetProperty()->SetAmbient(0.22);
+   pSurfaceView->AddActor(pSurfaceActor);
+
+   vtkNew<vtkPolyDataMapper> pWireMapper;
+   pWireMapper->SetInputData(aFirst.pInner);
+   pWireMapper->ScalarVisibilityOff();
+   vtkNew<vtkActor> pWireActor;
+   pWireActor->SetMapper(pWireMapper);
+   pWireActor->GetProperty()->SetRepresentationToWireframe();
+   pWireActor->GetProperty()->SetColor(1.0,0.30,0.80);
+   pWireActor->GetProperty()->SetOpacity(0.35);
+   pWireActor->GetProperty()->SetLineWidth(1.25);
+   pSurfaceView->AddActor(pWireActor);
+
+   vtkNew<vtkColorTransferFunction> pColors;
+   pColors->AddRGBPoint(0.0,0.014,0.014,0.06);
+   pColors->AddRGBPoint(0.20,0.06,0.08,0.36);
+   pColors->AddRGBPoint(0.40,0.19,0.87,0.97);
+   pColors->AddRGBPoint(0.60,0.82,0.10,0.80);
+   pColors->AddRGBPoint(0.82,1.0,0.65,0.17);
+   pColors->AddRGBPoint(1.0,1.0,0.98,0.81);
+   vtkNew<vtkPiecewiseFunction> pOpacity;
+   pOpacity->AddPoint(0.0,0.0);
+   pOpacity->AddPoint(0.18,0.0);
+   pOpacity->AddPoint(0.38,0.045);
+   pOpacity->AddPoint(0.60,0.18);
+   pOpacity->AddPoint(0.85,0.42);
+   pOpacity->AddPoint(1.0,0.75);
+   vtkNew<vtkVolumeProperty> pVolumeProperty;
+   pVolumeProperty->SetColor(pColors);
+   pVolumeProperty->SetScalarOpacity(pOpacity);
+   pVolumeProperty->SetInterpolationTypeToLinear();
+   pVolumeProperty->ShadeOn();
+   pVolumeProperty->SetAmbient(0.28);
+   pVolumeProperty->SetDiffuse(0.65);
+   pVolumeProperty->SetSpecular(0.38);
+   vtkNew<vtkGPUVolumeRayCastMapper> pVolumeMapper;
+   pVolumeMapper->SetInputData(aFirst.aField.pImage);
+   pVolumeMapper->SetAutoAdjustSampleDistances(1);
+   vtkNew<vtkVolume> pVolume;
+   pVolume->SetMapper(pVolumeMapper);
+   pVolume->SetProperty(pVolumeProperty);
+   pVolumeView->AddVolume(pVolume);
+
+   vtkNew<vtkPolyDataMapper> pFlowMapper;
+   pFlowMapper->SetInputData(aFirst.pStreamTubes);
+   pFlowMapper->ScalarVisibilityOff();
+   vtkNew<vtkActor> pFlowActor;
+   pFlowActor->SetMapper(pFlowMapper);
+   pFlowActor->GetProperty()->SetColor(1.0,0.69,0.20);
+   pFlowActor->GetProperty()->SetOpacity(0.88);
+   pFlowActor->GetProperty()->SetSpecular(0.9);
+   pFlowActor->GetProperty()->SetSpecularPower(70);
+   pFlowView->AddActor(pFlowActor);
+
+   vtkNew<vtkPlane> pSlice;
+   pSlice->SetNormal(0.0,0.0,1.0);
+   pSlice->SetOrigin(0.0,0.0,0.0);
+   vtkNew<vtkCutter> pCutter;
+   pCutter->SetInputData(aFirst.aField.pImage);
+   pCutter->SetCutFunction(pSlice);
+   vtkNew<vtkPolyDataMapper> pSliceMapper;
+   pSliceMapper->SetInputConnection(pCutter->GetOutputPort());
+   pSliceMapper->SetLookupTable(pColors);
+   pSliceMapper->SetScalarRange(0.0,1.0);
+   vtkNew<vtkActor> pSliceActor;
+   pSliceActor->SetMapper(pSliceMapper);
+   pSliceActor->GetProperty()->SetOpacity(0.72);
+   pFlowView->AddActor(pSliceActor);
+
+   vtkNew<vtkOutlineFilter> pBounds;
+   pBounds->SetInputData(aFirst.aField.pImage);
+   vtkNew<vtkPolyDataMapper> pBoundsMapper;
+   pBoundsMapper->SetInputConnection(pBounds->GetOutputPort());
+   vtkNew<vtkActor> pBoundsActor;
+   pBoundsActor->SetMapper(pBoundsMapper);
+   pBoundsActor->GetProperty()->SetColor(0.18,0.38,0.55);
+   pBoundsActor->GetProperty()->SetOpacity(0.5);
+   pFlowView->AddActor(pBoundsActor);
+
+   vtkNew<vtkCubeAxesActor> pAxes;
+   pAxes->SetBounds(-1.5,1.5,-1.5,1.5,-1.5,1.5);
+   pAxes->SetFlyModeToOuterEdges();
+   pAxes->SetXAxisLabelVisibility(0);
+   pAxes->SetYAxisLabelVisibility(0);
+   pAxes->SetZAxisLabelVisibility(0);
+   pAxes->SetXTitle("X");
+   pAxes->SetYTitle("Y");
+   pAxes->SetZTitle("Z");
+   pSurfaceView->AddActor(pAxes);
+
+   vtkNew<vtkCamera> pCamera;
+   pCamera->SetPosition(4.4,3.5,4.2);
+   pCamera->SetFocalPoint(0.0,0.0,0.0);
+   pCamera->SetViewUp(0.0,0.0,1.0);
+   pCamera->SetClippingRange(0.1,20.0);
+   pCamera->Zoom(1.17);
+   for(vtkRenderer* pRenderer:{
+      pSurfaceView.GetPointer(),pVolumeView.GetPointer(),
+      pFlowView.GetPointer()
+   })
+      pRenderer->SetActiveCamera(pCamera);
+   pAxes->SetCamera(pCamera);
+
+   aState.pSurfaceTitle=Label(pSurfaceView,
+      "01 / FLYING EDGES + TOPOLOGY",0.51,0.94,1.0);
+   aState.pVolumeTitle=Label(pVolumeView,
+      "02 / GPU VOLUME RAYCAST",0.99,0.56,0.93);
+   aState.pFlowTitle=Label(pFlowView,
+      "03 / STREAMLINES + DATA SLICE",1.0,0.76,0.39);
+
+   vtkNew<vtkRenderWindow> pWindow;
+   pWindow->SetWindowName("BuildEngine | VTK SCIENTIFIC THEATER | 9.7.2");
+   pWindow->SetSize(1800,980);
+   pWindow->AddRenderer(pSurfaceView);
+   pWindow->AddRenderer(pVolumeView);
+   pWindow->AddRenderer(pFlowView);
+
+   vtkNew<vtkRenderWindowInteractor> pInteractor;
+   vtkNew<vtkInteractorStyleTrackballCamera> pStyle;
+   pInteractor->SetRenderWindow(pWindow);
+   pInteractor->SetInteractorStyle(pStyle);
+
+   vtkNew<vtkAxesActor> pMarkerAxes;
+   vtkNew<vtkOrientationMarkerWidget> pMarker;
+   pMarker->SetOrientationMarker(pMarkerAxes);
+   pMarker->SetInteractor(pInteractor);
+   pMarker->SetViewport(0.01,0.01,0.13,0.18);
+
+   aState.pWindow=pWindow.GetPointer();
+   aState.pInteractor=pInteractor.GetPointer();
+   aState.pSurfaceMapper=pSurfaceMapper.GetPointer();
+   aState.pWireMapper=pWireMapper.GetPointer();
+   aState.pFlowMapper=pFlowMapper.GetPointer();
+   aState.pVolumeMapper=pVolumeMapper.GetPointer();
+   aState.pCutter=pCutter.GetPointer();
+   aState.pSlicePlane=pSlice.GetPointer();
+   aState.flGenerationMs=aFirst.aField.flGenerationMs;
+   aState.flPipelineMs=aFirst.flPipelineMs;
+   aState.iTriangles=aFirst.iTriangles;
+   aState.iFlowCells=aFirst.iStreamCells;
+
+   vtkNew<vtkTextActor> pHud;
+   pHud->SetPosition(20,875);
+   pHud->GetTextProperty()->SetFontSize(15);
+   pHud->GetTextProperty()->SetColor(0.79,0.94,1.0);
+   pHud->GetTextProperty()->SetBold(1);
+   // Renderer text is a real VTK overlay; no external fake screenshot.
+   pSurfaceView->AddViewProp(pHud);
+   aState.pHud=pHud.GetPointer();
+   aState.bDirty=false;
+   aState.UpdateHud();
+
+   pInteractor->Initialize();
+   pMarker->SetEnabled(1);
+   pMarker->InteractiveOff();
+   aState.Render();
+
+   if(auto* const pGLWindow=
+      vtkOpenGLRenderWindow::SafeDownCast(pWindow.GetPointer())) {
+      int iMajor {},iMinor {};
+      pGLWindow->GetOpenGLVersion(iMajor,iMinor);
+      char const* const szCapabilities=pGLWindow->ReportCapabilities();
+      std::println("VTK|OPENGL|version={}.{}|capabilities={}",
+         iMajor,iMinor,szCapabilities?szCapabilities:"(unavailable)");
+   }
+
+   if(!strScreenshot.empty()) {
+      std::filesystem::path const aFile {strScreenshot};
+      if(aFile.has_parent_path())
+         std::filesystem::create_directories(aFile.parent_path());
+      vtkNew<vtkWindowToImageFilter> pCapture;
+      pCapture->SetInput(pWindow);
+      pCapture->SetInputBufferTypeToRGB();
+      pCapture->ReadFrontBufferOff();
+      pCapture->Update();
+      vtkNew<vtkPNGWriter> pWriter;
+      pWriter->SetInputConnection(pCapture->GetOutputPort());
+      pWriter->SetFileName(aFile.string().c_str());
+      pWriter->Write();
+      if(!std::filesystem::is_regular_file(aFile) ||
+         std::filesystem::file_size(aFile)<4096)
+         throw std::runtime_error {"VTK theater screenshot missing"};
+      std::println("VTK|CHECK|screenshot|PASS|{}",
+         aFile.string());
+      return 0;
+   }
+
+   struct CallbackData final {
+      Theater* pTheater {};
+      vtkActor* pFlow {};
+   };
+   CallbackData aCallback {&aState,pFlowActor.GetPointer()};
+   vtkNew<vtkCallbackCommand> pCallback;
+   pCallback->SetClientData(&aCallback);
+   pCallback->SetCallback([](vtkObject* const pCaller,
+      unsigned long const uEvent,void* const pUser,void*) {
+      auto& aCallback=*static_cast<CallbackData*>(pUser);
+      Theater& aState=*aCallback.pTheater;
+      if(uEvent==vtkCommand::KeyPressEvent) {
+         auto* const pInteractor=
+            vtkRenderWindowInteractor::SafeDownCast(pCaller);
+         if(!pInteractor || !pInteractor->GetKeySym())
+            return;
+         std::string_view const svKey {pInteractor->GetKeySym()};
+         if(aState.Key(svKey)) {
+            aCallback.pFlow->SetVisibility(aState.bShowFlow);
+            aState.UpdateHud();
+            aState.Render();
+         }
+         return;
+      }
+      if(uEvent!=vtkCommand::TimerEvent)
+         return;
+      try {
+         bool const bUpdated=aState.Consume();
+         auto const tpNow=Theater::Clock::now();
+         bool const bDue=std::chrono::duration<double>(
+            tpNow-aState.tpLastRequest).count()>0.65;
+         if(aState.bPlaying&&bDue&&
+            !aState.bWorkerBusy.load(std::memory_order_acquire)) {
+            aState.flPhase+=0.24;
+            aState.bDirty=true;
+            ++aState.iRevision;
+         }
+         if(aState.bDirty&&
+            !aState.bWorkerBusy.load(std::memory_order_acquire))
+            aState.Request();
+         if(bUpdated) {
+            aState.UpdateHud();
+            aState.Render();
+         }
+      }
+      catch(std::exception const& theError) {
+         std::println(stderr,
+            "VTK|RESULT|FAIL|asynchronous scene: {}",theError.what());
+         aState.pInteractor->TerminateApp();
+      }
+   });
+   pInteractor->AddObserver(vtkCommand::KeyPressEvent,pCallback);
+   pInteractor->AddObserver(vtkCommand::TimerEvent,pCallback);
+   (void)pInteractor->CreateRepeatingTimer(90);
+   std::println("VTK|READY|theater|scenes=4|panels=3|"
+      "backend={}|grid={}^3|streamlines=native",
+      vtkSMPTools::GetBackend(),iResolution);
+   pInteractor->Start();
+   return 0;
+}
+
+} // namespace vtkstudio
