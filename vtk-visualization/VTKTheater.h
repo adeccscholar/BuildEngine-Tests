@@ -84,7 +84,7 @@ struct Theater final {
    std::atomic<bool> bWorkerBusy {false};
    Scene theScene {Scene::PlasmaReactor};
    int iResolution {129};
-   int iRevision {};
+   std::atomic<int> iRevision {0};
    bool bDirty {true};
    bool bPlaying {true};
    bool bShowFlow {true};
@@ -211,7 +211,7 @@ struct Theater final {
          flRenderSum/static_cast<double>(uSamples):0.0;
       std::string const strText=std::format(
          "VTK 9.7.2  |  {}  |  SMP {}  |  {}^3 voxels\n"
-         "FlyingEdges {:L} triangles  |  StreamTracer {:L} cells\n"
+         "FlyingEdges {} triangles  |  StreamTracer {} cells\n"
          "CPU field {:.1f} ms  |  CPU filters {:.1f} ms  |  "
          "Render avg({}) {:.1f} ms\n"
          "1-4 scenes  SPACE animation  [ ] iso {:.2f}  "
