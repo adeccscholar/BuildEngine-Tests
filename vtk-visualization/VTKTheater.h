@@ -3,6 +3,7 @@
 #pragma once
 
 #include "VTKScenes.h"
+#include "VTKBackendSelector.h"
 
 #include <vtkActor.h>
 #include <vtkAxesActor.h>
@@ -216,6 +217,9 @@ struct Theater final {
    bool bShowFlow {true};
    bool bShowVolume {true};
    GraphicsReport aGraphics;
+#if defined(_WIN32) && defined(VTK_MANAGED_MESA_RUNTIME)
+   std::unique_ptr<VTKBackendSelector> pBackendSelector;
+#endif
    bool bRedrawRequested {};
    bool bFullscreenPending {};
    bool bFullscreen {};
@@ -567,7 +571,9 @@ struct Theater final {
 \throw std::exception On VTK or filesystem failure.
 */
 [[nodiscard]] inline int VisualizeTheater(int const iResolution,
-   std::string const& strScreenshot) {
+   std::string const& strScreenshot,
+   std::string_view const svGraphicsDriver="d3d12",
+   std::string_view const svGraphicsAdapter="auto") {
    auto pTheater=std::make_unique<Theater>();
    Theater& aState=*pTheater;
    aState.iResolution=iResolution;
@@ -713,6 +719,7 @@ struct Theater final {
 
    vtkNew<vtkRenderWindow> pWindow;
    pWindow->SetWindowName("BuildEngine | VTK SCIENTIFIC THEATER | 9.7.2");
+   pWindow->StereoRenderOff();
    // Initial 1800x980 exceeded some laptop displays. Fit 88% of the
    // primary monitor WORK AREA so the caption and taskbar remain visible.
    int iWindowWidth=1440;
@@ -781,6 +788,15 @@ struct Theater final {
    // Report the *actual* renderer once. This is not the OpenGL import
    // library name, and it distinguishes a software implementation.
    aState.aGraphics=InspectGraphics(pWindow);
+#if defined(_WIN32) && defined(VTK_MANAGED_MESA_RUNTIME)
+   if(auto* const pNative=vtkWin32OpenGLRenderWindow::SafeDownCast(pWindow.GetPointer())) {
+      aState.pBackendSelector=std::make_unique<VTKBackendSelector>(
+         pNative->GetWindowId(),svGraphicsDriver,svGraphicsAdapter,iResolution);
+   }
+   else {
+      throw std::runtime_error {"VTK managed Mesa requires a Win32 WGL window"};
+   }
+#endif
    aState.UpdateHud();
    aState.Render();
 
@@ -844,6 +860,15 @@ struct Theater final {
             aState.bFullscreenPending=false;
             aState.ToggleFullScreen();
          }
+#if defined(_WIN32) && defined(VTK_MANAGED_MESA_RUNTIME)
+         if(aState.pBackendSelector) {
+            aState.pBackendSelector->Layout();
+            if(aState.pBackendSelector->Poll()) {
+               aState.pInteractor->TerminateApp();
+               return;
+            }
+         }
+#endif
          bool const bUpdated=aState.Consume();
          auto const tpNow=Theater::Clock::now();
          bool const bDue=std::chrono::duration<double>(
