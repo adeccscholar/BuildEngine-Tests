@@ -254,6 +254,11 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       int const iVolume=static_cast<int>(
          SendMessageW(pState->hVolumeSlider,TBM_GETPOS,0,0));
       pState->pAudio->SetVolume(iVolume);
+      if(pState->pAudio->CurrentProfile()!=RiftAudio::Profile::Off) {
+         std::wstring const strStatus=std::format(
+            L"Volume {}%",iVolume);
+         SetWindowTextW(pState->hAudioStatus,strStatus.c_str());
+      }
       return 0;
    }
    if(pState && uMessage==WM_KEYDOWN) {
@@ -996,10 +1001,11 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                   std::clamp(aState.flEnergy*0.5F,0.1F,2.0F),
                   aState.flPointerX);
             }
-            if(aShock.uAffected>0)
-               (void)theAudio.Play(RiftAudio::Effect::Shockwave,
-                  std::clamp(aState.flEnergy*0.35F,0.1F,2.0F),
-                  aState.flPointerX);
+            // The visual wave is launched even on an empty-space click,
+            // so audio feedback must not depend on the Jolt hit count.
+            (void)theAudio.Play(RiftAudio::Effect::Shockwave,
+               std::clamp(aState.flEnergy*0.35F,0.1F,2.0F),
+               aState.flPointerX);
             TraceStartup(std::format(
                "SHOWCASE|INTERACTION|shock|selected={}|affected={}|"
                "direct={:.4f}|wave={:.4f}",
