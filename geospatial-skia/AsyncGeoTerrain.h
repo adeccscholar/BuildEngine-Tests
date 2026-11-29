@@ -35,6 +35,9 @@ struct TerrainVertex {
 */
 struct TerrainSnapshot {
    std::vector<TerrainVertex> vecVertices;
+   std::vector<TerrainVertex> vecSourceSamples;
+   float flDensityMean {};
+   float flDensityMinimum {};
    std::size_t uAddresses {};
    std::size_t uRejected {};
    std::uint64_t uRevision {};
@@ -188,6 +191,48 @@ class AsyncGeoTerrain final {
                theLoadedData.points,theBounds,iW,iH,
                theRequest.flSigma,theRequest.theMethod,theRequest.iThreads);
             pResult->vecVertices=Vertices(theTerrain);
+            // Deterministic, bounded display sample of genuine source points.
+            // Use the same planar projection and 94% fitted bounds as
+            // GeoData::BuildTerrain. No invented geographic coordinates.
+            double const flCenterLat=(theBounds.minY+theBounds.maxY)*0.5;
+            double const flRadians=0.01745329251994329577;
+            double const flCos=std::cos(flCenterLat*flRadians);
+            double const flSpanX=std::max(1e-12,theBounds.maxX-theBounds.minX);
+            double const flSpanY=std::max(1e-12,theBounds.maxY-theBounds.minY);
+            double const flScale=std::min(iW*0.94/flSpanX,iH*0.94/flSpanY);
+            double const flCenterX=(theBounds.minX+theBounds.maxX)*0.5;
+            double const flCenterY=(theBounds.minY+theBounds.maxY)*0.5;
+            std::size_t const uStep=std::max<std::size_t>(
+               1,(theLoadedData.points.size()+11999)/12000);
+            pResult->vecSourceSamples.reserve(
+               (theLoadedData.points.size()+uStep-1)/uStep);
+            for(std::size_t i=0;i<theLoadedData.points.size();i+=uStep) {
+               Point const& thePoint=theLoadedData.points[i];
+               double const flX=iW*0.5+
+                  (thePoint.longitude*flCos-flCenterX)*flScale;
+               double const flY=iH*0.5-
+                  (thePoint.latitude-flCenterY)*flScale;
+               int const iX=std::clamp(static_cast<int>(flX),0,iW-1);
+               int const iY=std::clamp(static_cast<int>(flY),0,iH-1);
+               std::size_t const uIndex=static_cast<std::size_t>(iY)*iW+iX;
+               TerrainVertex const& theVertex=pResult->vecVertices[uIndex];
+               pResult->vecSourceSamples.push_back({
+                  (static_cast<float>(flX)/(iW-1)-.5F)*16.0F,
+                  (.5F-static_cast<float>(flY)/(iH-1))*12.0F,
+                  theVertex.flZ+0.08F,
+                  0.0F,0.0F,1.0F,
+                  theVertex.flDensity
+               });
+            }
+            double flSum=0.0;
+            float flMinimum=1.0F;
+            for(TerrainVertex const& theVertex:pResult->vecVertices) {
+               flSum+=theVertex.flDensity;
+               flMinimum=std::min(flMinimum,theVertex.flDensity);
+            }
+            pResult->flDensityMinimum=flMinimum;
+            pResult->flDensityMean=static_cast<float>(
+               flSum/std::max<std::size_t>(1,pResult->vecVertices.size()));
             pResult->uAddresses=theLoadedData.points.size();
             pResult->uRejected=theLoadedData.rejected;
             pResult->iGridWidth=iW;
