@@ -72,3 +72,29 @@ dependency graph.
 
 **[not verified]** The updated staging workflow has not yet been
 executed on the BCC64X Windows development workstation.
+
+## DXIL validator is not a mandatory DXC tool-runtime seed (29 November 2026)
+
+A subsequent build failed at `StageRuntimeClosure.cmake:111` because
+`dxil.dll` was declared as an unconditional dynamic seed, while no
+matching DLL was found in the active package runtime roots. The
+BuildEngine catalog declares the standalone validator under
+`dxil-validator/1.9.2609/bin/win64/{Configuration}/dxil.dll`;
+this package is deliberately distinct from the DXC compiler.
+
+The version-bound DXC loader patch explicitly loads
+`dxcompiler.dll` next to `dxc.exe`. The Neon Rift tool-runtime
+configuration now requires only this dynamic compiler module, in
+addition to any actual recursive PE imports and the declared BCC64X
+runtime DLLs. It does **not** silently remove required imports:
+if the actual compiler binary or its dependency closure imports
+`dxil.dll`, the existing PE resolver still attempts to resolve it
+and reports a missing import when unavailable.
+
+A missing optional validator package artifact is therefore no
+longer confused with a required loader dependency. This is limited
+to the DXC *build-tool* staging; other graphics applications may
+still require a separate DXIL validator runtime.
+
+**[not verified]** Successful native DXC invocation and Shader Model 6
+compilation remain subject to the next BCC64X build.
