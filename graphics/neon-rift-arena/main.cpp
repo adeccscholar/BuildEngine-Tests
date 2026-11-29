@@ -297,6 +297,42 @@ public:
       }
    }
 };
+[[nodiscard]] int VerifyGpu(std::filesystem::path const& theDir) {
+   try {
+      HINSTANCE hInstance=GetModuleHandleW(nullptr);
+      WNDCLASSW aClass {};
+      aClass.lpfnWndProc=DefWindowProcW;
+      aClass.hInstance=hInstance;
+      aClass.lpszClassName=L"BuildEngineNeonRiftGpuProbe";
+      if(!RegisterClassW(&aClass))
+         throw std::runtime_error("GPU probe window class registration failed");
+      HWND hWnd=CreateWindowExW(0,aClass.lpszClassName,
+         L"Neon Rift GPU Validation",WS_OVERLAPPEDWINDOW,
+         0,0,640,400,nullptr,nullptr,hInstance,nullptr);
+      if(!hWnd)throw std::runtime_error("GPU probe window creation failed");
+      try {
+         D3D12Arena anArena {hWnd,theDir/"rift.vs.dxil",
+            theDir/"rift.ps.dxil"};
+         Constants const aConstants {0.25F,1.0F,0.0F,0.0F,
+            640.0F,400.0F,-100.0F,1.0F};
+         anArena.Frame(aConstants);
+      }
+      catch(...) {
+         DestroyWindow(hWnd);
+         throw;
+      }
+      DestroyWindow(hWnd);
+      std::puts("SHOWCASE|CHECK|d3d12-device-pso-present|PASS");
+      std::puts("SHOWCASE|RESULT|PASS");
+      return 0;
+   }
+   catch(std::exception const& theError) {
+      std::printf("SHOWCASE|CHECK|d3d12-device-pso-present|FAIL|%s\n",
+         theError.what());
+      std::puts("SHOWCASE|RESULT|FAIL");
+      return 1;
+   }
+}
 [[nodiscard]] int VerifyShaders(std::filesystem::path const& theDir) {
    try {
       auto const vecVertex=ReadBytes(theDir/"rift.vs.dxil");
@@ -375,6 +411,8 @@ int main(int iArgc,char** pArgv) {
    auto const theDir=std::filesystem::path(wszExe).parent_path();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify")
       return VerifyShaders(theDir);
-   std::puts("Usage: neon-rift-arena-cli --verify");
+   if(iArgc>1&&std::string_view(pArgv[1])=="--verify-gpu")
+      return VerifyGpu(theDir);
+   std::puts("Usage: neon-rift-arena-cli --verify | --verify-gpu");
    return 2;
 }
