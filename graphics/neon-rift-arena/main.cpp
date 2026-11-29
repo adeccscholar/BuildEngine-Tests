@@ -221,8 +221,9 @@ public:
          reinterpret_cast<void**>(pRTVHeap.Put())),"RTV heap");
       uDescriptorStride=pDevice->GetDescriptorHandleIncrementSize(
          D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
-      D3D12_CPU_DESCRIPTOR_HANDLE aHandle=
-         pRTVHeap->GetCPUDescriptorHandleForHeapStart();
+      // BCC64X DirectX-Headers uses the MIDL ABI: return via RetVal.
+      D3D12_CPU_DESCRIPTOR_HANDLE aHandle {};
+      pRTVHeap->GetCPUDescriptorHandleForHeapStart(&aHandle);
       for(UINT i=0;i<uBuffers;++i) {
          Check(pSwapchain->GetBuffer(i,__uuidof(ID3D12Resource),
             reinterpret_cast<void**>(arrBackBuffers[i].Put())),"Back buffer");
@@ -303,8 +304,8 @@ public:
       aBarrier.Transition.StateBefore=D3D12_RESOURCE_STATE_PRESENT;
       aBarrier.Transition.StateAfter=D3D12_RESOURCE_STATE_RENDER_TARGET;
       pList->ResourceBarrier(1,&aBarrier);
-      D3D12_CPU_DESCRIPTOR_HANDLE aRTV=
-         pRTVHeap->GetCPUDescriptorHandleForHeapStart();
+      D3D12_CPU_DESCRIPTOR_HANDLE aRTV {};
+      pRTVHeap->GetCPUDescriptorHandleForHeapStart(&aRTV);
       aRTV.ptr+=uIndex*uDescriptorStride;
       constexpr float arrClear[4] {0.003F,0.008F,0.022F,1.0F};
       pList->ClearRenderTargetView(aRTV,arrClear,0,nullptr);
