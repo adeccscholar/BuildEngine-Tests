@@ -50,6 +50,23 @@ validated D3D12 or Vulkan acceleration.
 acceptance on Windows/BCC64X are still outstanding.
 
 
+## Scientific verification versus simulation validation
+
+The mathematical definitions, exact coefficients and field equations
+are documented in [Description.md](Description.md). The
+`--verify` headless route checks numerical sphere geometry and
+topological indicators against analytical area and volume; the
+`--verify-scenes` route checks sampled field ranges, extracted
+FlyingEdges meshes and generated streamline tubes. Both are real
+VTK processing tests. Neither constitutes validation of the
+artistic scenes as physical simulations, measured scientific
+data, calibrated material maps, or a physically solved velocity
+field. The three GUI panels share a sampled scalar field, while
+streamline integration uses an independent synthetic vector field.
+
+This distinction must be maintained in logs, showcase descriptions,
+screenshots, and any published performance comparison.
+
 ## Incremental runtime DLL conflict (29 November 2026)
 
 A BCC64X link succeeded, but the former **package-wide POST_BUILD**
