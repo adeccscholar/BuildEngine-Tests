@@ -36,10 +36,12 @@ endforeach()
 list(PREPEND CMAKE_PREFIX_PATH "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}" "${OPENGL_PACKAGE}")
 find_package(TBB CONFIG REQUIRED COMPONENTS tbb PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 find_package(VTK 9.7.2 EXACT CONFIG REQUIRED COMPONENTS
-   CommonCore CommonDataModel FiltersCore FiltersSources
+   CommonCore CommonDataModel FiltersCore FiltersSources FiltersGeneral
+   FiltersFlowPaths FiltersModeling
    IOImage ImagingCore RenderingCore RenderingOpenGL2 RenderingFreeType
-   RenderingVolume RenderingVolumeOpenGL2 RenderingAnnotation InteractionStyle)
-add_executable(vtk-visualization main.cpp)
+   RenderingVolume RenderingVolumeOpenGL2 RenderingAnnotation InteractionStyle
+   InteractionWidgets RenderingContext2D)
+add_executable(vtk-visualization main.cpp VTKScenes.h VTKTheater.h)
 set_target_properties(vtk-visualization PROPERTIES
    CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
    CXX_SCAN_FOR_MODULES OFF)
@@ -49,12 +51,15 @@ if(VTK_ENABLE_MANAGED_MESA)
 endif()
 target_link_libraries(vtk-visualization PRIVATE
    VTK::CommonCore VTK::CommonDataModel VTK::FiltersCore VTK::FiltersSources
+   VTK::FiltersGeneral VTK::FiltersFlowPaths VTK::FiltersModeling
    VTK::IOImage VTK::ImagingCore VTK::RenderingCore VTK::RenderingOpenGL2
    VTK::RenderingFreeType VTK::RenderingVolume
-   VTK::RenderingVolumeOpenGL2 VTK::RenderingAnnotation VTK::InteractionStyle)
+   VTK::RenderingVolumeOpenGL2 VTK::RenderingAnnotation VTK::InteractionStyle
+   VTK::InteractionWidgets VTK::RenderingContext2D TBB::tbb)
 vtk_module_autoinit(TARGETS vtk-visualization MODULES
    VTK::RenderingCore VTK::RenderingOpenGL2 VTK::RenderingFreeType
-   VTK::RenderingVolume VTK::RenderingVolumeOpenGL2 VTK::InteractionStyle)
+   VTK::RenderingVolume VTK::RenderingVolumeOpenGL2 VTK::InteractionStyle
+   VTK::InteractionWidgets VTK::RenderingContext2D)
 # This VTK build already links against the managed Mesa OpenGL import library.
 # The alternative install tests whether VTK's WGL renderer can use the exact
 # managed Mesa/DXIL/Vulkan import closure. The validated system path remains
@@ -77,6 +82,11 @@ else()
 endif()
 
 if(BUILD_TESTING)
+   add_test(NAME VTK972Scenes
+      COMMAND "$<TARGET_FILE:vtk-visualization>" --verify-scenes
+         --resolution 97 --backend TBB)
+   set_tests_properties(VTK972Scenes PROPERTIES
+      LABELS "vtk;scientific;flow;headless" TIMEOUT 180)
    add_test(NAME VTK972Geometry COMMAND "$<TARGET_FILE:vtk-visualization>" --verify --resolution 129 --backend Sequential)
    add_test(NAME VTK972TBB COMMAND "$<TARGET_FILE:vtk-visualization>" --verify --resolution 129 --backend TBB)
    add_test(NAME VTK972OpenMP COMMAND "$<TARGET_FILE:vtk-visualization>" --verify --resolution 129 --backend OpenMP)
