@@ -21,6 +21,9 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <memory>
+#include <optional>
+#include <string_view>
 #include <print>
 #include <stdexcept>
 #include <string>
@@ -172,7 +175,60 @@ struct Loader final {
       if(hDxgi)FreeLibrary(hDxgi);
    }
 };
+/**
+\brief A real DXGI hardware adapter exposed to the in-program selector.
+\details The Windows LUID selects one specific GPU even when multiple
+   adapters share the same vendor identification.
+*/
+struct GraphicsAdapter final {
+   LUID aLuid {};
+   unsigned uVendor {};
+   std::wstring strDescription;
+};
+
+/**
+\brief Enumerates actual hardware adapters without a fake or inferred GPU.
+\details Uses the same system DXGI loader as D3D12Arena and excludes WARP.
+\returns Stable session-local adapter descriptors in DXGI order.
+\throw std::runtime_error On factory or enumeration errors.
+*/
+[[nodiscard]] std::vector<GraphicsAdapter> EnumerateGraphicsAdapters() {
+   Loader const theLoader;
+   ComHandle<IDXGIFactory4> pFactory;
+   Check(theLoader.pFactory(0,__uuidof(IDXGIFactory4),
+      reinterpret_cast<void**>(pFactory.Put())),"GPU selector DXGI factory");
+   std::vector<GraphicsAdapter> vecAdapters;
+   for(UINT uIndex=0;;++uIndex) {
+      ComHandle<IDXGIAdapter1> pAdapter;
+      HRESULT const hr=pFactory->EnumAdapters1(uIndex,pAdapter.Put());
+      if(hr==DXGI_ERROR_NOT_FOUND)
+         break;
+      Check(hr,"GPU selector EnumAdapters1");
+      DXGI_ADAPTER_DESC1 aDescription {};
+      Check(pAdapter->GetDesc1(&aDescription),"GPU selector GetDesc1");
+      if((aDescription.Flags&DXGI_ADAPTER_FLAG_SOFTWARE)!=0)
+         continue;
+      vecAdapters.push_back({
+         aDescription.AdapterLuid,aDescription.VendorId,
+         aDescription.Description
+      });
+   }
+   if(vecAdapters.empty())
+      throw std::runtime_error {"DXGI reported no hardware graphics adapters"};
+   return vecAdapters;
+}
+
 struct State {
+   HWND hWindow {};
+   HWND hViewport {};
+   HWND hGpuLabel {};
+   HWND hGpuSelect {};
+   HWND hGpuStatus {};
+   HWND hAudioLabel {};
+   HWND hVolumeLabel {};
+   std::vector<GraphicsAdapter> vecAdapters;
+   int iGpuSelection {};
+   int iGpuPending {-1};
    RiftAudio* pAudio {};
    HWND hAudioSelect {};
    HWND hVolumeSlider {};
@@ -201,15 +257,42 @@ struct State {
    unsigned uWidth {1440};
    unsigned uHeight {900};
 };
-void LayoutAudioControls(HWND hWnd,State const& aState) noexcept {
-   if(!aState.hAudioSelect)
+constexpr int iControlBarHeight=90;
+
+/**
+\brief Reserves a dedicated top toolbar outside the D3D12 viewport.
+\details The GPU and audio selectors are never rendered on the swapchain;
+   native child controls remain visible after Present, resize and F11.
+\param hWnd Main top-level window.
+\param aState Window and control handles.
+\returns Nothing.
+\throw Does not throw.
+*/
+void LayoutControls(HWND hWnd,State const& aState) noexcept {
+   if(hWnd!=aState.hWindow || !aState.hGpuSelect ||
+      !aState.hAudioSelect || !aState.hViewport)
       return;
    RECT aClient {};
    GetClientRect(hWnd,&aClient);
-   int const iX=std::max(8L,aClient.right-490L);
-   MoveWindow(aState.hAudioSelect,iX,10,144,220,TRUE);
-   MoveWindow(aState.hVolumeSlider,iX+154,10,148,30,TRUE);
-   MoveWindow(aState.hAudioStatus,iX+305,14,170,21,TRUE);
+   int const iWidth=std::max(0L,aClient.right-aClient.left);
+   int const iHeight=std::max(0L,aClient.bottom-aClient.top);
+   int const iGpuWidth=std::max(190,
+      std::min(550,std::max(0,iWidth-300)));
+   int const iStatusX=100+iGpuWidth+12;
+
+   MoveWindow(aState.hGpuLabel,12,17,84,22,TRUE);
+   MoveWindow(aState.hGpuSelect,100,10,iGpuWidth,230,TRUE);
+   MoveWindow(aState.hGpuStatus,iStatusX,16,
+      std::max(0,iWidth-iStatusX-12),23,TRUE);
+   MoveWindow(aState.hAudioLabel,12,56,84,22,TRUE);
+   MoveWindow(aState.hAudioSelect,100,49,160,230,TRUE);
+   MoveWindow(aState.hVolumeLabel,280,56,72,22,TRUE);
+   MoveWindow(aState.hVolumeSlider,351,48,
+      std::max(70,std::min(205,iWidth-560)),31,TRUE);
+   MoveWindow(aState.hAudioStatus,575,55,
+      std::max(0,iWidth-587),22,TRUE);
+   MoveWindow(aState.hViewport,0,iControlBarHeight,
+      iWidth,std::max(1,iHeight-iControlBarHeight),TRUE);
 }
 LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
    LPARAM lParam) {
@@ -220,10 +303,31 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
          reinterpret_cast<LONG_PTR>(pCreate->lpCreateParams));
       return DefWindowProcW(hWnd,uMessage,wParam,lParam);
    }
-   if(uMessage==WM_CLOSE) { DestroyWindow(hWnd);return 0; }
-   if(uMessage==WM_DESTROY) { PostQuitMessage(0);return 0; }
+   if(uMessage==WM_CLOSE) {
+      DestroyWindow(pState&&pState->hWindow?pState->hWindow:hWnd);
+      return 0;
+   }
+   if(uMessage==WM_DESTROY) {
+      if(pState && hWnd==pState->hWindow)
+         PostQuitMessage(0);
+      return 0;
+   }
    if(pState && uMessage==WM_SIZE) {
-      LayoutAudioControls(hWnd,*pState);
+      if(hWnd==pState->hWindow)
+         LayoutControls(hWnd,*pState);
+      return 0;
+   }
+   if(pState && uMessage==WM_COMMAND &&
+      reinterpret_cast<HWND>(lParam)==pState->hGpuSelect &&
+      HIWORD(wParam)==CBN_SELCHANGE) {
+      int const iSelection=static_cast<int>(
+         SendMessageW(pState->hGpuSelect,CB_GETCURSEL,0,0));
+      if(iSelection>=0 &&
+         iSelection<=static_cast<int>(pState->vecAdapters.size()) &&
+         iSelection!=pState->iGpuSelection) {
+         pState->iGpuPending=iSelection;
+         SetWindowTextW(pState->hGpuStatus,L"Switching GPU...");
+      }
       return 0;
    }
    if(pState && uMessage==WM_COMMAND &&
@@ -262,37 +366,40 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       return 0;
    }
    if(pState && uMessage==WM_KEYDOWN) {
-      if(wParam==VK_ESCAPE)DestroyWindow(hWnd);
+      HWND const hTop=pState->hWindow?pState->hWindow:hWnd;
+      if(wParam==VK_ESCAPE)DestroyWindow(hTop);
       if(wParam==VK_F1)
-         MessageBoxW(hWnd,
+         MessageBoxW(hTop,
             L"BuildEngine Neon Rift Arena\n"
             L"Native Direct3D 12 / DXGI / DXC Shader Model 6\n\n"
             L"Left click: direct body hit and weaker shockwave\n"
             L"Left drag: orbit camera  Right drag: pan\n"
             L"Mouse wheel: zoom  C: reset camera\n"
             L"Up/Down: energy  Space: pause\n"
-            L"Audio: profile dropdown + volume slider (off by default)\n"
+            L"GPU: adapter dropdown, live selection and status\n"
+            L"Sound: Off / Neon / Arcade / Cinematic + volume\n"
             L"F11: fullscreen  Esc: exit",
             L"Neon Rift Arena / Controls",MB_OK|MB_ICONINFORMATION);
       if(wParam==VK_F11) {
          if(!pState->bFullscreen) {
-            pState->iWindowStyle=GetWindowLongPtrW(hWnd,GWL_STYLE);
-            GetWindowRect(hWnd,&pState->aWindowRect);
-            HMONITOR const hMonitor=MonitorFromWindow(hWnd,MONITOR_DEFAULTTONEAREST);
+            pState->iWindowStyle=GetWindowLongPtrW(hTop,GWL_STYLE);
+            GetWindowRect(hTop,&pState->aWindowRect);
+            HMONITOR const hMonitor=MonitorFromWindow(hTop,MONITOR_DEFAULTTONEAREST);
             MONITORINFO aMonitor {sizeof(MONITORINFO)};
             if(GetMonitorInfoW(hMonitor,&aMonitor)) {
-               SetWindowLongPtrW(hWnd,GWL_STYLE,WS_POPUP|WS_VISIBLE);
+               SetWindowLongPtrW(hTop,GWL_STYLE,
+                  WS_POPUP|WS_VISIBLE|WS_CLIPCHILDREN);
                RECT const& rc=aMonitor.rcMonitor;
-               SetWindowPos(hWnd,HWND_TOP,rc.left,rc.top,
+               SetWindowPos(hTop,HWND_TOP,rc.left,rc.top,
                   rc.right-rc.left,rc.bottom-rc.top,
                   SWP_FRAMECHANGED|SWP_SHOWWINDOW);
                pState->bFullscreen=true;
             }
          }
          else {
-            SetWindowLongPtrW(hWnd,GWL_STYLE,pState->iWindowStyle);
+            SetWindowLongPtrW(hTop,GWL_STYLE,pState->iWindowStyle);
             RECT const& rc=pState->aWindowRect;
-            SetWindowPos(hWnd,HWND_NOTOPMOST,rc.left,rc.top,
+            SetWindowPos(hTop,HWND_NOTOPMOST,rc.left,rc.top,
                rc.right-rc.left,rc.bottom-rc.top,
                SWP_FRAMECHANGED|SWP_SHOWWINDOW);
             pState->bFullscreen=false;
@@ -304,7 +411,9 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       if(wParam==VK_DOWN)pState->flEnergy=std::max(.2F,pState->flEnergy-.2F);
       return 0;
    }
-   if(pState && uMessage==WM_LBUTTONDOWN) {
+   if(pState && hWnd==pState->hViewport &&
+      uMessage==WM_LBUTTONDOWN) {
+      SetFocus(hWnd);
       pState->bLeftDragging=true;
       pState->bLeftMoved=false;
       pState->aLastPointer={
@@ -314,7 +423,9 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       SetCapture(hWnd);
       return 0;
    }
-   if(pState && uMessage==WM_RBUTTONDOWN) {
+   if(pState && hWnd==pState->hViewport &&
+      uMessage==WM_RBUTTONDOWN) {
+      SetFocus(hWnd);
       pState->bRightDragging=true;
       pState->aLastPointer={
          static_cast<short>(LOWORD(lParam)),
@@ -323,7 +434,8 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       SetCapture(hWnd);
       return 0;
    }
-   if(pState && uMessage==WM_MOUSEMOVE &&
+   if(pState && hWnd==pState->hViewport &&
+      uMessage==WM_MOUSEMOVE &&
       (pState->bLeftDragging||pState->bRightDragging)) {
       POINT const aPoint {
          static_cast<short>(LOWORD(lParam)),
@@ -348,7 +460,8 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       pState->aLastPointer=aPoint;
       return 0;
    }
-   if(pState && uMessage==WM_LBUTTONUP) {
+   if(pState && hWnd==pState->hViewport &&
+      uMessage==WM_LBUTTONUP) {
       if(pState->bLeftDragging && !pState->bLeftMoved) {
          RECT aRect {};
          GetClientRect(hWnd,&aRect);
@@ -366,7 +479,8 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       if(!pState->bRightDragging)ReleaseCapture();
       return 0;
    }
-   if(pState && uMessage==WM_RBUTTONUP) {
+   if(pState && hWnd==pState->hViewport &&
+      uMessage==WM_RBUTTONUP) {
       pState->bRightDragging=false;
       if(!pState->bLeftDragging)ReleaseCapture();
       return 0;
