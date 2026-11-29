@@ -270,3 +270,44 @@ write `SHOWCASE|PHASE|register-Win32-window` to the installed
 
 **[not verified]** A native rebuild and interactive launch of the
 corrected GUI still require the development workstation.
+
+## NVIDIA selection and Jolt physics (29 November 2026)
+
+Native D3D12 adapter selection has three modes:
+`--adapter=auto` (default, prefer NVIDIA then other hardware),
+`--adapter=nvidia` (vendor 0x10DE only), and
+`--adapter=intel` (vendor 0x8086 only).
+The selected adapter name, vendor and device identifiers appear in
+the executable-local diagnostic file under `SHOWCASE|GPU|adapter=`.
+
+The existing BCC64X shared-library contract is reused from
+`neon-physics-arena`: Jolt 5.7 headers, matching JPH ABI definitions,
+the exact Release/Debug import library and shared Jolt DLL, and
+the BuildEngine PE runtime closure. No extra SDKs or static Jolt
+library are allowed.
+
+Run the following from the tests root, after updating and configuring:
+
+    git pull --ff-only
+    cmake -S graphics/neon-rift-arena -B ../build/Test/neon-rift-arena/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/neon-rift-arena/Release
+    cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+    ctest --test-dir ../build/Test/neon-rift-arena/Release/cmake --output-on-failure
+    cmake --install ../build/Test/neon-rift-arena/Release/cmake
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-physics
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-gpu --adapter=nvidia
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena.exe --adapter=nvidia
+
+`NeonRiftPhysics` is a headless fixed-step Jolt solver test,
+exercising twelve bodies, 360 simulation ticks, finite positions,
+movement and a radial impulse. It does not need a graphics desktop.
+`--verify-gpu` validates the actual selected adapter and renders
+a real frame with the Jolt body transform constants.
+
+Interactive left click picks the physical spherical collision volume
+and launches an outward Jolt impulse as well as the visible HLSL
+shockwave. F1, F11, Space and energy Up/Down remain available.
+Graphics performance is the rolling **wall-clock** frame average;
+it is not misrepresented as a calibrated GPU timestamp.
+
+**[not verified]** Confirm native build/CTest, install, live picking,
+colliding objects, vendor ID and stable simulation on the hardware.
