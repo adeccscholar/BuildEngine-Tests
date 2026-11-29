@@ -40,9 +40,10 @@ struct TerrainAppearance {
 class GeoTerrainGL final {
    GLuint uProgram {};
    GLuint uVAO {},uVBO {},uIBO {};
+   GLuint uPointVAO {},uPointVBO {};
    GLuint uFramebuffer {},uTexture {},uDepth {};
    GLsizei iIndexCount {};
-   GLsizei iVertexCount {};
+   GLsizei iSourcePointCount {};
    int iWidth {},iHeight {};
 
    /**
@@ -154,8 +155,7 @@ void main() {
    // GLSL matrices are column-major: positive world Z must rise on screen.
    mat3 tilt=mat3(1.0,0.0,0.0,0.0,cp,-sp,0.0,sp,cp);
    vGrid=p.xy;
-   if(uSamplePass!=0)
-      p.z+=0.06;
+   // Source samples have already been offset above the surface.
    p=tilt*spin*p;
    n=tilt*spin*n;
    float z=max(1.0,uDistance-p.z);
@@ -167,7 +167,7 @@ void main() {
    vNormal=normalize(n);
    vDensity=aDensity;
    vDepth=z;
-   gl_PointSize=uSamplePass!=0?3.0+4.0*clamp(aDensity,0.0,1.0):1.0;
+   gl_PointSize=uSamplePass!=0?2.0+3.5*clamp(aDensity,0.0,1.0):1.0;
 }
 )GLSL";
       constexpr char const* szFragment=R"GLSL(#version 330 core
@@ -274,6 +274,19 @@ void main() {
       glVertexAttribPointer(2,1,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),
          reinterpret_cast<void const*>(6*sizeof(float)));
       glBindVertexArray(0);
+      glGenVertexArrays(1,&uPointVAO);
+      glGenBuffers(1,&uPointVBO);
+      glBindVertexArray(uPointVAO);
+      glBindBuffer(GL_ARRAY_BUFFER,uPointVBO);
+      glEnableVertexAttribArray(0);
+      glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),nullptr);
+      glEnableVertexAttribArray(1);
+      glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),
+         reinterpret_cast<void const*>(3*sizeof(float)));
+      glEnableVertexAttribArray(2);
+      glVertexAttribPointer(2,1,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),
+         reinterpret_cast<void const*>(6*sizeof(float)));
+      glBindVertexArray(0);
    }
 
    GeoTerrainGL(GeoTerrainGL const&)=delete;
@@ -284,6 +297,8 @@ void main() {
       if(uDepth)glDeleteRenderbuffers(1,&uDepth);
       if(uTexture)glDeleteTextures(1,&uTexture);
       if(uFramebuffer)glDeleteFramebuffers(1,&uFramebuffer);
+      if(uPointVBO)glDeleteBuffers(1,&uPointVBO);
+      if(uPointVAO)glDeleteVertexArrays(1,&uPointVAO);
       if(uIBO)glDeleteBuffers(1,&uIBO);
       if(uVBO)glDeleteBuffers(1,&uVBO);
       if(uVAO)glDeleteVertexArrays(1,&uVAO);
@@ -313,7 +328,7 @@ void main() {
          }
       }
       iIndexCount=static_cast<GLsizei>(vecIndices.size());
-      iVertexCount=static_cast<GLsizei>(theResult.vecVertices.size());
+      iSourcePointCount=static_cast<GLsizei>(theResult.vecSourceSamples.size());
       // GL_ELEMENT_ARRAY_BUFFER binding belongs to a VAO in GL 3.3 core.
       glBindVertexArray(uVAO);
       glBindBuffer(GL_ARRAY_BUFFER,uVBO);
@@ -324,6 +339,13 @@ void main() {
       glBufferData(GL_ELEMENT_ARRAY_BUFFER,
          static_cast<GLsizeiptr>(vecIndices.size()*sizeof(std::uint32_t)),
          vecIndices.data(),GL_STATIC_DRAW);
+      glBindVertexArray(0);
+      glBindVertexArray(uPointVAO);
+      glBindBuffer(GL_ARRAY_BUFFER,uPointVBO);
+      glBufferData(GL_ARRAY_BUFFER,
+         static_cast<GLsizeiptr>(theResult.vecSourceSamples.size()*
+            sizeof(TerrainVertex)),theResult.vecSourceSamples.data(),
+         GL_DYNAMIC_DRAW);
       glBindVertexArray(0);
    }
 
@@ -384,14 +406,14 @@ void main() {
       if(iIndexCount>0)
          glDrawElements(GL_TRIANGLES,iIndexCount,GL_UNSIGNED_INT,nullptr);
       glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
-      if(theAppearance.bSamples && iVertexCount>0) {
-         // These are samples of the computed density mesh, not source addresses.
-         // Strided draw avoids additional CPU sampling or GPU buffers.
+      if(theAppearance.bSamples && iSourcePointCount>0) {
+         // Deterministically sampled genuine input addresses, uploaded once.
          glUniform1i(glGetUniformLocation(uProgram,"uSamplePass"),1);
          glEnable(GL_BLEND);
          glBlendFunc(GL_SRC_ALPHA,GL_ONE);
          glDepthMask(GL_FALSE);
-         glDrawArrays(GL_POINTS,0,iVertexCount);
+         glBindVertexArray(uPointVAO);
+         glDrawArrays(GL_POINTS,0,iSourcePointCount);
          glDepthMask(GL_TRUE);
          glDisable(GL_BLEND);
       }
