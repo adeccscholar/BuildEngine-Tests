@@ -30,8 +30,9 @@ float density(float3 p) {
    p.xy=rotate(p.xy,uTime*.19);
    float torus=length(float2(length(p.xz)-1.10,p.y))-.21;
    float ribs=sin(atan2(p.z,p.x)*15.0+uTime*1.8)*.06;
-   float knot=length(p-float3(sin(uTime*.7)*.8,
-      cos(uTime*.5)*.4,0.0))-.37;
+   // The visible central sphere coincides with Jolt's fixed physical
+   // core at the world origin; no independently animated collision mesh.
+   float knot=length(p)-.52;
    return min(torus+ribs,knot);
 }
 float4 PSMain(VertexOut input):SV_Target {
