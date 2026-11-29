@@ -1,46 +1,52 @@
 {
-    "schemaVersion": 1,
-    "kind": "showcase",
-    "title": "VTK Scientific Visualization Laboratory",
-    "summary": "Interactive analytical isosurfaces and GPU volume rendering with deterministic VTK geometry and TBB/OpenMP stress checks.",
-    "dependencies": [
-        {
-            "library": "vtk",
-            "version": "active",
-            "direct": true
-        },
-        {
-            "library": "onetbb",
-            "version": "active",
-            "direct": true
-        },
-        {
-            "library": "llvm-openmp",
-            "version": "active",
-            "direct": true
-        },
-        {
-            "library": "opengl",
-            "version": "active",
-            "direct": true
-        }
-    ],
-    "externalDependencies": [
-        "Windows system OpenGL driver"
-    ],
-    "status": "not-verified",
-    "applications": [
-        {
-            "name": "vtk-visualization",
-            "summary": "Interactive dual-viewport VTK scientific isosurface and volume renderer.",
-            "command": "..\\build\\Test\\vtk-visualization\\Release\\vtk-visualization.exe --resolution 161 --backend TBB",
-            "interactive": true
-        }
-    ],
-    "images": {
-        "tile": "/images/showcase/vtk-visualization/tile.svg",
-        "hero": "/images/showcase/vtk-visualization/tile.svg",
-        "kind": "generated-concept",
-        "alt": "Original technical concept illustration for VTK Scientific Visualization Laboratory; not an application screenshot"
+  "schemaVersion": 1,
+  "kind": "showcase",
+  "title": "VTK Scientific Theater | Volumetrics, Topology and Flow",
+  "summary": "Four animated synthetic 3D scientific scenes with real VTK FlyingEdges isosurfaces, GPU volume raycast, Runge-Kutta StreamTracer tubes, movable data slice, synchronized VTK camera and oneTBB CPU frames.",
+  "dependencies": [
+    {
+      "library": "vtk",
+      "version": "active",
+      "direct": true
+    },
+    {
+      "library": "onetbb",
+      "version": "active",
+      "direct": true
+    },
+    {
+      "library": "llvm-openmp",
+      "version": "active",
+      "direct": true
+    },
+    {
+      "library": "opengl",
+      "version": "active",
+      "direct": true
     }
+  ],
+  "externalDependencies": [
+    "Windows system OpenGL driver"
+  ],
+  "status": "not-verified",
+  "applications": [
+    {
+      "name": "vtk-visualization",
+      "summary": "Cinematic three-panel native VTK theater, four analytic scenes, synchronized 3D camera, flow integration, slicing and measured VTK operations.",
+      "command": "..\\build\\Test\\vtk-visualization\\Release\\vtk-visualization.exe --resolution 129 --backend TBB",
+      "interactive": true
+    },
+    {
+      "name": "vtk-visualization --verify-scenes",
+      "summary": "Headless verification of four real scalar-field, FlyingEdges and StreamTracer pipelines.",
+      "command": "..\\build\\Test\\vtk-visualization\\Release\\vtk-visualization.exe --verify-scenes --resolution 97 --backend TBB",
+      "interactive": false
+    }
+  ],
+  "images": {
+    "tile": "/images/showcase/vtk-visualization/tile.svg",
+    "hero": "/images/showcase/vtk-visualization/tile.svg",
+    "kind": "generated-concept",
+    "alt": "Original technical concept illustration for VTK Scientific Visualization Laboratory; not an application screenshot"
+  }
 }
