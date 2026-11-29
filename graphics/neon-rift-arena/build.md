@@ -418,3 +418,49 @@ shutdown. Missing audio hardware must not prevent GPU rendering.
 
 **[not verified]** Device playback, GUI control layout and BCC64X
 compilation remain subject to native testing.
+
+
+## Toolbar controls and live GPU switching (29 November 2026)
+
+Revised GUI geometry reserves a 90-pixel native Win32 control bar
+above the dedicated Direct3D 12 viewport HWND. This addresses the
+previous controls being hidden by fullscreen swapchain Present.
+The current GPU dropdown lists actual DXGI hardware adapters by
+name and uses a hardware adapter LUID on selection; the audio
+dropdown offers Off, Neon, Arcade, Cinematic and has a 0-100
+master-volume slider immediately to its right.
+
+The GPU device can be changed while the simulation runs:
+D3D12 resources are released and recreated for the new adapter.
+An unsuccessful replacement restores the previous adapter, returns
+the visible selection to its prior value and logs the failure.
+Physics and audio continue independently; the frame-average
+benchmark resets after each switch. The original launch
+`--adapter=nvidia` and `--adapter=intel` remain supported.
+
+A CLI diagnostic enumerates actual non-software DXGI adapters
+without creating a gaming graphics pipeline:
+
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-adapters
+
+From D:/local/embarcadero/test_v3/tests, rebuild and inspect:
+
+    git pull --ff-only
+    cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+    cmake --install ../build/Test/neon-rift-arena/Release/cmake
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-adapters
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-audio
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena.exe --adapter=nvidia
+
+The GUI must visibly show Graphics (first row), Sound and Volume
+(second row), while 3D content appears only below the toolbar.
+Select NVIDIA and Intel devices in turn, confirm the adapter
+identity in `neon-rift-arena-diagnostic.log` and the GPU-specific
+frame benchmark reset, then switch sound between profiles and Off.
+Resize and press F11, verify all controls remain visible, and
+use the mouse on the lower viewport to check picking after resize.
+When a requested adapter is unsupported, verify restoration rather
+than process termination.
+
+**[not verified]** Windows BCC64X compilation and interactive
+desktop validation remain outstanding for this revision.
