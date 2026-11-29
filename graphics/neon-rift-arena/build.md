@@ -385,3 +385,36 @@ is not a closed, conservative astrophysical simulation.
 
 **[not verified]** Rebuild and execution on BCC64X have not yet run
 for this revision.
+
+
+## Optional sound effects: build and acceptance (29 November 2026)
+
+The implementation reuses BuildEngine miniaudio 0.11.26 from
+graphics/pulse-engine. One translation unit contains the miniaudio
+implementation, with decoding and encoding features disabled.
+The program links the existing Win32 winmm, ole32 and comctl32
+libraries. No SDK download, codec, external DLL or sound asset
+is introduced.
+
+From D:/local/embarcadero/test_v3/tests:
+
+    git pull --ff-only
+    cmake -S graphics/neon-rift-arena -B ../build/Test/neon-rift-arena/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/neon-rift-arena/Release
+    cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+    ctest --test-dir ../build/Test/neon-rift-arena/Release/cmake -R NeonRiftAudio --output-on-failure -V
+    cmake --install ../build/Test/neon-rift-arena/Release/cmake
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-audio
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena.exe --adapter=nvidia
+
+The native CLI prints SHOWCASE|CHECK|miniaudio-offline-pcm and
+SHOWCASE|RESULT records. The headless test does not initialize
+any audio output device, preserving production-server compatibility.
+
+Interactive acceptance requires selecting Neon, Arcade and Cinematic
+from the sound dropdown and hearing distinct effects on direct impacts,
+shockwave events and real Jolt collisions. Adjust the 0-100 master
+volume slider and select Off to confirm immediate mute and device
+shutdown. Missing audio hardware must not prevent GPU rendering.
+
+**[not verified]** Device playback, GUI control layout and BCC64X
+compilation remain subject to native testing.
