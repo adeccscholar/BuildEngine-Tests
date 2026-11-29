@@ -18,6 +18,7 @@
 #include <atomic>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 
@@ -163,6 +164,7 @@ struct RiftPhysics::Impl {
    }
 
    ~Impl() {
+      theSystem.SetContactListener(nullptr);
       JPH::BodyInterface& theBodies=theSystem.GetBodyInterface();
       for(JPH::BodyID const theId:arrIds) {
          if(!theId.IsInvalid()) {
