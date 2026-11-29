@@ -90,6 +90,10 @@ public:
    ComHandle& operator=(ComHandle const&)=delete;
    ~ComHandle() { if(pValue) pValue->Release(); }
    [[nodiscard]] T* Get() const { return pValue; }
+   void Reset() noexcept {
+      if(pValue)pValue->Release();
+      pValue=nullptr;
+   }
    [[nodiscard]] T** Put() { return &pValue; }
    ComHandle(ComHandle&& aOther) noexcept:pValue {aOther.pValue} {
       aOther.pValue=nullptr;
@@ -363,6 +367,7 @@ class D3D12Arena final {
    UINT uDescriptorStride {};
    UINT64 uFenceValue {};
    UINT uWidth {},uHeight {};
+   HWND hWindow {};
 public:
    [[nodiscard]] unsigned VendorId() const noexcept { return uVendorId; }
    [[nodiscard]] std::string const& AdapterName() const noexcept {
@@ -372,6 +377,7 @@ public:
       std::filesystem::path const& theVertex,
       std::filesystem::path const& thePixel,
       unsigned const uPreferredVendor=0) {
+      hWindow=hWnd;
       RECT aRect {};
       GetClientRect(hWnd,&aRect);
       uWidth=std::max(1L,aRect.right-aRect.left);
@@ -562,7 +568,48 @@ public:
       }
       if(hEvent)CloseHandle(hEvent);
    }
+   /**
+   \brief Rebuilds only swapchain buffers on viewport resize.
+   \details The submitted GPU fence has already completed at the end
+      of the previous frame, so releasing backbuffers is safe.
+   \param uNewWidth New nonzero client width.
+   \param uNewHeight New nonzero client height.
+   \returns Nothing.
+   \throw std::runtime_error On DXGI resize or buffer reacquisition errors.
+   */
+   void Resize(UINT const uNewWidth,UINT const uNewHeight) {
+      if(uNewWidth==uWidth && uNewHeight==uHeight)
+         return;
+      for(auto& pBackBuffer:arrBackBuffers)
+         pBackBuffer.Reset();
+      Check(pSwapchain->ResizeBuffers(uBuffers,uNewWidth,uNewHeight,
+         DXGI_FORMAT_R8G8B8A8_UNORM,0),"DXGI ResizeBuffers");
+      uWidth=uNewWidth;
+      uHeight=uNewHeight;
+      D3D12_CPU_DESCRIPTOR_HANDLE aHandle {};
+      pRTVHeap->GetCPUDescriptorHandleForHeapStart(&aHandle);
+      for(UINT u=0;u<uBuffers;++u) {
+         Check(pSwapchain->GetBuffer(u,__uuidof(ID3D12Resource),
+            reinterpret_cast<void**>(arrBackBuffers[u].Put())),
+            "DXGI resized back buffer");
+         pDevice->CreateRenderTargetView(arrBackBuffers[u].Get(),
+            nullptr,aHandle);
+         aHandle.ptr+=uDescriptorStride;
+      }
+      TraceStartup(std::format("SHOWCASE|WINDOW|resize|{}x{}",
+         uWidth,uHeight));
+   }
+
    void Frame(Constants const& aConstants) {
+      RECT aClient {};
+      GetClientRect(hWindow,&aClient);
+      UINT const uNewWidth=static_cast<UINT>(
+         std::max(0L,aClient.right-aClient.left));
+      UINT const uNewHeight=static_cast<UINT>(
+         std::max(0L,aClient.bottom-aClient.top));
+      if(uNewWidth==0 || uNewHeight==0)
+         return;
+      Resize(uNewWidth,uNewHeight);
       UINT const uIndex=pSwapchain->GetCurrentBackBufferIndex();
       Check(pAllocator->Reset(),"Allocator reset");
       Check(pList->Reset(pAllocator.Get(),pPipeline.Get()),"Command reset");
