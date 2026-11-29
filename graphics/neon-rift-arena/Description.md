@@ -184,3 +184,42 @@ restitution, not a color-only animation. The existing
 These numerical constants are **initial tuning parameters**, not
 measured results. Actual responsiveness, stable orbits, and
 contact rebound are **[not verified]** until native execution.
+
+
+## Sound design: miniaudio 0.11.26 (29 November 2026)
+
+Neon Rift reuses the exact managed miniaudio package from Pulse Engine.
+There are no external sound assets, sample packs, audio downloads,
+additional audio runtimes or SDK installations. All sounds are original
+procedural stereo PCM synthesized from actual gameplay events:
+
+| Event | Sound effect |
+| --- | --- |
+| Direct satellite hit | Strong descending transient with a clear attack |
+| Physical area shockwave | Lower, longer sweeping energy pulse |
+| Genuine Jolt contact | Short high-frequency metallic collision pulse |
+
+A native Windows selection box in the upper-right corner offers
+**Off**, **Neon**, **Arcade**, and **Cinematic**. Off is the initial
+state and does not open the operating system's sound device.
+Neon produces bright electronic harmonics, Arcade offers harder
+waveshaped game sounds, and Cinematic produces lower and longer tones.
+An adjacent slider adjusts the master level from 0 to 100 percent
+(default 55 percent). On audio-device failure, the selection reverts
+to Off and displays a clear unavailable-device status.
+
+Playback starts only after explicit profile selection, and selecting
+Off stops the device. A lock-free bounded single-producer/single-
+consumer queue passes game events to the miniaudio callback without
+allocating, waiting or touching Win32 UI. Up to 24 sounds can overlap;
+excess events may be dropped to keep rendering responsive.
+Stereo pan follows the mouse click or the camera-projected position
+of the actual colliding Jolt body. Rapid collision sounds are throttled.
+
+The device-free headless regression validates 3 profiles by 3 event
+types for finite, bounded, nonzero PCM, stereo panning and distinct
+synthesis profiles. Tests do not require speaker hardware.
+
+**[not verified]** Native BCC64X compilation, speaker playback and
+toolbar layout across Windows DPI settings still require actual
+execution on the development workstation.
