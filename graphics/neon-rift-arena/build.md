@@ -125,3 +125,42 @@ BuildEngine-Admin owner when project-file changes are authorized.
 
 **[not verified]** Correct transitive roots and native DLL staging still
 require CMake configure and BCC64X execution on the development host.
+
+## Native IDxcCompiler3 compilation path (29 November 2026)
+
+After the managed PE closure completed with five DLLs, the legacy
+`dxc.exe` process still printed
+`dxcompiler.dll failed to load (HRESULT=0x8007007E, Win32=126)`.
+This is a Windows runtime-load failure, not evidence of invalid HLSL.
+The specific loader dependency was not identified by the error alone.
+
+The earlier approach introduced an unnecessary second command-line DXC
+loader, even though `graphics/dxc-shader-foundry` already implements
+`DxcCreateInstance`, `IDxcCompiler3::Compile`,
+`IDxcResult::GetStatus` and extraction of `DXC_OUT_OBJECT`.
+Neon Rift now uses that proven *source-level COM API pattern* in the
+dedicated `neon-rift-shader-compiler` native C++23 target. It compiles
+both `VSMain/vs_6_0` and `PSMain/ps_6_0` from the same original HLSL
+source and writes the exact generated DXIL files.
+
+This helper receives its own isolated BuildEngine PE runtime closure via
+`adecc_test_install(... RUNTIME_CLOSURE ...)`. It explicitly loads
+`dxcompiler.dll` **beside its staged executable**, using
+`LoadLibraryExW` and `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`. COM interfaces use RAII
+`unique_ptr` releasers and do not require ATL/WRL/TAEF. The helper
+never starts `dxc.exe`, searches PATH, or selects another SDK.
+
+The HLSL build now depends on the helper executable and its staged
+runtime target. A failed DLL load emits a `SHOWCASE|CHECK|dxc-loader|FAIL`
+record containing the exact staged DLL path and Win32 error.
+
+This replaces the prior tool-staging workflow; the old documentation
+describing `tools/dxc/dxc.exe` is retained above only as incident
+history. The real native D3D12 renderer and its HLSL entry points are
+unchanged.
+
+**[not verified]** The newly built helper, DXC compilation and final
+D3D12 rendering still require BCC64X/Windows execution. The existing
+DXC Shader Foundry is evidence for the API approach, not proof that the
+new target has already passed.
