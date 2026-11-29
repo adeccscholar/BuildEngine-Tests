@@ -1,5 +1,20 @@
 # Native graphics demonstration gallery
 
+## Windows Runtime and native Direct3D 12 laboratories (29 November 2026)
+
+| Standalone showcase | Native technical emphasis | Independent acceptance |
+| --- | --- | --- |
+| [Windows Runtime Observatory](winrt-observatory/Description.md) | Actual Windows Runtime apartment, HSTRING, activation factories, IInspectable runtime identity and trust levels through native combase ABI; managed cppwinrt and winmd provenance | [Build and CLI WinRT activation checks](winrt-observatory/build.md), no graphics device required |
+| [Neon Rift Arena](neon-rift-arena/Description.md) | Genuine D3D12 hardware queue, DXGI flip swapchain, managed DXC Shader Model 6.0, original raymarched space/gaming effects and player-triggered shockwaves | [Build and DXIL acceptance](neon-rift-arena/build.md), optional real GPU device/PSO/present CTest |
+
+These applications are **independent**, not wrappers around DirectX Prism,
+Mesa OpenGL or an installed Windows Kits toolchain. The WinRT ABI program
+does not claim to be a generated C++/WinRT projection client. The native
+D3D12 project requires an installed BuildEngine `dxc.exe` and intentionally
+fails at configure if it is absent rather than silently using another SDK.
+Both remain **[not verified]** until first BCC64X/Windows execution.
+
+
 This directory groups twelve independent **interactive Windows C++23/BCC64X applications**, each with readable controls, animated scenarios, a headless correctness test and optional independent presentation artifacts.
 
 ## New Microsoft graphics laboratory (28 November 2026)
