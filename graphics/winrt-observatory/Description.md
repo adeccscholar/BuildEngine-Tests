@@ -40,7 +40,7 @@ devices or capability-restricted UWP APIs.
 
 ## Verification
 
-The console companion executes the same activation probes, prints
+The console companion also verifies an HSTRING round-trip containing an embedded NUL code unit, then executes the same activation probes, prints
 `WINRT|CLASS`, `SHOWCASE|CHECK` and `SHOWCASE|RESULT` records,
 and returns nonzero if any instance fails, if its runtime name is
 empty, or if it exposes no inspectable interfaces. The UI refreshes
