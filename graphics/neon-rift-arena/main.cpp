@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace {
 /**
@@ -565,6 +566,47 @@ public:
       return 1;
    }
 }
+[[nodiscard]] int VerifyPhysics() {
+   try {
+      RiftPhysics thePhysics;
+      std::array<RiftPhysics::Body,RiftPhysics::uBodyCount> const arrInitial=
+         thePhysics.Bodies();
+      bool bValid=true;
+      for(RiftPhysics::Body const& aBody:arrInitial) {
+         bValid &=std::isfinite(aBody.flX)&&std::isfinite(aBody.flY)&&
+            std::isfinite(aBody.flZ)&&aBody.flRadius>0.0F;
+      }
+      unsigned uUpdates {};
+      for(unsigned uStep=0;uStep<240;++uStep)
+         uUpdates+=thePhysics.Step(1.0F/120.0F);
+      RiftPhysics::ShockResult const aShock=
+         thePhysics.Shock(0.0F,0.0F,1.6F,2.0F);
+      for(unsigned uStep=0;uStep<120;++uStep)
+         uUpdates+=thePhysics.Step(1.0F/120.0F);
+      auto const arrFinal=thePhysics.Bodies();
+      bool bMoved=false;
+      for(std::size_t u=0;u<arrFinal.size();++u) {
+         RiftPhysics::Body const& aBody=arrFinal[u];
+         bValid &=std::isfinite(aBody.flX)&&std::isfinite(aBody.flY)&&
+            std::isfinite(aBody.flZ);
+         bMoved |= std::abs(aBody.flX-arrInitial[u].flX)>0.001F ||
+            std::abs(aBody.flY-arrInitial[u].flY)>0.001F;
+      }
+      bValid &=bMoved&&aShock.uAffected>0&&uUpdates==360;
+      std::printf(
+         "SHOWCASE|CHECK|jolt-rigidbody-contact-shock|%s|"
+         "steps=%u|affected=%u|picked=%d\n",
+         bValid?"PASS":"FAIL",uUpdates,aShock.uAffected,aShock.iPicked);
+      std::printf("SHOWCASE|RESULT|%s\n",bValid?"PASS":"FAIL");
+      return bValid?0:1;
+   }
+   catch(std::exception const& theError) {
+      std::printf("SHOWCASE|CHECK|jolt-rigidbody-contact-shock|FAIL|%s\n",
+         theError.what());
+      std::puts("SHOWCASE|RESULT|FAIL");
+      return 1;
+   }
+}
 [[nodiscard]] int VerifyShaders(std::filesystem::path const& theDir) {
    try {
       auto const vecVertex=ReadBytes(theDir/"rift.vs.dxil");
@@ -700,6 +742,8 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
 int main(int iArgc,char** pArgv) {
 #if defined(ADECC_NEON_RIFT_CLI)
    auto const theDir=ExecutableDirectory();
+   if(iArgc>1&&std::string_view(pArgv[1])=="--verify-physics")
+      return VerifyPhysics();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify")
       return VerifyShaders(theDir);
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify-gpu") {
@@ -712,7 +756,8 @@ int main(int iArgc,char** pArgv) {
       }
       return VerifyGpu(theDir,uVendor);
    }
-   std::puts("Usage: neon-rift-arena-cli --verify | --verify-gpu");
+   std::puts("Usage: neon-rift-arena-cli --verify | --verify-gpu "
+      "[--adapter=nvidia|intel|auto] | --verify-physics");
    return 2;
 #else
    (void)iArgc;
