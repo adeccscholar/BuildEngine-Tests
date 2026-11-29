@@ -509,7 +509,9 @@ public:
    }
 }
 }
-int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
+// The BCC64X Windows-subsystem CRT enters main(), as in DirectX Prism.
+// Keep GUI execution explicit instead of relying on a second wWinMain().
+int RunInteractive(HINSTANCE hInstance) {
    try {
       StartDiagnostics();
       TraceStartup("SHOWCASE|PHASE|register-Win32-window");
@@ -595,6 +597,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
    }
 }
 int main(int iArgc,char** pArgv) {
+#if defined(ADECC_NEON_RIFT_CLI)
    auto const theDir=ExecutableDirectory();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify")
       return VerifyShaders(theDir);
@@ -602,4 +605,11 @@ int main(int iArgc,char** pArgv) {
       return VerifyGpu(theDir);
    std::puts("Usage: neon-rift-arena-cli --verify | --verify-gpu");
    return 2;
+#else
+   (void)iArgc;
+   (void)pArgv;
+   // GUI target uses the same main() CRT entry as proven BuildEngine
+   // Windows-subsystem applications. Do not silently enter the CLI mode.
+   return RunInteractive(GetModuleHandleW(nullptr));
+#endif
 }
