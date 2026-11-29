@@ -63,6 +63,7 @@ add_executable(neon-rift-arena WIN32 main.cpp)
 target_link_options(neon-rift-arena PRIVATE "-Wl,--subsystem,windows")
 ConfigureNeonRift(neon-rift-arena)
 add_executable(neon-rift-arena-cli main.cpp)
+target_compile_definitions(neon-rift-arena-cli PRIVATE ADECC_NEON_RIFT_CLI=1)
 ConfigureNeonRift(neon-rift-arena-cli)
 install(FILES "${_shaders}/rift.vs.dxil" "${_shaders}/rift.ps.dxil"
    DESTINATION ".")
