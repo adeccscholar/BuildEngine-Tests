@@ -72,10 +72,18 @@ if(VTK_ENABLE_MANAGED_MESA)
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
       DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 else()
-   adecc_test_install(vtk-visualization
+   # The system-OpenGL path links against the managed BuildEngine OpenGL
+   # import library but deliberately loads Windows' own System32 opengl32.dll.
+   # Stage ONLY the recursively resolved PE imports of this executable.
+   # The former package-wide POST_BUILD copy conflicted with its own stale
+   # VTK DLLs when the active 9.7.2 module set was rebuilt in place.
+   # RUNTIME_CLOSURE isolates this target from that obsolete build output;
+   # do not silently overwrite an unrelated/local DLL or stage the SDK.
+   adecc_test_install(vtk-visualization RUNTIME_CLOSURE
       PACKAGE_ROOTS "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}"
-      TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
-      EXCLUDE_DLLS opengl32.dll)
+      TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+   # Remove an optional retired Mesa copy from a prior installation.
+   # The system mode must never ship its own replacement opengl32.dll.
    install(CODE "if(EXISTS \"\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
       file(REMOVE \"\${CMAKE_INSTALL_PREFIX}/opengl32.dll\")
    endif()")
