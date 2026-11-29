@@ -83,7 +83,8 @@ function(ConfigureNeonRift target)
    adecc_test_install(${target} RUNTIME_CLOSURE
       PACKAGE_ROOTS "${DIRECTX_HEADERS_PACKAGE}" "${DIRECTXMATH_PACKAGE}"
          "${DXC_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${JOLT_PACKAGE}"
-      TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+      TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
+         libwinpthread-1-370.dll)
 endfunction()
 add_executable(neon-rift-arena WIN32 main.cpp RiftPhysics.cpp RiftPhysics.h)
 target_link_options(neon-rift-arena PRIVATE "-Wl,--subsystem,windows")
