@@ -7,6 +7,7 @@
 // DXGI 1.4 is provided by the Embarcadero-managed Windows SDK include path.
 #include <directx/d3d12.h>
 #include <dxgi1_4.h>
+#include "RiftPhysics.h"
 #include <array>
 #include <algorithm>
 #include <climits>
@@ -88,6 +89,17 @@ public:
    ~ComHandle() { if(pValue) pValue->Release(); }
    [[nodiscard]] T* Get() const { return pValue; }
    [[nodiscard]] T** Put() { return &pValue; }
+   ComHandle(ComHandle&& aOther) noexcept:pValue {aOther.pValue} {
+      aOther.pValue=nullptr;
+   }
+   ComHandle& operator=(ComHandle&& aOther) noexcept {
+      if(this!=&aOther) {
+         if(pValue)pValue->Release();
+         pValue=aOther.pValue;
+         aOther.pValue=nullptr;
+      }
+      return *this;
+   }
    [[nodiscard]] T* operator->() const { return pValue; }
 };
 void Check(HRESULT const hr,char const* szStage) {
@@ -156,6 +168,9 @@ struct State {
    bool bRunning {true};
    bool bPaused {};
    bool bFullscreen {};
+   bool bPendingShock {};
+   int iSelectedBody {-1};
+   unsigned uLastShockAffected {};
    RECT aWindowRect {};
    LONG_PTR iWindowStyle {};
    float flEnergy {1.0F};
@@ -224,7 +239,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
          2.0F*pt.x/std::max(1L,aRect.right-aRect.left)-1.0F;
       pState->flPointerY=
          1.0F-2.0F*pt.y/std::max(1L,aRect.bottom-aRect.top);
-      pState->flShock=-1.0F; // updated by main loop to active clock
+      pState->bPendingShock=true; // solver applies the real rigid-body impulse
       return 0;
    }
    return DefWindowProcW(hWnd,uMessage,wParam,lParam);
@@ -238,11 +253,18 @@ struct Constants {
    float flHeight;
    float flShockTime;
    float flDetail;
+   std::array<RiftPhysics::Body,RiftPhysics::uBodyCount> arrBodies;
 };
+static_assert(sizeof(RiftPhysics::Body)==4*sizeof(float));
+static_assert(sizeof(Constants)==56*sizeof(float));
 class D3D12Arena final {
    static constexpr UINT uBuffers=2;
    Loader theLoader;
    ComHandle<IDXGIFactory4> pFactory;
+   ComHandle<IDXGIAdapter1> pAdapter;
+   unsigned uVendorId {};
+   std::string strAdapterName;
+
    ComHandle<ID3D12Device> pDevice;
    ComHandle<ID3D12CommandQueue> pQueue;
    ComHandle<IDXGISwapChain3> pSwapchain;
@@ -258,9 +280,14 @@ class D3D12Arena final {
    UINT64 uFenceValue {};
    UINT uWidth {},uHeight {};
 public:
+   [[nodiscard]] unsigned VendorId() const noexcept { return uVendorId; }
+   [[nodiscard]] std::string const& AdapterName() const noexcept {
+      return strAdapterName;
+   }
    explicit D3D12Arena(HWND hWnd,
       std::filesystem::path const& theVertex,
-      std::filesystem::path const& thePixel) {
+      std::filesystem::path const& thePixel,
+      unsigned const uPreferredVendor=0) {
       RECT aRect {};
       GetClientRect(hWnd,&aRect);
       uWidth=std::max(1L,aRect.right-aRect.left);
@@ -269,8 +296,53 @@ public:
       Check(theLoader.pFactory(0,__uuidof(IDXGIFactory4),
          reinterpret_cast<void**>(pFactory.Put())),"DXGI factory");
       TraceStartup("SHOWCASE|CHECK|DXGI-factory|PASS");
+      TraceStartup("SHOWCASE|PHASE|select-DXGI-adapter");
+      // Prefer NVIDIA on hybrid Intel/NVIDIA systems. An explicit vendor
+      // request is strict: no silent fallback to a different GPU.
+      ComHandle<IDXGIAdapter1> pFallback;
+      for(UINT uIndex=0;;++uIndex) {
+         ComHandle<IDXGIAdapter1> pCandidate;
+         HRESULT const hr=pFactory->EnumAdapters1(uIndex,pCandidate.Put());
+         if(hr==DXGI_ERROR_NOT_FOUND)
+            break;
+         Check(hr,"DXGI EnumAdapters1");
+         DXGI_ADAPTER_DESC1 aDesc {};
+         Check(pCandidate->GetDesc1(&aDesc),"DXGI GetDesc1");
+         if((aDesc.Flags&DXGI_ADAPTER_FLAG_SOFTWARE)!=0)
+            continue;
+         bool const bMatched=uPreferredVendor!=0?
+            aDesc.VendorId==uPreferredVendor:aDesc.VendorId==0x10DE;
+         if(bMatched) {
+            pAdapter=std::move(pCandidate);
+            break;
+         }
+         if(uPreferredVendor==0 && !pFallback.Get())
+            pFallback=std::move(pCandidate);
+      }
+      if(!pAdapter.Get() && uPreferredVendor==0)
+         pAdapter=std::move(pFallback);
+      if(!pAdapter.Get())
+         throw std::runtime_error {
+            std::format("No hardware DXGI adapter for requested vendor 0x{:04X}",
+               uPreferredVendor)};
+      DXGI_ADAPTER_DESC1 aSelected {};
+      Check(pAdapter->GetDesc1(&aSelected),"Selected adapter GetDesc1");
+      uVendorId=aSelected.VendorId;
+      int const iLength=WideCharToMultiByte(CP_UTF8,0,aSelected.Description,
+         -1,nullptr,0,nullptr,nullptr);
+      if(iLength>0) {
+         std::string strName(static_cast<std::size_t>(iLength),'\0');
+         if(WideCharToMultiByte(CP_UTF8,0,aSelected.Description,-1,
+            strName.data(),iLength,nullptr,nullptr)>0) {
+            strName.pop_back();
+            strAdapterName=std::move(strName);
+         }
+      }
+      TraceStartup(std::format(
+         "SHOWCASE|GPU|adapter={} vendor=0x{:04X} device=0x{:04X}",
+         strAdapterName,uVendorId,aSelected.DeviceId));
       TraceStartup("SHOWCASE|PHASE|create-D3D12-device");
-      Check(theLoader.pDevice(nullptr,D3D_FEATURE_LEVEL_11_0,
+      Check(theLoader.pDevice(pAdapter.Get(),D3D_FEATURE_LEVEL_11_0,
          __uuidof(ID3D12Device),
          reinterpret_cast<void**>(pDevice.Put())),"D3D12 hardware device");
       TraceStartup("SHOWCASE|CHECK|D3D12-hardware-device|PASS");
@@ -324,7 +396,7 @@ public:
       D3D12_ROOT_PARAMETER aRootParameter {};
       aRootParameter.ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
       aRootParameter.Constants.ShaderRegister=0;
-      aRootParameter.Constants.Num32BitValues=8;
+      aRootParameter.Constants.Num32BitValues=56;
       aRootParameter.ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
       D3D12_ROOT_SIGNATURE_DESC aRootDesc {};
       aRootDesc.NumParameters=1;
@@ -430,7 +502,7 @@ public:
       pList->RSSetViewports(1,&aViewport);
       pList->RSSetScissorRects(1,&aScissor);
       pList->SetGraphicsRootSignature(pRoot.Get());
-      pList->SetGraphicsRoot32BitConstants(0,8,&aConstants,0);
+      pList->SetGraphicsRoot32BitConstants(0,56,&aConstants,0);
       pList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
       pList->DrawInstanced(3,1,0,0);
       aBarrier.Transition.StateBefore=D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -448,7 +520,8 @@ public:
       }
    }
 };
-[[nodiscard]] int VerifyGpu(std::filesystem::path const& theDir) {
+[[nodiscard]] int VerifyGpu(std::filesystem::path const& theDir,
+   unsigned const uPreferredVendor=0) {
    try {
       StartDiagnostics();
       TraceStartup("SHOWCASE|PHASE|GPU-verification");
@@ -465,10 +538,11 @@ public:
       if(!hWnd)throw std::runtime_error("GPU probe window creation failed");
       try {
          D3D12Arena anArena {hWnd,theDir/"rift.vs.dxil",
-            theDir/"rift.ps.dxil"};
+            theDir/"rift.ps.dxil",uPreferredVendor};
          TraceStartup("SHOWCASE|PHASE|GPU-probe-first-frame");
+         RiftPhysics thePhysics;
          Constants const aConstants {0.25F,1.0F,0.0F,0.0F,
-            640.0F,400.0F,-100.0F,1.0F};
+            640.0F,400.0F,-100.0F,0.0F,thePhysics.Bodies()};
          anArena.Frame(aConstants);
          TraceStartup("SHOWCASE|CHECK|D3D12-first-frame|PASS");
       }
@@ -511,7 +585,7 @@ public:
 }
 // The BCC64X Windows-subsystem CRT enters main(), as in DirectX Prism.
 // Keep GUI execution explicit instead of relying on a second wWinMain().
-int RunInteractive(HINSTANCE hInstance) {
+int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
    try {
       StartDiagnostics();
       TraceStartup("SHOWCASE|PHASE|register-Win32-window");
@@ -537,7 +611,9 @@ int RunInteractive(HINSTANCE hInstance) {
       TraceStartup("SHOWCASE|CHECK|Win32-window|PASS");
       std::filesystem::path const theDir=ExecutableDirectory();
       D3D12Arena theArena {hWnd,theDir/"rift.vs.dxil",
-         theDir/"rift.ps.dxil"};
+         theDir/"rift.ps.dxil",uPreferredVendor};
+      RiftPhysics thePhysics;
+      TraceStartup("SHOWCASE|CHECK|Jolt-rigid-bodies|PASS|count=12");
       TraceStartup("SHOWCASE|PHASE|desktop-first-frame");
       auto theLast=std::chrono::steady_clock::now();
       double flElapsed=0;
@@ -552,10 +628,31 @@ int RunInteractive(HINSTANCE hInstance) {
          }
          if(!aState.bRunning)break;
          auto const theNow=std::chrono::steady_clock::now();
-         if(!aState.bPaused)
-            flElapsed+=std::chrono::duration<double>(theNow-theLast).count();
+         float const flDelta=std::chrono::duration<float>(
+            theNow-theLast).count();
+         if(!aState.bPaused) {
+            flElapsed+=flDelta;
+            (void)thePhysics.Step(flDelta);
+         }
          theLast=theNow;
-         if(aState.flShock<0) aState.flShock=static_cast<float>(flElapsed);
+         if(aState.bPendingShock) {
+            RECT aShockRect {};
+            GetClientRect(hWnd,&aShockRect);
+            float const flAspect=static_cast<float>(
+               std::max(1L,aShockRect.right-aShockRect.left))/
+               static_cast<float>(
+                  std::max(1L,aShockRect.bottom-aShockRect.top));
+            RiftPhysics::ShockResult const aShock=thePhysics.Shock(
+               aState.flPointerX,aState.flPointerY,flAspect,
+               1.4F*aState.flEnergy);
+            aState.iSelectedBody=aShock.iPicked;
+            aState.uLastShockAffected=aShock.uAffected;
+            aState.flShock=static_cast<float>(flElapsed);
+            aState.bPendingShock=false;
+            TraceStartup(std::format(
+               "SHOWCASE|INTERACTION|shock|selected={}|affected={}",
+               aShock.iPicked,aShock.uAffected));
+         }
          RECT aClient {};
          GetClientRect(hWnd,&aClient);
          Constants const aConstants {
@@ -563,7 +660,9 @@ int RunInteractive(HINSTANCE hInstance) {
             aState.flPointerX,aState.flPointerY,
             static_cast<float>(aClient.right),
             static_cast<float>(aClient.bottom),
-            aState.flShock,1.0F
+            aState.flShock,
+            static_cast<float>(aState.iSelectedBody+1),
+            thePhysics.Bodies()
          };
          auto const aFrameBegin=std::chrono::steady_clock::now();
          theArena.Frame(aConstants);
@@ -581,8 +680,10 @@ int RunInteractive(HINSTANCE hInstance) {
                static_cast<double>(std::min(uFrameCount,arrFrameMs.size()));
             std::wstring const strCaption=std::format(
                L"BuildEngine | NEON RIFT ARENA | native D3D12 | "
-               L"Frame avg64 {:.2f} ms | energy {:.1f} | F1 controls",
-               flAverage,aState.flEnergy);
+               L"Frame avg64 {:.2f} ms | energy {:.1f} | "
+               L"picked {} | hits {} | F1 controls",
+               flAverage,aState.flEnergy,aState.iSelectedBody,
+               aState.uLastShockAffected);
             SetWindowTextW(hWnd,strCaption.c_str());
          }
       }
@@ -601,8 +702,16 @@ int main(int iArgc,char** pArgv) {
    auto const theDir=ExecutableDirectory();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify")
       return VerifyShaders(theDir);
-   if(iArgc>1&&std::string_view(pArgv[1])=="--verify-gpu")
-      return VerifyGpu(theDir);
+   if(iArgc>1&&std::string_view(pArgv[1])=="--verify-gpu") {
+      unsigned uVendor {};
+      if(iArgc>2) {
+         std::string_view const svAdapter {pArgv[2]};
+         if(svAdapter=="--adapter=nvidia")uVendor=0x10DE;
+         else if(svAdapter=="--adapter=intel")uVendor=0x8086;
+         else if(svAdapter!="--adapter=auto")return 2;
+      }
+      return VerifyGpu(theDir,uVendor);
+   }
    std::puts("Usage: neon-rift-arena-cli --verify | --verify-gpu");
    return 2;
 #else
@@ -610,6 +719,21 @@ int main(int iArgc,char** pArgv) {
    (void)pArgv;
    // GUI target uses the same main() CRT entry as proven BuildEngine
    // Windows-subsystem applications. Do not silently enter the CLI mode.
-   return RunInteractive(GetModuleHandleW(nullptr));
+   unsigned uVendor {};
+   for(int iArg=1;iArg<iArgc;++iArg) {
+      std::string_view const svArgument {pArgv[iArg]};
+      if(svArgument=="--adapter=nvidia")
+         uVendor=0x10DE;
+      else if(svArgument=="--adapter=intel")
+         uVendor=0x8086;
+      else if(svArgument=="--adapter=auto")
+         uVendor=0;
+      else {
+         MessageBoxA(nullptr,"Use --adapter=auto|nvidia|intel",
+            "Neon Rift Arena: invalid adapter",MB_OK|MB_ICONERROR);
+         return 2;
+      }
+   }
+   return RunInteractive(GetModuleHandleW(nullptr),uVendor);
 #endif
 }
