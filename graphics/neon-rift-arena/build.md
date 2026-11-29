@@ -185,3 +185,57 @@ PATH lookup or copied SDK headers are introduced.
 
 **[not verified]** Header availability and subsequent native BCC64X
 compilation still require execution on the target host.
+
+## Installed executable does not open (29 November 2026)
+
+The development-host build now compiles and installs, but the interactive
+executable was reported not to start. No native failure code or runtime
+diagnostic was supplied, so the exact original startup failure remains
+**[not verified]**.
+
+Review of the source exposed a concrete D3D12 graphics-pipeline defect:
+the zero-initialized render-target blend descriptors contained invalid
+D3D12 enum values, even though blending was disabled. The graphics PSO
+now explicitly sets valid ONE/ZERO/ADD blend defaults, a valid logic
+operation and well-defined depth/stencil comparators and operations.
+
+Startup diagnostics now report Win32 window initialization, system
+D3D12/DXGI loading, factory, device, queue, swapchain, root signature,
+DXIL file sizes, PSO, fence and first completed frame. On each GUI
+launch (or --verify-gpu launch) they replace the file next to that
+specific running executable:
+
+neon-rift-arena-diagnostic.log
+
+Both successful stages and HRESULT failures are logged. Early
+Windows-loader failures before entry to the process cannot be
+diagnosed from inside the program.
+
+### Rebuild and validate installed binaries
+
+From D:/local/embarcadero/test_v3/tests:
+
+    git pull --ff-only
+    cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+    cmake --install ../build/Test/neon-rift-arena/Release/cmake
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-gpu
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena.exe
+    type ..\build\Test\neon-rift-arena\Release\neon-rift-arena-diagnostic.log
+
+--verify checks compiled DXIL file availability.
+--verify-gpu exercises the same native D3D12 device, graphics PSO
+and first-frame initialization as the GUI. The GPU probe needs an
+interactive Windows desktop with a working GPU driver; do not
+enable it in default headless server CTest. The file next to the
+installed executable is the correct log, not the copy inside the
+CMake runtime target directory.
+
+If the diagnostic file contains SHOWCASE|RESULT|FAIL, the preceding
+SHOWCASE|PHASE and the HRESULT/Win32 fields distinguish the failed
+stage. If the file is not created, investigate PE loader/import
+closure and exact installation path before guessing about DXIL or
+GPU support.
+
+**[not verified]** The fixed PSO and startup diagnostic instrumentation
+still require native BCC64X compilation and interactive GPU acceptance.
