@@ -65,6 +65,7 @@ namespace {
       bool bGraphicsAdapterSelected {};
       bool bVerify { false };
       bool bVerifyScenes { false };
+      bool bDiagnoseGL { false };
       bool bStress { false };
    };
 
@@ -82,6 +83,7 @@ namespace {
          std::string_view const svArg { argv[i] };
          if(svArg == "--verify") theOptions.bVerify = true;
          else if(svArg=="--verify-scenes") theOptions.bVerifyScenes=true;
+         else if(svArg=="--diagnose-gl") theOptions.bDiagnoseGL=true;
          else if(svArg == "--stress") theOptions.bStress = true;
          else if(svArg == "--resolution" || svArg == "--iterations" ||
                  svArg == "--backend" || svArg == "--screenshot" ||
@@ -306,6 +308,8 @@ int main(int const argc, char const* const* const argv) {
       }
       std::println("VTK|INFO|version={}|backend={}|resolution={}", vtkVersion::GetVTKVersion(),
          vtkSMPTools::GetBackend(), theOptions.iResolution);
+      if(theOptions.bDiagnoseGL)
+         return vtkstudio::DiagnoseOpenGL();
       if(theOptions.bVerifyScenes)
          return vtkstudio::VerifyScenes(theOptions.iResolution)?0:1;
       if(theOptions.bVerify || theOptions.bStress) {
