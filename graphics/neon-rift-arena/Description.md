@@ -106,3 +106,43 @@ or physically simulated energy-torus contacts.
 **[not verified]** Native Jolt linkage, live GPU adapter selection,
 shader constants, correct 3D picking, collisions and visual appearance
 require execution and screenshot capture on the BCC64X Windows host.
+
+## Distinct direct impacts, bounded attraction and 3D camera (29 November 2026)
+
+The original physics interaction used nearly the same radial impulse
+for a directly clicked sphere and the rest of the objects, and the
+very small center attraction did not reliably retain objects in view.
+This was changed to two physically distinct effects:
+
+- **Direct hit**: native Jolt ray/sphere selection through the actual
+  camera, followed by a strong directional impulse into the selected
+  body, recorded as `direct` in the diagnostic log.
+- **Shock ring**: a much weaker distance-squared falloff Jolt impulse
+  applied to bodies within 2.15 local world units, recorded as `wave`.
+- **Central attraction**: an independent mass-neutral, damped,
+  center-directed velocity update at 120 Hz, with an additional
+  nonlinear inward acceleration past radius 2.2 and a safety speed
+  cap. Bodies remain true collidable Jolt spheres; there is no
+  artificial trajectory replacement.
+- **Visible contacts**: genuine `Jolt::ContactListener::OnContactAdded`
+  events select one participating body for a short amber/orange
+  HLSL flash and produce `SHOWCASE|CONTACT|Jolt` records.
+
+The real camera is now shared between CPU picking and the HLSL
+projection. Left **click** selects/impacts a sphere; left **drag**
+orbits; right **drag** pans; mouse **wheel** zooms; C resets the view.
+F1 shows controls, Space pauses, F11 toggles fullscreen, Up/Down
+adjust energy, Esc exits. Orbit/pan/zoom do not alter the physical
+Jolt scene. After a window resize, native DXGI swapchain buffers are
+recreated to match the actual client viewport dimensions.
+
+The shader receives the twelve true Jolt sphere transforms plus the
+camera's yaw, pitch, distance, target, and a recent contact flash.
+Its 64 root constants exactly fill the maximum permitted D3D12
+32-bit root-constant signature. If the design expands further,
+switch to a managed constant-buffer resource instead of increasing
+the root signature size.
+
+**[not verified]** This change has not been compiled or run on the
+BCC64X Windows workstation. Validate CMake, Jolt, DXC, native D3D12
+rendering and interactive picking before treating visuals as accepted.
