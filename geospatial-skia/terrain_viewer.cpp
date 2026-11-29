@@ -346,11 +346,26 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
          if(!strError.empty())
             ImGui::TextWrapped("Input processing error: %s",strError.c_str());
 
+         ImGui::SeparatorText("DENSITY OBSERVATORY");
+         if(pDisplayed) {
+            ImGui::TextColored({0.28F,0.89F,0.92F,1.0F},
+               "NORMALIZED GAUSSIAN DENSITY");
+            ImGui::Text("Min %.4f     Mean %.4f     Max 1.0000",
+               pDisplayed->flDensityMinimum,pDisplayed->flDensityMean);
+            ImGui::Text("Source point overlay: %zu / %zu",
+               pDisplayed->vecSourceSamples.size(),pDisplayed->uAddresses);
+            ImGui::Text("Grid vertices: %zu | Triangles: %zu",
+               pDisplayed->vecVertices.size(),
+               static_cast<std::size_t>(
+                  (pDisplayed->iGridWidth-1)*(pDisplayed->iGridHeight-1)*2));
+            ImGui::Text("GPU (rolling 64): %.3f ms",
+               theGpuTimer.AverageMilliseconds());
+         }
          ImGui::SeparatorText("3D GRAPHICS EFFECTS");
-         ImGui::Checkbox("Geospatial grid",&theAppearance.bGrid);
+         ImGui::Checkbox("Local density grid",&theAppearance.bGrid);
          ImGui::Checkbox("Density sample glow",&theAppearance.bSamples);
          ImGui::Checkbox("Luminous highlights",&theAppearance.bGlow);
-         ImGui::TextDisabled("Samples show mesh densities, not individual addresses.");
+         ImGui::TextDisabled("Point glow samples actual input coordinates.");
          ImGui::Combo("Height palette",&theAppearance.iPalette,
             arrPalettes.data(),static_cast<int>(arrPalettes.size()));
          ImGui::SliderFloat("Visual height",&theAppearance.flElevation,
