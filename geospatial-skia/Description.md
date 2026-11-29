@@ -227,6 +227,37 @@ each Mesa backend, rendering screenshots, and GPU timings require
 execution on the Windows development machine. This documentation
 does not claim the concept illustration was reproduced pixel-for-pixel.
 
+## Extended density observatory rendering
+
+The second iteration adds a dedicated source-point VBO/VAO. Up to
+12,000 deterministic samples are selected from the actual parsed
+input, projected using the same local projected bounds as the density
+histogram, and positioned slightly above the corresponding surface
+vertex. They are **source-coordinate samples**, unlike the earlier
+mesh-vertex overlay, but the overlay is a visual sampling rather than
+an exact one-point-per-record plot when the source exceeds 12,000
+records.
+
+The OpenGL stage now draws a separate perspective floor grid below
+the positive height field, with independent configurable visibility.
+Grid lines use local visualization units and must not be labeled as
+geographic degrees or physical kilometers.
+
+An optional GPU fragment postprocessing stage adds highlight halo
+and vignette from the actually rendered offscreen texture. Its
+additional draw is included in the GL pass timer when enabled.
+It starts disabled for the Softpipe software-rendering backend and
+may be switched on from the sidebar. The mean/minimum normalized
+density values displayed in the sidebar are computed from the
+immutable density mesh; the sample count is taken from the actual
+input-coordinate buffer.
+
+**[not verified]** The updated project requires native BCC64X
+compilation, GLSL 3.30 shader checks and screenshots on the
+development workstation before visual acceptance. The earlier
+concept render remains a design target, not evidence of achieved
+pixel-level equivalence.
+
 ## Interactive experience and scene controls
 
 The 3D application now has a narrow top toolbar
