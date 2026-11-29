@@ -3,8 +3,10 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+// D3D12 comes from the pinned BuildEngine DirectX-Headers package.
+// DXGI 1.4 is provided by the Embarcadero-managed Windows SDK include path.
 #include <directx/d3d12.h>
-#include <directx/dxgi1_6.h>
+#include <dxgi1_4.h>
 #include <array>
 #include <algorithm>
 #include <climits>
