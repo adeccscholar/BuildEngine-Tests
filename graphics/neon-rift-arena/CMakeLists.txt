@@ -39,12 +39,12 @@ set(_dxc_toolchain_file "${CMAKE_CURRENT_BINARY_DIR}/dxc-tool.runtime-toolchain.
 set(_dxc_dynamic_file "${CMAKE_CURRENT_BINARY_DIR}/dxc-tool.runtime-dynamic.txt")
 set(_dxc_roots "${DXC_PACKAGE}" ${_dxc_dependency_roots})
 list(REMOVE_DUPLICATES _dxc_roots)
-string(REPLACE ";" "\\n" _dxc_root_lines "${_dxc_roots}")
-file(WRITE "${_dxc_roots_file}" "${_dxc_root_lines}\\n")
-file(WRITE "${_dxc_toolchain_file}" "libc++-370.dll\\nlibunwind-370.dll\\n")
+string(REPLACE ";" "\n" _dxc_root_lines "${_dxc_roots}")
+file(WRITE "${_dxc_roots_file}" "${_dxc_root_lines}\n")
+file(WRITE "${_dxc_toolchain_file}" "libc++-370.dll\nlibunwind-370.dll\n")
 # dxcompiler is a DXC runtime module; DXIL validation is owned by the
 # separately versioned BuildEngine package. Both are explicit managed seeds.
-file(WRITE "${_dxc_dynamic_file}" "dxcompiler.dll\\ndxil.dll\\n")
+file(WRITE "${_dxc_dynamic_file}" "dxcompiler.dll\ndxil.dll\n")
 if(NOT DEFINED ENV{CB_BDS} OR "$ENV{CB_BDS}" STREQUAL "")
    message(FATAL_ERROR "BCC64X DXC tool runtime requires CB_BDS")
 endif()
