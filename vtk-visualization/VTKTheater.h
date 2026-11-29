@@ -337,6 +337,21 @@ struct Theater final {
       arrRenderMs[uIndex]=flMs;
       flRenderSum+=flMs;
       ++uRenderCount;
+#if defined(_WIN32)
+      if(auto* const pNative=vtkWin32OpenGLRenderWindow::SafeDownCast(
+         pWindow.GetPointer())) {
+         HWND const hWindow=pNative->GetWindowId();
+         if(hWindow && IsWindow(hWindow)) {
+            std::string const strTitle=std::format(
+               "BuildEngine | VTK 9.7.2 | {} | Render avg({}) {:.2f} ms",
+               aGraphics.strRenderer.empty()?"initializing":aGraphics.strRenderer,
+               std::min(uRenderCount,arrRenderMs.size()),
+               flRenderSum/static_cast<double>(
+                  std::min(uRenderCount,arrRenderMs.size())));
+            SetWindowTextA(hWindow,strTitle.c_str());
+         }
+      }
+#endif
    }
 
    /**
