@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "showcase",
   "title": "GeoSpatial Density Observatory / Skia and Mesa",
-  "summary": "Real fast_float address parsing and Gaussian density terrain via oneTBB/OpenMP; immersive Mesa OpenGL3 shader with scientific contours, lighting, menus, GPU backend selection, and independent native Skia 2D viewer.",
+  "summary": "Real fast_float address parsing and Gaussian density terrain via oneTBB/OpenMP; immersive Mesa OpenGL3 shader with scientific contours, lighting, menus, GPU backend selection, and independent native Skia 2D viewer. Includes optional GPU bloom and up-to-12,000 genuine input-point samples, not fictional geographic maps.",
   "dependencies": [
     {
       "library": "skia",
@@ -115,7 +115,7 @@
     },
     {
       "name": "geospatial_terrain",
-      "summary": "Real address-density terrain with asynchronous Gaussian CPU computation, GL3.3 scientific contours, selectable Mesa D3D12/Zink/Softpipe, and collapsible interactive controls.",
+      "summary": "Scientific address-density 3D surface with source-coordinate sample cloud, local perspective grid, luminance effects, opt-in GPU bloom and normalized statistics; managed Mesa backends.",
       "command": "..\\build\\Test\\geospatial-skia\\Release\\geospatial_terrain.exe",
       "interactive": true
     },
