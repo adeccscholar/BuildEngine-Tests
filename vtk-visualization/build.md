@@ -48,3 +48,43 @@ validated D3D12 or Vulkan acceleration.
 
 **[not verified]** Expanded VTK module compilation and runtime
 acceptance on Windows/BCC64X are still outstanding.
+
+
+## Incremental runtime DLL conflict (29 November 2026)
+
+A BCC64X link succeeded, but the former **package-wide POST_BUILD**
+runtime staging failed when a preexisting local
+`libvtkCommonCache-9.7.dll` differed from the same-named DLL in the
+active `vtk@9.7.2` Release package. This means that an existing
+consumer-local DLL was not identical to the current managed package
+artifact; **it does not prove a VTK source or link failure**.
+
+The system-OpenGL configuration now uses the shared
+`adecc_test_install(... RUNTIME_CLOSURE)` contract. Its executable
+and recursive PE dependencies reside in an isolated
+`runtime/vtk-visualization` directory. The existing
+`StageRuntimeClosure.cmake` stage tracks previously staged DLL
+basenames in `.buildengine-runtime-closure.txt`, removes only those
+previous managed copies and resolves the new exact PE imports against
+the pinned package roots. The process does not modify the active
+VTK package, does not search arbitrary Windows SDK installations
+and does not silently accept conflicting DLL sources.
+
+**A CMake reconfigure is required**, since the output path and staging
+target have changed. Run:
+
+```bat
+git pull --ff-only
+cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release
+cmake --build ../build/Test/vtk-visualization/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/vtk-visualization/Release/cmake --output-on-failure
+cmake --install ../build/Test/vtk-visualization/Release/cmake
+```
+
+Do not manually delete or overwrite package DLLs, suppress the
+hash collision, or broaden PE resolution to an unrelated SDK.
+A new conflicting dependency within the exact closure must
+continue to fail with a diagnostic.
+
+**[not verified]** The modified isolated runtime staging still
+requires the next native BCC64X build and execution.
