@@ -155,3 +155,18 @@ have **different pixel workloads**.
 have been committed but native BCC64X compilation,
 headless CTest and real desktop GPU image remain
 to be checked on the development workstation.
+
+## Acceptance of luminous rendering (29 November 2026)
+
+Verify that positive-density peaks extend upward in the chosen camera view;
+the real input-point sampling follows the fitted local projection; the world
+floor grid lies below the density surface; and toggling each effect does not
+rebuild the oneTBB/OpenMP numerical field. Bloom adds a separate GPU pass and
+must be evaluated in comparable pass timings. On Softpipe bloom defaults to
+off, so an image comparison with D3D12 is not performance-equivalent.
+
+Run the existing one-line configure, build, CTest and install commands above,
+then inspect the native desktop with the active GL_RENDERER string and a
+captured screenshot. Do not infer frame correctness from a successful compile.
+No win32 SDK fallback, NuGet or external SDK copies are permitted.
+
