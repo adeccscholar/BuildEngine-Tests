@@ -42,9 +42,13 @@ list(REMOVE_DUPLICATES _dxc_roots)
 string(REPLACE ";" "\n" _dxc_root_lines "${_dxc_roots}")
 file(WRITE "${_dxc_roots_file}" "${_dxc_root_lines}\n")
 file(WRITE "${_dxc_toolchain_file}" "libc++-370.dll\nlibunwind-370.dll\n")
-# dxcompiler is a DXC runtime module; DXIL validation is owned by the
-# separately versioned BuildEngine package. Both are explicit managed seeds.
-file(WRITE "${_dxc_dynamic_file}" "dxcompiler.dll\ndxil.dll\n")
+# The patched dxc.exe explicitly loads dxcompiler.dll from its own
+# directory; declare that one runtime module as a dynamic seed. The distinct
+# DXIL validator is NOT an unconditional loader dependency of dxc.exe.
+# StageRuntimeClosure scans PE imports and will require dxil.dll if this
+# particular native binary actually imports it. Do not turn an optional
+# validator module into a mandatory runtime copy.
+file(WRITE "${_dxc_dynamic_file}" "dxcompiler.dll\n")
 if(NOT DEFINED ENV{CB_BDS} OR "$ENV{CB_BDS}" STREQUAL "")
    message(FATAL_ERROR "BCC64X DXC tool runtime requires CB_BDS")
 endif()
