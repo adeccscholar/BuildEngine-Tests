@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "showcase",
   "title": "Windows Runtime Observatory",
-  "summary": "Real native WinRT COM ABI activation laboratory with factory, instance, HSTRING, trust-level and interface evidence.",
+  "summary": "Native Win32 controls exposing true WinRT class activation and IInspectable IID evidence, HSTRING length roundtrip and copyable ABI diagnostics.",
   "dependencies": [
     {
       "library": "cppwinrt",
@@ -19,7 +19,7 @@
   "applications": [
     {
       "name": "winrt-observatory",
-      "summary": "Interactive native WinRT activation dashboard.",
+      "summary": "Editable ComboBox, native ListView, Inspect/Scan All, HSTRING, copy report and status bar backed by real WinRT ABI.",
       "command": "..\\build\\Test\\winrt-observatory\\Release\\winrt-observatory.exe",
       "interactive": true
     },
