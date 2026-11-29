@@ -158,6 +158,16 @@ void Print(Result const& aResult) {
       return 1;
    }
    bool bAll=true;
+   // Embedded NUL is valid WinRT string content: verify length, not strlen.
+   constexpr wchar_t arrText[] {L'W',L'i',L'n',L'R',L'T',0,L'A',L'B',L'I'};
+   HString aString {};
+   HRESULT const hrString=theRuntime.pCreate(arrText,9,&aString);
+   bool const bRoundtrip=SUCCEEDED(hrString)&&
+      theRuntime.Read(aString)==std::wstring(arrText,9);
+   if(aString)theRuntime.pDelete(aString);
+   std::printf("SHOWCASE|CHECK|winrt-hstring-roundtrip|%s\n",
+      bRoundtrip?"PASS":"FAIL");
+   bAll &=bRoundtrip;
    for(auto const svClass:arrClasses) {
       Result const aResult=Probe(theRuntime,svClass);
       Print(aResult);
