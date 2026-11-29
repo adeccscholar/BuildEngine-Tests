@@ -56,7 +56,29 @@ public:
 };
 }
 
+// Registration must outlive PhysicsSystem destruction, as in the
+// existing NeonPhysics Jolt differential test's ordered RAII guard.
+struct JoltRegistration final {
+   JoltRegistration() {
+      if(!JPH::VerifyJoltVersionID())
+         throw std::runtime_error {"Jolt DLL ABI feature/version mismatch"};
+      JPH::RegisterDefaultAllocator();
+      if(JPH::Factory::sInstance)
+         throw std::runtime_error {"Jolt factory already registered"};
+      JPH::Factory::sInstance=new JPH::Factory();
+      JPH::RegisterTypes();
+   }
+   JoltRegistration(JoltRegistration const&)=delete;
+   JoltRegistration& operator=(JoltRegistration const&)=delete;
+   ~JoltRegistration() {
+      JPH::UnregisterTypes();
+      delete JPH::Factory::sInstance;
+      JPH::Factory::sInstance=nullptr;
+   }
+};
+
 struct RiftPhysics::Impl {
+   JoltRegistration theRegistration;
    Broadphase theBroadphase;
    LayerPairs theLayerPairs;
    LayerVsBroadphase theVsBroadphase;
@@ -65,17 +87,7 @@ struct RiftPhysics::Impl {
    JPH::JobSystemSingleThreaded theJobs {JPH::cMaxPhysicsJobs};
    std::array<JPH::BodyID,RiftPhysics::uBodyCount> arrIds {};
    float flAccumulator {};
-   bool bRegistered {};
-
    Impl() {
-      if(!JPH::VerifyJoltVersionID())
-         throw std::runtime_error {"Jolt DLL ABI feature/version mismatch"};
-      JPH::RegisterDefaultAllocator();
-      if(JPH::Factory::sInstance)
-         throw std::runtime_error {"Jolt factory already registered"};
-      JPH::Factory::sInstance=new JPH::Factory();
-      JPH::RegisterTypes();
-      bRegistered=true;
       try {
          theSystem.Init(128,0,128,128,
             theBroadphase,theVsBroadphase,theLayerPairs);
@@ -116,10 +128,6 @@ struct RiftPhysics::Impl {
                theSystem.GetBodyInterface().DestroyBody(theId);
             }
          }
-         JPH::UnregisterTypes();
-         delete JPH::Factory::sInstance;
-         JPH::Factory::sInstance=nullptr;
-         bRegistered=false;
          throw;
       }
    }
@@ -131,11 +139,6 @@ struct RiftPhysics::Impl {
             theBodies.RemoveBody(theId);
             theBodies.DestroyBody(theId);
          }
-      }
-      if(bRegistered) {
-         JPH::UnregisterTypes();
-         delete JPH::Factory::sInstance;
-         JPH::Factory::sInstance=nullptr;
       }
    }
 };
