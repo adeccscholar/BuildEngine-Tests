@@ -1,3 +1,14 @@
+## 29 November 2026: native WinRT and Direct3D 12 showcases
+
+Two new independent Windows C++23/BCC64X showcase projects were added:
+[Windows Runtime Observatory](graphics/winrt-observatory/Description.md) and
+[Neon Rift Arena](graphics/neon-rift-arena/Description.md). The former
+exercises real WinRT activation and introspection; the latter renders
+a native D3D12 gaming scene with managed DXC-compiled shaders.
+They have dedicated CMake, build guides, SBOM scope, license and
+showcase manifests. **[not verified]** No native build, GPU result,
+actual screenshot or benchmark pass is asserted.
+
 ## 22 November 2026: three native science observatories
 
 The new showcase wave consists of independent C++23/BCC64X projects. Each application has a real installed-library API path, a headless `--verify` acceptance route, its own CMake build, source manifest, full mathematical description and two original SVG concepts. **[not verified]** Native showcase builds and screenshots are pending; the library FSM 141/141 result does not establish interactive showcase acceptance.
