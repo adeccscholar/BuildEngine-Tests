@@ -75,4 +75,12 @@ if(BUILD_TESTING)
       COMMAND "$<TARGET_FILE:neon-rift-arena-cli>" --verify)
    set_tests_properties(NeonRiftDXILArtifacts PROPERTIES
       LABELS "native;directx;dxc;headless;showcase" TIMEOUT 30)
+   option(NEON_RIFT_ENABLE_D3D12_CTEST
+      "Enable actual D3D12 device, pipeline and present on GPU hosts" OFF)
+   if(NEON_RIFT_ENABLE_D3D12_CTEST)
+      add_test(NAME NeonRiftD3D12Present
+         COMMAND "$<TARGET_FILE:neon-rift-arena-cli>" --verify-gpu)
+      set_tests_properties(NeonRiftD3D12Present PROPERTIES
+         LABELS "native;directx;d3d12;gpu;showcase" TIMEOUT 60)
+   endif()
 endif()
