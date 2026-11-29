@@ -45,6 +45,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cctype>
 #include <exception>
 #include <filesystem>
 #include <format>
@@ -58,6 +59,129 @@
 #include <utility>
 
 namespace vtkstudio {
+
+/**
+\brief Extracts a single verified OpenGL string from VTK's capability report.
+\details Uses VTK's own live context query rather than guessing from
+   linked library names or the adapter preference.
+\param svCapabilities Native vtkOpenGLRenderWindow capability report.
+\param svLabel Prefix used by VTK 9.7.2, including its trailing colon.
+\returns The reported value, or unavailable when no context value exists.
+\throw std::bad_alloc When memory allocation fails.
+*/
+[[nodiscard]] inline std::string CapabilityValue(
+   std::string_view const svCapabilities,
+   std::string_view const svLabel) {
+   std::size_t const uStart=svCapabilities.find(svLabel);
+   if(uStart==std::string_view::npos)
+      return "unavailable";
+   std::size_t uBegin=uStart+svLabel.size();
+   while(uBegin<svCapabilities.size() &&
+      (svCapabilities[uBegin]==' ' || svCapabilities[uBegin]=='\t'))
+      ++uBegin;
+   std::size_t const uEnd=svCapabilities.find_first_of("\r\n",uBegin);
+   return std::string {svCapabilities.substr(uBegin,
+      uEnd==std::string_view::npos?
+         std::string_view::npos:uEnd-uBegin)};
+}
+
+/**
+\brief Actual graphics-context report, independent of compiled packages.
+\details Software detection is conservative: only known software renderer
+   signatures are flagged; all other devices remain unclassified rather
+   than being falsely certified as hardware.
+*/
+struct GraphicsReport final {
+   std::string strVendor;
+   std::string strRenderer;
+   std::string strVersion;
+   bool bSoftwareCandidate {};
+};
+
+/**
+\brief Reports the real OpenGL ICD/renderer after context creation.
+\details vtkOpenGLRenderWindow::ReportCapabilities executes live glGetString
+   queries. No real GPU usage is inferred merely from the system opengl32.dll.
+\param pWindow An initialized window that has already rendered a frame.
+\returns Diagnostic strings and a known-software marker.
+\throw std::runtime_error If no VTK OpenGL backend is active.
+*/
+[[nodiscard]] inline GraphicsReport InspectGraphics(
+   vtkRenderWindow* const pWindow) {
+   auto* const pGL=vtkOpenGLRenderWindow::SafeDownCast(pWindow);
+   if(!pGL)
+      throw std::runtime_error {
+         "VTK did not create an OpenGL rendering context"};
+   int iMajor {},iMinor {};
+   pGL->GetOpenGLVersion(iMajor,iMinor);
+   char const* const szCapabilities=pGL->ReportCapabilities();
+   std::string_view const svCapabilities=szCapabilities?
+      szCapabilities:"";
+   GraphicsReport aResult {
+      CapabilityValue(svCapabilities,"OpenGL vendor string:"),
+      CapabilityValue(svCapabilities,"OpenGL renderer string:"),
+      CapabilityValue(svCapabilities,"OpenGL version string:")
+   };
+   std::string strLower=aResult.strRenderer;
+   std::transform(strLower.begin(),strLower.end(),strLower.begin(),
+      [](unsigned char const uChar) {
+         return static_cast<char>(std::tolower(uChar));
+      });
+   aResult.bSoftwareCandidate=
+      strLower.find("llvmpipe")!=std::string::npos ||
+      strLower.find("softpipe")!=std::string::npos ||
+      strLower.find("gdi generic")!=std::string::npos ||
+      strLower.find("software rasterizer")!=std::string::npos ||
+      strLower.find("swrast")!=std::string::npos;
+#if defined(VTK_MANAGED_MESA_RUNTIME)
+   constexpr std::string_view svBackend="managed-mesa";
+#else
+   constexpr std::string_view svBackend="windows-system-opengl";
+#endif
+   std::println(
+      "VTK|OPENGL|backend={}|api={}.{}|vendor={}|renderer={}|version={}|"
+      "software_signature={}",
+      svBackend,iMajor,iMinor,
+      aResult.strVendor,aResult.strRenderer,aResult.strVersion,
+      aResult.bSoftwareCandidate?1:0);
+#if defined(_WIN32)
+   HMODULE const hModule=GetModuleHandleW(L"opengl32.dll");
+   if(hModule) {
+      std::array<char,4096> arrPath {};
+      DWORD const uLength=GetModuleFileNameA(hModule,arrPath.data(),
+         static_cast<DWORD>(arrPath.size()));
+      if(uLength>0 && uLength<arrPath.size())
+         std::println("VTK|OPENGL|loaded_opengl32={}",arrPath.data());
+   }
+#endif
+   return aResult;
+}
+
+/**
+\brief Verifies the installed Windows OpenGL provider without VTK scene work.
+\details Creates the smallest native VTK renderer and never generates
+   volumetric data, surfaces, flow lines or a PNG.
+\returns Zero when VTK reports an actual OpenGL version and renderer.
+\throw std::exception On graphics-context initialization failures.
+*/
+[[nodiscard]] inline int DiagnoseOpenGL() {
+   vtkNew<vtkRenderer> pRenderer;
+   pRenderer->SetBackground(0.03,0.03,0.07);
+   vtkNew<vtkRenderWindow> pWindow;
+   pWindow->SetWindowName("BuildEngine | VTK OpenGL diagnosis");
+   pWindow->SetSize(160,120);
+   pWindow->AddRenderer(pRenderer);
+   std::println("VTK|OPENGL|phase=create-context");
+   pWindow->Render();
+   GraphicsReport const aReport=InspectGraphics(pWindow);
+   bool const bPassed=aReport.strRenderer!="unavailable" &&
+      aReport.strVersion!="unavailable";
+   std::println("SHOWCASE|CHECK|vtk-opengl-context|{}|renderer={}",
+      bPassed?"PASS":"FAIL",aReport.strRenderer);
+   std::println("SHOWCASE|RESULT|{}",bPassed?"PASS":"FAIL");
+   pWindow->Finalize();
+   return bPassed?0:1;
+}
 
 /**
 \brief Current scientific theater and render statistics.
@@ -90,6 +214,8 @@ struct Theater final {
    bool bDirty {true};
    bool bPlaying {true};
    bool bShowFlow {true};
+   bool bShowVolume {true};
+   GraphicsReport aGraphics;
    bool bRedrawRequested {};
    bool bFullscreenPending {};
    bool bFullscreen {};
@@ -317,12 +443,15 @@ struct Theater final {
          flRenderSum/static_cast<double>(uSamples):0.0;
       std::string const strText=std::format(
          "VTK 9.7.2 | {}\n"
+         "OpenGL: {}{}\n"
          "SMP {} | {}^3 | triangles {}\n"
          "flow cells {} | CPU {:.1f}+{:.1f} ms\n"
          "Render avg({}) {:.1f} ms\n"
-         "1-4  SPACE  [ ] {:.2f}  slice {:.2f}\n"
-         "F flow | F1 help | F11 / Esc window",
+         "1-4 SPACE [ ] {:.2f} slice {:.2f}\n"
+         "F flow | V volume | F1 | F11 / Esc",
          arrSceneNames[static_cast<std::size_t>(theScene)],
+         aGraphics.strRenderer.empty()?"initializing":aGraphics.strRenderer,
+         aGraphics.bSoftwareCandidate?" [SOFTWARE]":"",
          vtkSMPTools::GetBackend(),iResolution,
          iTriangles,iFlowCells,flGenerationMs,flPipelineMs,
          uSamples,flMean,flIsoValue,flSlicePosition);
@@ -362,7 +491,15 @@ struct Theater final {
       }
       if(svKey=="f"||svKey=="F") {
          bShowFlow=!bShowFlow;
-         // Flow-only visibility is controlled by the owning actor.
+         return true;
+      }
+      if(svKey=="v"||svKey=="V") {
+         // Isolate actual GPU volume raycast cost without removing
+         // scientific CPU pipelines from the demo.
+         bShowVolume=!bShowVolume;
+         arrRenderMs.fill(0.0);
+         uRenderCount=0;
+         flRenderSum=0.0;
          return true;
       }
       if(svKey=="F11"||svKey=="Escape"||svKey=="Esc") {
@@ -381,6 +518,7 @@ struct Theater final {
             L"Left/right brackets: adjust extracted contour\n"
             L"Up/down: move analytical slice through the volume\n"
             L"F: show or hide streamline tubes\n"
+            L"V: show or hide GPU volume raycaster (timing resets)\n"
             L"Mouse: VTK trackball rotation and zoom\n"
             L"F11: fullscreen\n\n"
             L"CPU field generation / VTK filters / full Render() "
@@ -640,15 +778,11 @@ struct Theater final {
    pMarker->SetEnabled(1);
    pMarker->InteractiveOff();
    aState.Render();
-
-   if(auto* const pGLWindow=
-      vtkOpenGLRenderWindow::SafeDownCast(pWindow.GetPointer())) {
-      int iMajor {},iMinor {};
-      pGLWindow->GetOpenGLVersion(iMajor,iMinor);
-      char const* const szCapabilities=pGLWindow->ReportCapabilities();
-      std::println("VTK|OPENGL|version={}.{}|capabilities={}",
-         iMajor,iMinor,szCapabilities?szCapabilities:"(unavailable)");
-   }
+   // Report the *actual* renderer once. This is not the OpenGL import
+   // library name, and it distinguishes a software implementation.
+   aState.aGraphics=InspectGraphics(pWindow);
+   aState.UpdateHud();
+   aState.Render();
 
    if(!strScreenshot.empty()) {
       std::filesystem::path const aFile {strScreenshot};
@@ -674,8 +808,11 @@ struct Theater final {
    struct CallbackData final {
       Theater* pTheater {};
       vtkActor* pFlow {};
+      vtkVolume* pVolume {};
    };
-   CallbackData aCallback {&aState,pFlowActor.GetPointer()};
+   CallbackData aCallback {
+      &aState,pFlowActor.GetPointer(),pVolume.GetPointer()
+   };
    vtkNew<vtkCallbackCommand> pCallback;
    pCallback->SetClientData(&aCallback);
    pCallback->SetCallback([](vtkObject* const pCaller,
@@ -690,6 +827,7 @@ struct Theater final {
          std::string_view const svKey {pInteractor->GetKeySym()};
          if(aState.Key(svKey)) {
             aCallback.pFlow->SetVisibility(aState.bShowFlow);
+            aCallback.pVolume->SetVisibility(aState.bShowVolume);
             // Never invoke native rendering inside KeyPressEvent. The
             // VTK UI thread may be delivering Windows resize messages
             // and F11 must remain recoverable even during slow draws.
