@@ -65,6 +65,7 @@ function(ConfigureNeonRift target)
       CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF CXX_SCAN_FOR_MODULES OFF)
    target_include_directories(${target} PRIVATE
       "${DIRECTX_HEADERS_PACKAGE}/include"
+      "${DIRECTXMATH_PACKAGE}/include"
       "${JOLT_PACKAGE}/include")
    target_compile_definitions(${target} PRIVATE
       JPH_SHARED_LIBRARY JPH_OBJECT_LAYER_BITS=16 JPH_OBJECT_STREAM
