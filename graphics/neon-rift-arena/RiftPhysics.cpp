@@ -8,11 +8,14 @@
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/BroadPhase/BroadPhaseLayer.h>
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -78,12 +81,36 @@ struct JoltRegistration final {
    }
 };
 
+class RiftContactListener final:public JPH::ContactListener {
+   std::atomic<unsigned> uAdded {};
+   std::atomic<int> iLastBody {-1};
+public:
+   void OnContactAdded(JPH::Body const& theFirst,
+      JPH::Body const& theSecond,
+      JPH::ContactManifold const&,JPH::ContactSettings&) override {
+      // The callback may execute on worker threads: do not access any
+      // locking BodyInterface here or mutate the physics world.
+      uAdded.fetch_add(1,std::memory_order_relaxed);
+      std::uint64_t const uUser=theFirst.GetUserData()!=0?
+         theFirst.GetUserData():theSecond.GetUserData();
+      if(uUser>0 && uUser<=RiftPhysics::uBodyCount)
+         iLastBody.store(static_cast<int>(uUser-1),
+            std::memory_order_relaxed);
+   }
+   [[nodiscard]] RiftPhysics::ContactInfo Take() noexcept {
+      unsigned const uCount=uAdded.exchange(0,std::memory_order_relaxed);
+      int const iBody=iLastBody.load(std::memory_order_relaxed);
+      return {uCount,iBody};
+   }
+};
+
 struct RiftPhysics::Impl {
    JoltRegistration theRegistration;
    Broadphase theBroadphase;
    LayerPairs theLayerPairs;
    LayerVsBroadphase theVsBroadphase;
    JPH::PhysicsSystem theSystem;
+   RiftContactListener theContacts;
    JPH::TempAllocatorMalloc theAllocator;
    JPH::JobSystemSingleThreaded theJobs {JPH::cMaxPhysicsJobs};
    std::array<JPH::BodyID,RiftPhysics::uBodyCount> arrIds {};
@@ -93,6 +120,7 @@ struct RiftPhysics::Impl {
          theSystem.Init(128,0,128,128,
             theBroadphase,theVsBroadphase,theLayerPairs);
          theSystem.SetGravity(JPH::Vec3::sZero());
+         theSystem.SetContactListener(&theContacts);
          JPH::BodyInterface& theBodies=theSystem.GetBodyInterface();
          for(std::size_t u=0;u<RiftPhysics::uBodyCount;++u) {
             float const flAngle=2.0F*flPi*
@@ -110,6 +138,7 @@ struct RiftPhysics::Impl {
                JPH::Quat::sIdentity(),JPH::EMotionType::Dynamic,uDynamicLayer
             };
             theSettings.mRestitution=0.9F;
+            theSettings.mUserData=static_cast<JPH::uint64>(u+1);
             theSettings.mFriction=0.06F;
             JPH::BodyID const theId=theBodies.CreateAndAddBody(
                theSettings,JPH::EActivation::Activate);
@@ -294,4 +323,8 @@ RiftPhysics::ShockResult RiftPhysics::Shock(
       aResult.flDirectImpulse=flMagnitude;
    }
    return aResult;
+}
+
+RiftPhysics::ContactInfo RiftPhysics::TakeContacts() noexcept {
+   return pImpl->theContacts.Take();
 }
