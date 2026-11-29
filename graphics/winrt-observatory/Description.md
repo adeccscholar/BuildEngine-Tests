@@ -50,3 +50,27 @@ on R without restarting its apartment.
 execution have not been performed in this development session.
 Class availability and expected interface enumeration remain
 runtime acceptance criteria, not predeclared successes.
+
+## Final native Win32 and WinRT observatory (29 November 2026)
+
+The desktop now uses actual native common controls rather than GDI-drawn
+text: editable ComboBox for arbitrary runtime class names, Inspect and
+Scan All buttons, HSTRING round-trip, clipboard export, a report ListView,
+a read-only detailed interface/IID pane and a real status bar.
+
+The WinRT engine remains the native OS `combase.dll` activation ABI with
+HSTRING, RoInitialize, RoGetActivationFactory, RoActivateInstance and
+IInspectable; it does not silently introduce Windows App SDK or WinUI 3.
+The GUI enters via BCC64X-compatible `main()`; only the headless CLI
+target defines `ADECC_WINRT_CLI`. This fixes the same double-entry
+ambiguity previously encountered in Neon Rift.
+
+F5 repeats the built-in activation scan, F1 displays help, and the
+interface list shows the real GUIDs supplied by IInspectable::GetIids.
+Actual missing WinRT classes are marked FAIL; no simulation of Windows
+Runtime object availability is used. The GUI uses OS comctl32.dll with
+no new BuildEngine-managed library dependencies.
+
+**[not verified]** BCC64X compilation, Windows 11 GUI appearance, CLI
+class activations and reduced Windows Server execution still require
+native acceptance. Source integration is complete, not runtime verified.
