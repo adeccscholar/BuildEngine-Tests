@@ -995,7 +995,8 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
       aClass.lpfnWndProc=WindowProc;
       aClass.hInstance=hInstance;
       aClass.lpszClassName=L"BuildEngineNeonRiftArena";
-      aClass.hCursor=LoadCursor(nullptr,IDC_CROSS);
+      aClass.hCursor=LoadCursor(nullptr,IDC_ARROW);
+      aClass.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
       if(!RegisterClassW(&aClass))
          throw std::runtime_error {std::format(
             "RegisterClassW failed: Win32 {}",
@@ -1271,10 +1272,10 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                static_cast<double>(std::min(uFrameCount,arrFrameMs.size()));
             std::wstring const strCaption=std::format(
                L"BuildEngine | NEON RIFT ARENA | native D3D12 | "
-               L"GPU {} | Frame avg64 {:.2f} ms | energy {:.1f} | "
+               L"GPU vendor 0x{:04X} | Frame avg64 {:.2f} ms | energy {:.1f} | "
                L"picked {} | wave {} | contact {} | F1 controls",
-               pArena->AdapterName().c_str(),flAverage,
-               aState.flEnergy,aState.iSelectedBody,
+               pArena->VendorId(),flAverage,aState.flEnergy,
+               aState.iSelectedBody,
                aState.uLastShockAffected,aState.uLastContacts);
             SetWindowTextW(hWnd,strCaption.c_str());
          }
