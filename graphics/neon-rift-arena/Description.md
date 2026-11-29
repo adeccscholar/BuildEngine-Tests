@@ -20,7 +20,7 @@ D3D12 hardware pipeline and renders an original procedural scene:
 - Adjustable energy and time controls
 
 Left click launches a shockwave, Space pauses the simulation,
-Up/Down control energy and Esc exits. The scene is authored entirely
+Up/Down control energy, F1 opens the controls dialog, F11 toggles borderless fullscreen, and Esc exits. The title bar reports a rolling 64-frame *wall-clock frame* average including Present and fence waits, not a calibrated GPU timestamp. The scene is authored entirely
 as native HLSL, not a texture, model download or video.
 
 ## Design and performance contracts
