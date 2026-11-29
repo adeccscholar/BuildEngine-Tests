@@ -41,6 +41,8 @@ class GeoTerrainGL final {
    GLuint uProgram {};
    GLuint uVAO {},uVBO {},uIBO {};
    GLuint uPointVAO {},uPointVBO {};
+   GLuint uGridVAO {},uGridVBO {};
+   GLsizei iGridVertexCount {};
    GLuint uFramebuffer {},uTexture {},uDepth {};
    GLsizei iIndexCount {};
    GLsizei iSourcePointCount {};
@@ -155,7 +157,7 @@ void main() {
    // GLSL matrices are column-major: positive world Z must rise on screen.
    mat3 tilt=mat3(1.0,0.0,0.0,0.0,cp,-sp,0.0,sp,cp);
    vGrid=p.xy;
-   // Source samples have already been offset above the surface.
+   // Source samples and grid vertices have independent world-space heights.
    p=tilt*spin*p;
    n=tilt*spin*n;
    float z=max(1.0,uDistance-p.z);
@@ -207,7 +209,15 @@ vec3 Palette(float h) {
 }
 void main() {
    float density=clamp(vDensity,0.0,1.0);
-   if(uSamplePass!=0) {
+   if(uSamplePass==2) {
+      aColor=vec4(0.035,0.57,0.69,0.34);
+      return;
+   }
+   if(uSamplePass==3) {
+      aColor=vec4(0.01,0.91,1.0,0.95);
+      return;
+   }
+   if(uSamplePass==1) {
       if(density<0.065)
          discard;
       vec2 q=gl_PointCoord*2.0-1.0;
@@ -287,6 +297,35 @@ void main() {
       glVertexAttribPointer(2,1,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),
          reinterpret_cast<void const*>(6*sizeof(float)));
       glBindVertexArray(0);
+      std::vector<TerrainVertex> vecGrid;
+      auto Line=[&](float const flX0,float const flY0,
+         float const flX1,float const flY1,float const flZ) {
+         vecGrid.push_back({flX0,flY0,flZ,0,0,1,0});
+         vecGrid.push_back({flX1,flY1,flZ,0,0,1,0});
+      };
+      for(int i=-8;i<=8;++i)
+         Line(static_cast<float>(i),-6.0F,
+            static_cast<float>(i),6.0F,-0.09F);
+      for(int i=-6;i<=6;++i)
+         Line(-8.0F,static_cast<float>(i),
+            8.0F,static_cast<float>(i),-0.09F);
+      iGridVertexCount=static_cast<GLsizei>(vecGrid.size());
+      glGenVertexArrays(1,&uGridVAO);
+      glGenBuffers(1,&uGridVBO);
+      glBindVertexArray(uGridVAO);
+      glBindBuffer(GL_ARRAY_BUFFER,uGridVBO);
+      glBufferData(GL_ARRAY_BUFFER,
+         static_cast<GLsizeiptr>(vecGrid.size()*sizeof(TerrainVertex)),
+         vecGrid.data(),GL_STATIC_DRAW);
+      glEnableVertexAttribArray(0);
+      glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),nullptr);
+      glEnableVertexAttribArray(1);
+      glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),
+         reinterpret_cast<void const*>(3*sizeof(float)));
+      glEnableVertexAttribArray(2);
+      glVertexAttribPointer(2,1,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),
+         reinterpret_cast<void const*>(6*sizeof(float)));
+      glBindVertexArray(0);
    }
 
    GeoTerrainGL(GeoTerrainGL const&)=delete;
@@ -297,6 +336,8 @@ void main() {
       if(uDepth)glDeleteRenderbuffers(1,&uDepth);
       if(uTexture)glDeleteTextures(1,&uTexture);
       if(uFramebuffer)glDeleteFramebuffers(1,&uFramebuffer);
+      if(uGridVBO)glDeleteBuffers(1,&uGridVBO);
+      if(uGridVAO)glDeleteVertexArrays(1,&uGridVAO);
       if(uPointVBO)glDeleteBuffers(1,&uPointVBO);
       if(uPointVAO)glDeleteVertexArrays(1,&uPointVAO);
       if(uIBO)glDeleteBuffers(1,&uIBO);
@@ -406,6 +447,17 @@ void main() {
       if(iIndexCount>0)
          glDrawElements(GL_TRIANGLES,iIndexCount,GL_UNSIGNED_INT,nullptr);
       glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
+      if(theAppearance.bGrid) {
+         glUniform1i(glGetUniformLocation(uProgram,"uSamplePass"),2);
+         glEnable(GL_BLEND);
+         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+         glDepthMask(GL_FALSE);
+         glBindVertexArray(uGridVAO);
+         glDrawArrays(GL_LINES,0,iGridVertexCount);
+         glDepthMask(GL_TRUE);
+         glDisable(GL_BLEND);
+         glBindVertexArray(uVAO);
+      }
       if(theAppearance.bSamples && iSourcePointCount>0) {
          // Deterministically sampled genuine input addresses, uploaded once.
          glUniform1i(glGetUniformLocation(uProgram,"uSamplePass"),1);
