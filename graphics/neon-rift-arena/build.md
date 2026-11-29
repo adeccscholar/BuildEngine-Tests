@@ -26,3 +26,18 @@ size; it does not establish interactive GPU rendering correctness.
 
 **[not verified]** Run BCC64X compilation and capture an actual image
 from the NVIDIA and Intel desktops before accepting the presentation.
+
+### Optional GPU acceptance on an interactive desktop
+
+```bat
+cmake -S graphics/neon-rift-arena -B ../build/Test/neon-rift-arena/Release/cmake -DNEON_RIFT_ENABLE_D3D12_CTEST=ON
+cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/neon-rift-arena/Release/cmake -R NeonRiftD3D12Present --output-on-failure -V
+```
+
+The optional test creates an actual native D3D12 device, command queue,
+compiled-Shader-Model-6.0 graphics PSO, DXGI swapchain and presents a
+frame. It requires a working Windows graphics desktop/driver and is not
+run on a headless production server by default. The application currently
+performs an explicit GPU fence wait every frame, so a renderer performance
+number must not be inferred from the shader-artifact check.
