@@ -527,6 +527,7 @@ class D3D12Arena final {
    ComHandle<IDXGIFactory4> pFactory;
    ComHandle<IDXGIAdapter1> pAdapter;
    unsigned uVendorId {};
+   LUID aAdapterLuid {};
    std::string strAdapterName;
 
    ComHandle<ID3D12Device> pDevice;
@@ -546,6 +547,7 @@ class D3D12Arena final {
    HWND hWindow {};
 public:
    [[nodiscard]] unsigned VendorId() const noexcept { return uVendorId; }
+   [[nodiscard]] LUID AdapterLuid() const noexcept { return aAdapterLuid; }
    [[nodiscard]] std::string const& AdapterName() const noexcept {
       return strAdapterName;
    }
@@ -598,6 +600,7 @@ public:
       DXGI_ADAPTER_DESC1 aSelected {};
       Check(pAdapter->GetDesc1(&aSelected),"Selected adapter GetDesc1");
       uVendorId=aSelected.VendorId;
+      aAdapterLuid=aSelected.AdapterLuid;
       int const iLength=WideCharToMultiByte(CP_UTF8,0,aSelected.Description,
          -1,nullptr,0,nullptr,nullptr);
       if(iLength>0) {
@@ -877,6 +880,30 @@ public:
       return 1;
    }
 }
+[[nodiscard]] int VerifyAdapters() {
+   try {
+      std::vector<GraphicsAdapter> const vecAdapters=
+         EnumerateGraphicsAdapters();
+      for(std::size_t u=0;u<vecAdapters.size();++u) {
+         GraphicsAdapter const& aAdapter=vecAdapters[u];
+         std::printf("SHOWCASE|GPU|index=%zu|vendor=0x%04X|"
+            "luid-high=0x%08lX|luid-low=0x%08lX\n",
+            u+1,aAdapter.uVendor,
+            static_cast<unsigned long>(aAdapter.aLuid.HighPart),
+            static_cast<unsigned long>(aAdapter.aLuid.LowPart));
+      }
+      std::printf("SHOWCASE|CHECK|DXGI-adapter-selector|PASS|count=%zu\n",
+         vecAdapters.size());
+      std::puts("SHOWCASE|RESULT|PASS");
+      return 0;
+   }
+   catch(std::exception const& theError) {
+      std::printf("SHOWCASE|CHECK|DXGI-adapter-selector|FAIL|%s\n",
+         theError.what());
+      std::puts("SHOWCASE|RESULT|FAIL");
+      return 1;
+   }
+}
 [[nodiscard]] int VerifyAudio() {
    bool const bPassed=RiftAudio::VerifySynthesis();
    std::printf("SHOWCASE|CHECK|miniaudio-offline-pcm|%s|"
@@ -1099,7 +1126,17 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
       }
       (void)SendMessageW(aState.hGpuSelect,CB_SETCURSEL,
          aState.iGpuSelection,0);
-      SetWindowTextW(aState.hGpuStatus,L"Active D3D12 adapter");
+      GraphicsAdapter const* pActual=nullptr;
+      LUID const aActual=pArena->AdapterLuid();
+      for(GraphicsAdapter const& aAdapter:aState.vecAdapters) {
+         if(aAdapter.aLuid.HighPart==aActual.HighPart &&
+            aAdapter.aLuid.LowPart==aActual.LowPart) {
+            pActual=&aAdapter;
+            break;
+         }
+      }
+      SetWindowTextW(aState.hGpuStatus,
+         pActual?pActual->strDescription.c_str():L"D3D12 hardware");
       for(wchar_t const* const szItem:{
          L"Off",L"Neon",L"Arcade",L"Cinematic"
       }) {
@@ -1145,7 +1182,12 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                      aState.hViewport,theDir/"rift.vs.dxil",
                      theDir/"rift.ps.dxil",0,optRequested);
                   aState.iGpuSelection=iRequested;
-                  SetWindowTextW(aState.hGpuStatus,L"GPU switched");
+                  SetWindowTextW(aState.hGpuStatus,
+                     iRequested==0?
+                        L"Automatic selection active":
+                        aState.vecAdapters[
+                           static_cast<std::size_t>(iRequested-1)]
+                           .strDescription.c_str());
                   TraceStartup(std::format(
                      "SHOWCASE|GPU|switch|PASS|adapter={}",
                      pArena->AdapterName()));
@@ -1160,7 +1202,7 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                   (void)SendMessageW(aState.hGpuSelect,CB_SETCURSEL,
                      iPrevious,0);
                   SetWindowTextW(aState.hGpuStatus,
-                     L"GPU unavailable; restored");
+                     L"Previous GPU restored");
                }
                arrFrameMs.fill(0.0);
                flFrameSum=0.0;
@@ -1293,6 +1335,8 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
 int main(int iArgc,char** pArgv) {
 #if defined(ADECC_NEON_RIFT_CLI)
    auto const theDir=ExecutableDirectory();
+   if(iArgc>1&&std::string_view(pArgv[1])=="--verify-adapters")
+      return VerifyAdapters();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify-audio")
       return VerifyAudio();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify-physics")
@@ -1310,7 +1354,8 @@ int main(int iArgc,char** pArgv) {
       return VerifyGpu(theDir,uVendor);
    }
    std::puts("Usage: neon-rift-arena-cli --verify | --verify-gpu "
-      "[--adapter=nvidia|intel|auto] | --verify-physics | --verify-audio");
+      "[--adapter=nvidia|intel|auto] | --verify-physics | --verify-audio "
+      "| --verify-adapters");
    return 2;
 #else
    (void)iArgc;
