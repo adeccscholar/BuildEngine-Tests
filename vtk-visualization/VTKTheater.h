@@ -10,6 +10,7 @@
 #include <vtkCamera.h>
 #include <vtkColorTransferFunction.h>
 #include <vtkCommand.h>
+#include <vtkCoordinate.h>
 #include <vtkCubeAxesActor.h>
 #include <vtkCutter.h>
 #include <vtkGPUVolumeRayCastMapper.h>
@@ -496,7 +497,9 @@ struct Theater final {
    aState.iFlowCells=aFirst.iStreamCells;
 
    vtkNew<vtkTextActor> pHud;
-   pHud->SetPosition(20,875);
+   pHud->GetPositionCoordinate()->
+      SetCoordinateSystemToNormalizedViewport();
+   pHud->SetPosition(0.03,0.81);
    pHud->GetTextProperty()->SetFontSize(15);
    pHud->GetTextProperty()->SetColor(0.79,0.94,1.0);
    pHud->GetTextProperty()->SetBold(1);
