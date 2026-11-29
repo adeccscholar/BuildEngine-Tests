@@ -41,19 +41,19 @@ float4 PSMain(VertexOut input):SV_Target {
    float hit=0.0;
    float3 surface=0.0;
    [loop] for(int i=0;i<72;i++) {
-      float3 point=origin+direction*travel;
-      float dist=density(point);
+      float3 samplePosition=origin+direction*travel;
+      float dist=density(samplePosition);
       glow+=exp(-12.0*abs(dist))*(.017+.014*uEnergy);
       if(abs(dist)<.008) {
          hit=1.0;
          float3 e=float3(.012,0,0);
          float3 n=normalize(float3(
-            density(point+e.xyy)-density(point-e.xyy),
-            density(point+e.yxy)-density(point-e.yxy),
-            density(point+e.yyx)-density(point-e.yyx)));
+            density(samplePosition+e.xyy)-density(samplePosition-e.xyy),
+            density(samplePosition+e.yxy)-density(samplePosition-e.yxy),
+            density(samplePosition+e.yyx)-density(samplePosition-e.yyx)));
          float diffuse=max(0.0,dot(n,normalize(float3(-.5,.7,.9))));
          float fresnel=pow(1.0-max(0.0,dot(n,-direction)),2.5);
-         surface=spectrum(uTime*.04+point.x*.07)*(.25+.8*diffuse)+
+         surface=spectrum(uTime*.04+samplePosition.x*.07)*(.25+.8*diffuse)+
             float3(.2,.8,1.0)*fresnel*2.0;
          break;
       }
