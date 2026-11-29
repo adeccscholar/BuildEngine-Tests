@@ -290,34 +290,51 @@ bool RiftAudio::Play(Effect const theEffect,float const flStrength,
 
 bool RiftAudio::VerifySynthesis() noexcept {
    try {
-      std::array<float,2048> arrOutput {};
-      std::array<float,3> arrFingerprints {};
+      std::array<float,4096> arrOutput {};
+      std::array<float,9> arrFingerprints {};
       for(unsigned uProfile=1;uProfile<=3;++uProfile) {
-         Impl aEngine;
-         aEngine.iVolume.store(100,std::memory_order_relaxed);
-         aEngine.arrEvents[0]={
-            Effect::Impact,static_cast<Profile>(uProfile),1.0F,0.35F
-         };
-         aEngine.uWrite.store(1,std::memory_order_release);
-         aEngine.Render(arrOutput.data(),
-            static_cast<unsigned>(arrOutput.size()/2));
-         float flEnergy {};
-         float flFingerprint {};
-         for(std::size_t u=0;u<arrOutput.size();++u) {
-            float const flSample=arrOutput[u];
-            if(!std::isfinite(flSample)||std::abs(flSample)>1.0F)
+         for(unsigned uEffect=0;uEffect<3;++uEffect) {
+            Impl aEngine;
+            aEngine.iVolume.store(100,std::memory_order_relaxed);
+            aEngine.arrEvents[0]={
+               static_cast<Effect>(uEffect),
+               static_cast<Profile>(uProfile),1.0F,0.35F
+            };
+            aEngine.uWrite.store(1,std::memory_order_release);
+            aEngine.Render(arrOutput.data(),
+               static_cast<unsigned>(arrOutput.size()/2));
+            float flEnergy {};
+            float flFingerprint {};
+            float flPanDifference {};
+            for(std::size_t u=0;u<arrOutput.size();u+=2) {
+               float const flLeft=arrOutput[u];
+               float const flRight=arrOutput[u+1];
+               if(!std::isfinite(flLeft)||!std::isfinite(flRight)||
+                  std::abs(flLeft)>1.0F||std::abs(flRight)>1.0F)
+                  return false;
+               flEnergy+=flLeft*flLeft+flRight*flRight;
+               flFingerprint+=(flLeft+flRight)*
+                  (static_cast<float>((u/2)%19)+1.0F);
+               flPanDifference+=flRight*flRight-flLeft*flLeft;
+            }
+            // Every profile/effect must generate finite nonzero PCM
+            // and spatial panning must actually separate the channels.
+            if(flEnergy<0.0001F||flPanDifference<=0.00001F)
                return false;
-            flEnergy+=flSample*flSample;
-            flFingerprint+=flSample*
-               (static_cast<float>(u%13)+1.0F);
+            arrFingerprints[(uProfile-1)*3+uEffect]=flFingerprint;
          }
-         if(flEnergy<0.0001F)
-            return false;
-         arrFingerprints[uProfile-1]=flFingerprint;
       }
-      return std::abs(arrFingerprints[0]-arrFingerprints[1])>0.0001F &&
-         std::abs(arrFingerprints[1]-arrFingerprints[2])>0.0001F &&
-         std::abs(arrFingerprints[0]-arrFingerprints[2])>0.0001F;
+      // The three sound palettes are distinguishable for every event.
+      for(unsigned uEffect=0;uEffect<3;++uEffect) {
+         float const flNeon=arrFingerprints[uEffect];
+         float const flArcade=arrFingerprints[3+uEffect];
+         float const flCinematic=arrFingerprints[6+uEffect];
+         if(std::abs(flNeon-flArcade)<0.0001F||
+            std::abs(flArcade-flCinematic)<0.0001F||
+            std::abs(flNeon-flCinematic)<0.0001F)
+            return false;
+      }
+      return true;
    }
    catch(...) {
       return false;
