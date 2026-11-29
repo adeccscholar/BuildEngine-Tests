@@ -38,6 +38,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <vtkWin32OpenGLRenderWindow.h>
 #endif
 
 #include <algorithm>
@@ -89,6 +90,14 @@ struct Theater final {
    bool bDirty {true};
    bool bPlaying {true};
    bool bShowFlow {true};
+   bool bRedrawRequested {};
+   bool bFullscreenPending {};
+   bool bFullscreen {};
+#if defined(_WIN32)
+   WINDOWPLACEMENT aNormalPlacement {sizeof(WINDOWPLACEMENT)};
+   LONG_PTR iNormalStyle {};
+   LONG_PTR iNormalExStyle {};
+#endif
    double flPhase {};
    double flIsoValue {0.52};
    double flSlicePosition {};
@@ -201,6 +210,102 @@ struct Theater final {
    }
 
    /**
+   \brief Toggles native borderless fullscreen without destroying the VTK context.
+   \details VTK 9.7.2's vtkWin32OpenGLRenderWindow::SetFullScreen()
+      calls WindowRemap(), which finalizes the OpenGL context and HWND.
+      Triggering this from a KeyPressEvent can invalidate the active
+      interactor mid-callback. Instead we keep the existing HWND and
+      OpenGL context, resize it to the nearest monitor's exact pixel
+      rectangle, and preserve its normal WINDOWPLACEMENT and styles.
+      This method runs on a timer tick, never inside a KeyPressEvent.
+   \returns Nothing.
+   \throw std::runtime_error When the native window is invalid or a
+      Windows style, monitor or placement operation fails.
+   */
+   void ToggleFullScreen() {
+#if defined(_WIN32)
+      auto* const pNative=vtkWin32OpenGLRenderWindow::SafeDownCast(
+         pWindow.GetPointer());
+      HWND const hWindow=pNative?pNative->GetWindowId():nullptr;
+      if(!hWindow || !IsWindow(hWindow))
+         throw std::runtime_error {
+            "VTK native Win32 render window is unavailable"};
+
+      if(!bFullscreen) {
+         MONITORINFO aMonitor {sizeof(MONITORINFO)};
+         HMONITOR const hMonitor=MonitorFromWindow(
+            hWindow,MONITOR_DEFAULTTONEAREST);
+         if(!GetMonitorInfoW(hMonitor,&aMonitor))
+            throw std::runtime_error {
+               std::format("GetMonitorInfoW failed: {}",
+                  static_cast<unsigned>(GetLastError()))};
+         WINDOWPLACEMENT aPlacement {sizeof(WINDOWPLACEMENT)};
+         if(!GetWindowPlacement(hWindow,&aPlacement))
+            throw std::runtime_error {
+               "Cannot preserve normal VTK window placement"};
+
+         LONG_PTR const iStyle=GetWindowLongPtrW(hWindow,GWL_STYLE);
+         LONG_PTR const iExStyle=GetWindowLongPtrW(hWindow,GWL_EXSTYLE);
+         LONG_PTR const iPopupStyle=
+            (iStyle & ~static_cast<LONG_PTR>(
+               WS_OVERLAPPEDWINDOW|WS_MAXIMIZE|WS_MINIMIZE))|
+            WS_POPUP|WS_VISIBLE|WS_CLIPCHILDREN;
+         LONG_PTR const iPopupExStyle=
+            iExStyle & ~static_cast<LONG_PTR>(
+               WS_EX_WINDOWEDGE|WS_EX_CLIENTEDGE|
+               WS_EX_DLGMODALFRAME|WS_EX_STATICEDGE);
+
+         // Do not touch vtkRenderWindow::SetFullScreen: it remaps the
+         // HWND and the GL context. Resize the existing HWND instead.
+         (void)SetWindowLongPtrW(hWindow,GWL_STYLE,iPopupStyle);
+         (void)SetWindowLongPtrW(hWindow,GWL_EXSTYLE,iPopupExStyle);
+         RECT const& aRect=aMonitor.rcMonitor;
+         bool const bSuccess=SetWindowPos(hWindow,HWND_TOP,
+            aRect.left,aRect.top,
+            aRect.right-aRect.left,aRect.bottom-aRect.top,
+            SWP_FRAMECHANGED|SWP_SHOWWINDOW|SWP_NOOWNERZORDER)!=0;
+         if(!bSuccess) {
+            (void)SetWindowLongPtrW(hWindow,GWL_STYLE,iStyle);
+            (void)SetWindowLongPtrW(hWindow,GWL_EXSTYLE,iExStyle);
+            (void)SetWindowPlacement(hWindow,&aPlacement);
+            (void)SetWindowPos(hWindow,nullptr,0,0,0,0,
+               SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|
+               SWP_NOOWNERZORDER|SWP_FRAMECHANGED);
+            throw std::runtime_error {
+               "Could not resize VTK window to monitor rectangle"};
+         }
+         iNormalStyle=iStyle;
+         iNormalExStyle=iExStyle;
+         aNormalPlacement=aPlacement;
+         bFullscreen=true;
+      }
+      else {
+         (void)SetWindowLongPtrW(hWindow,GWL_STYLE,iNormalStyle);
+         (void)SetWindowLongPtrW(hWindow,GWL_EXSTYLE,iNormalExStyle);
+         if(!SetWindowPlacement(hWindow,&aNormalPlacement))
+            throw std::runtime_error {
+               "Could not restore prior VTK window placement"};
+         if(!SetWindowPos(hWindow,nullptr,0,0,0,0,
+            SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|
+            SWP_NOOWNERZORDER|SWP_FRAMECHANGED))
+            throw std::runtime_error {
+               "Could not restore prior VTK window frame"};
+         bFullscreen=false;
+      }
+
+      RECT aClient {};
+      (void)GetClientRect(hWindow,&aClient);
+      std::println("VTK|WINDOW|mode={}|client={}x{}|render_hwnd=preserved",
+         bFullscreen?"fullscreen":"windowed",
+         aClient.right-aClient.left,aClient.bottom-aClient.top);
+#else
+      throw std::runtime_error {
+         "Native fullscreen is supported only by the Win32 renderer"};
+#endif
+      bRedrawRequested=true;
+   }
+
+   /**
    \brief Updates status text without reporting synthetic GPU timings.
    \returns Nothing.
    \throw Nothing intentionally.
@@ -211,12 +316,12 @@ struct Theater final {
       double const flMean=uSamples?
          flRenderSum/static_cast<double>(uSamples):0.0;
       std::string const strText=std::format(
-         "VTK 9.7.2  |  {}  |  SMP {}  |  {}^3 voxels\n"
-         "FlyingEdges {} triangles  |  StreamTracer {} cells\n"
-         "CPU field {:.1f} ms  |  CPU filters {:.1f} ms  |  "
+         "VTK 9.7.2 | {}\n"
+         "SMP {} | {}^3 | triangles {}\n"
+         "flow cells {} | CPU {:.1f}+{:.1f} ms\n"
          "Render avg({}) {:.1f} ms\n"
-         "1-4 scenes  SPACE animation  [ ] iso {:.2f}  "
-         "UP/DOWN slice {:.2f}  F flow  F1 help  F11 fullscreen",
+         "1-4  SPACE  [ ] {:.2f}  slice {:.2f}\n"
+         "F flow | F1 help | F11 / Esc window",
          arrSceneNames[static_cast<std::size_t>(theScene)],
          vtkSMPTools::GetBackend(),iResolution,
          iTriangles,iFlowCells,flGenerationMs,flPipelineMs,
@@ -260,8 +365,11 @@ struct Theater final {
          // Flow-only visibility is controlled by the owning actor.
          return true;
       }
-      if(svKey=="F11") {
-         pWindow->SetFullScreen(!pWindow->GetFullScreen());
+      if(svKey=="F11"||svKey=="Escape"||svKey=="Esc") {
+         // F11 always toggles, Escape only leaves an active fullscreen.
+         // The timer applies this *after* the key callback returns.
+         if(svKey=="F11" || bFullscreen)
+            bFullscreenPending=true;
          return true;
       }
       if(svKey=="F1") {
