@@ -123,7 +123,7 @@ void Compile(IDxcCompiler3* const pCompiler,
    DxcBuffer const aBuffer {
       vecSource.data(),vecSource.size(),DXC_CP_UTF8
    };
-   std::array<wchar_t const*,4> const arrArguments {
+   std::array<wchar_t const*,4> arrArguments {
       L"-E",szEntry,L"-T",szProfile
    };
 
