@@ -311,3 +311,45 @@ it is not misrepresented as a calibrated GPU timestamp.
 
 **[not verified]** Confirm native build/CTest, install, live picking,
 colliding objects, vendor ID and stable simulation on the hardware.
+
+## Physics and camera acceptance (29 November 2026)
+
+After updating `main`, rebuild and run the existing native tests:
+
+    git pull --ff-only
+    cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+    ctest --test-dir ../build/Test/neon-rift-arena/Release/cmake --output-on-failure
+    cmake --install ../build/Test/neon-rift-arena/Release/cmake
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-physics
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-gpu --adapter=nvidia
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena.exe --adapter=nvidia
+
+The physics regression exercises projected picking with a rotated,
+zoomed-out camera, confirms a direct impulse larger than the total
+area shock, verifies 360 120-Hz fixed updates, finite positions and
+bounded final orbits. This is not a visual collision acceptance test.
+
+Manually verify:
+1. Left-click directly on a rendered satellite: it receives a
+   conspicuous directed kick; surrounding spheres receive a smaller
+   outward wave. The log records a non-negative `selected`,
+   `direct`, `wave` and `affected` count.
+2. Click empty space: `selected=-1`, `direct=0`, and nearby bodies
+   receive only the small area impulse.
+3. When real Jolt spheres collide, orange contact highlights are
+   tied to actual `OnContactAdded` callbacks, not a screen-space
+   approximation. Check `SHOWCASE|CONTACT|Jolt` in the log.
+4. Observe that bodies return toward the center after strong hits;
+   they are not silently deleted or teleported.
+5. Drag left to orbit, drag right to pan, roll mouse wheel to zoom,
+   and press C to restore the camera. Confirm clicking stays accurate
+   after each adjustment and F11 fullscreen or window resize.
+
+GPU root constants now use all 64 available 32-bit slots, so
+additional uniforms require a constant buffer rather than more root
+constants. This is a documented interface constraint, not a tuning
+recommendation.
+
+**[not verified]** The newly integrated camera, contact events,
+root-constant layout and native DXGI resize have not yet undergone
+the next BCC64X/GPU acceptance run.
