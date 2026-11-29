@@ -353,3 +353,35 @@ recommendation.
 **[not verified]** The newly integrated camera, contact events,
 root-constant layout and native DXGI resize have not yet undergone
 the next BCC64X/GPU acceptance run.
+
+## Orbital dynamics regression (29 November 2026)
+
+The physics verification now runs 240 fixed steps before applying
+a camera-projected direct hit, then 120 steps for immediate response
+and **960 additional steps (8 seconds)** for orbital recovery.
+It checks finite state, actual movement, direct-hit dominance,
+intermediate containment and a recovered annulus. All final
+satellites must lie between radii 0.95 and 2.3 local units,
+with height within 0.55 units from the simulation plane.
+The CLI prints `orbit_min`, `orbit_max`, `recovered`,
+`direct`, `wave`, `picked` and `affected` metrics.
+
+From the tests directory:
+
+    git pull --ff-only
+    cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+    ctest --test-dir ../build/Test/neon-rift-arena/Release/cmake -R NeonRiftPhysics --output-on-failure -V
+    cmake --install ../build/Test/neon-rift-arena/Release/cmake
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify-physics
+    ..\build\Test\neon-rift-arena\Release\neon-rift-arena.exe --adapter=nvidia
+
+Visual acceptance: the satellites should keep circulating with
+visible gaps instead of collecting at the center; a selected
+satellite should be kicked noticeably off its track before
+gradually returning; satellite/satellite and satellite/core
+contacts should bounce and produce genuine Jolt contact flashes.
+The orbital controller restores energy deliberately, so this
+is not a closed, conservative astrophysical simulation.
+
+**[not verified]** Rebuild and execution on BCC64X have not yet run
+for this revision.
