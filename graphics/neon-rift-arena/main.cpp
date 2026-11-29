@@ -23,6 +23,8 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <memory>
+#include <optional>
 #include <string_view>
 #include <print>
 #include <stdexcept>
@@ -550,7 +552,8 @@ public:
    explicit D3D12Arena(HWND hWnd,
       std::filesystem::path const& theVertex,
       std::filesystem::path const& thePixel,
-      unsigned const uPreferredVendor=0) {
+      unsigned const uPreferredVendor=0,
+      std::optional<LUID> const optAdapterLuid=std::nullopt) {
       hWindow=hWnd;
       RECT aRect {};
       GetClientRect(hWnd,&aRect);
@@ -574,16 +577,19 @@ public:
          Check(pCandidate->GetDesc1(&aDesc),"DXGI GetDesc1");
          if((aDesc.Flags&DXGI_ADAPTER_FLAG_SOFTWARE)!=0)
             continue;
-         bool const bMatched=uPreferredVendor!=0?
-            aDesc.VendorId==uPreferredVendor:aDesc.VendorId==0x10DE;
+         bool const bMatched=optAdapterLuid?
+            (aDesc.AdapterLuid.HighPart==optAdapterLuid->HighPart &&
+               aDesc.AdapterLuid.LowPart==optAdapterLuid->LowPart):
+            (uPreferredVendor!=0?
+               aDesc.VendorId==uPreferredVendor:aDesc.VendorId==0x10DE);
          if(bMatched) {
             pAdapter=std::move(pCandidate);
             break;
          }
-         if(uPreferredVendor==0 && !pFallback.Get())
+         if(!optAdapterLuid && uPreferredVendor==0 && !pFallback.Get())
             pFallback=std::move(pCandidate);
       }
-      if(!pAdapter.Get() && uPreferredVendor==0)
+      if(!pAdapter.Get() && !optAdapterLuid && uPreferredVendor==0)
          pAdapter=std::move(pFallback);
       if(!pAdapter.Get())
          throw std::runtime_error {
@@ -994,19 +1000,49 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
          throw std::runtime_error {std::format(
             "RegisterClassW failed: Win32 {}",
             static_cast<unsigned>(GetLastError()))};
+      WNDCLASSW aViewportClass {};
+      aViewportClass.lpfnWndProc=WindowProc;
+      aViewportClass.hInstance=hInstance;
+      aViewportClass.lpszClassName=L"BuildEngineNeonRiftViewport";
+      aViewportClass.hCursor=LoadCursor(nullptr,IDC_CROSS);
+      if(!RegisterClassW(&aViewportClass))
+         throw std::runtime_error {"Viewport registration failed"};
       HWND hWnd=CreateWindowExW(0,aClass.lpszClassName,
          L"BuildEngine | NEON RIFT ARENA | D3D12",
-         WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,
+         WS_OVERLAPPEDWINDOW|WS_VISIBLE|WS_CLIPCHILDREN,
+         CW_USEDEFAULT,CW_USEDEFAULT,
          static_cast<int>(aState.uWidth),static_cast<int>(aState.uHeight),
          nullptr,nullptr,hInstance,&aState);
       if(!hWnd)
          throw std::runtime_error {std::format(
             "CreateWindowExW failed: Win32 {}",
             static_cast<unsigned>(GetLastError()))};
-      TraceStartup("SHOWCASE|CHECK|Win32-window|PASS");
+      aState.hWindow=hWnd;
+      aState.hViewport=CreateWindowExW(0,
+         aViewportClass.lpszClassName,nullptr,
+         WS_CHILD|WS_VISIBLE|WS_CLIPSIBLINGS,
+         0,iControlBarHeight,static_cast<int>(aState.uWidth),
+         static_cast<int>(aState.uHeight)-iControlBarHeight,
+         hWnd,reinterpret_cast<HMENU>(104),hInstance,&aState);
+      if(!aState.hViewport)
+         throw std::runtime_error {"D3D12 child viewport unavailable"};
+      TraceStartup("SHOWCASE|CHECK|Win32-toolbar-viewport|PASS");
       std::filesystem::path const theDir=ExecutableDirectory();
-      D3D12Arena theArena {hWnd,theDir/"rift.vs.dxil",
-         theDir/"rift.ps.dxil",uPreferredVendor};
+      aState.vecAdapters=EnumerateGraphicsAdapters();
+      std::optional<LUID> optInitialLuid;
+      if(uPreferredVendor!=0) {
+         auto const aIt=std::find_if(aState.vecAdapters.begin(),
+            aState.vecAdapters.end(),
+            [uPreferredVendor](GraphicsAdapter const& aAdapter) {
+               return aAdapter.uVendor==uPreferredVendor;
+            });
+         if(aIt==aState.vecAdapters.end())
+            throw std::runtime_error {"Requested GPU vendor unavailable"};
+         optInitialLuid=aIt->aLuid;
+      }
+      std::unique_ptr<D3D12Arena> pArena=std::make_unique<D3D12Arena>(
+         aState.hViewport,theDir/"rift.vs.dxil",
+         theDir/"rift.ps.dxil",uPreferredVendor,optInitialLuid);
       RiftPhysics thePhysics;
       RiftAudio theAudio;
       aState.pAudio=&theAudio;
@@ -1015,6 +1051,21 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
       };
       if(!InitCommonControlsEx(&aControls))
          throw std::runtime_error {"Win32 trackbar initialization failed"};
+      aState.hGpuLabel=CreateWindowExW(0,L"STATIC",L"Graphics",
+         WS_CHILD|WS_VISIBLE,0,0,80,22,hWnd,
+         reinterpret_cast<HMENU>(105),hInstance,nullptr);
+      aState.hGpuSelect=CreateWindowExW(0,L"COMBOBOX",nullptr,
+         WS_CHILD|WS_VISIBLE|WS_VSCROLL|CBS_DROPDOWNLIST,
+         0,0,320,230,hWnd,reinterpret_cast<HMENU>(106),hInstance,nullptr);
+      aState.hGpuStatus=CreateWindowExW(0,L"STATIC",L"D3D12",
+         WS_CHILD|WS_VISIBLE,0,0,200,22,hWnd,
+         reinterpret_cast<HMENU>(107),hInstance,nullptr);
+      aState.hAudioLabel=CreateWindowExW(0,L"STATIC",L"Sound",
+         WS_CHILD|WS_VISIBLE,0,0,80,22,hWnd,
+         reinterpret_cast<HMENU>(108),hInstance,nullptr);
+      aState.hVolumeLabel=CreateWindowExW(0,L"STATIC",L"Volume",
+         WS_CHILD|WS_VISIBLE,0,0,80,22,hWnd,
+         reinterpret_cast<HMENU>(109),hInstance,nullptr);
       aState.hAudioSelect=CreateWindowExW(0,L"COMBOBOX",nullptr,
          WS_CHILD|WS_VISIBLE|WS_VSCROLL|CBS_DROPDOWNLIST,
          0,0,144,220,hWnd,reinterpret_cast<HMENU>(101),hInstance,nullptr);
@@ -1024,9 +1075,30 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
       aState.hAudioStatus=CreateWindowExW(0,L"STATIC",L"Sound off",
          WS_CHILD|WS_VISIBLE|SS_LEFT,0,0,170,21,
          hWnd,reinterpret_cast<HMENU>(103),hInstance,nullptr);
-      if(!aState.hAudioSelect || !aState.hVolumeSlider ||
-         !aState.hAudioStatus)
-         throw std::runtime_error {"Win32 audio controls unavailable"};
+      if(!aState.hGpuLabel || !aState.hGpuSelect ||
+         !aState.hGpuStatus || !aState.hAudioLabel ||
+         !aState.hVolumeLabel || !aState.hAudioSelect ||
+         !aState.hVolumeSlider || !aState.hAudioStatus)
+         throw std::runtime_error {"GPU/audio toolbar controls unavailable"};
+      (void)SendMessageW(aState.hGpuSelect,CB_ADDSTRING,0,
+         reinterpret_cast<LPARAM>(L"Automatic (prefer NVIDIA)"));
+      for(GraphicsAdapter const& aAdapter:aState.vecAdapters)
+         (void)SendMessageW(aState.hGpuSelect,CB_ADDSTRING,0,
+            reinterpret_cast<LPARAM>(aAdapter.strDescription.c_str()));
+      aState.iGpuSelection=0;
+      if(optInitialLuid) {
+         for(std::size_t u=0;u<aState.vecAdapters.size();++u) {
+            LUID const& aLuid=aState.vecAdapters[u].aLuid;
+            if(aLuid.HighPart==optInitialLuid->HighPart &&
+               aLuid.LowPart==optInitialLuid->LowPart) {
+               aState.iGpuSelection=static_cast<int>(u+1);
+               break;
+            }
+         }
+      }
+      (void)SendMessageW(aState.hGpuSelect,CB_SETCURSEL,
+         aState.iGpuSelection,0);
+      SetWindowTextW(aState.hGpuStatus,L"Active D3D12 adapter");
       for(wchar_t const* const szItem:{
          L"Off",L"Neon",L"Arcade",L"Cinematic"
       }) {
@@ -1037,7 +1109,7 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
       (void)SendMessageW(aState.hVolumeSlider,TBM_SETRANGE,TRUE,
          MAKELONG(0,100));
       (void)SendMessageW(aState.hVolumeSlider,TBM_SETPOS,TRUE,55);
-      LayoutAudioControls(hWnd,aState);
+      LayoutControls(hWnd,aState);
       TraceStartup("SHOWCASE|AUDIO|ready|off-by-default");
       TraceStartup("SHOWCASE|CHECK|Jolt-rigid-bodies|PASS|count=12");
       TraceStartup("SHOWCASE|PHASE|desktop-first-frame");
@@ -1053,6 +1125,47 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
             TranslateMessage(&aMessage); DispatchMessageW(&aMessage);
          }
          if(!aState.bRunning)break;
+         if(aState.iGpuPending>=0) {
+            int const iRequested=aState.iGpuPending;
+            aState.iGpuPending=-1;
+            if(iRequested!=aState.iGpuSelection) {
+               std::optional<LUID> optRequested;
+               if(iRequested>0)
+                  optRequested=aState.vecAdapters[
+                     static_cast<std::size_t>(iRequested-1)].aLuid;
+               int const iPrevious=aState.iGpuSelection;
+               std::optional<LUID> optPrevious;
+               if(iPrevious>0)
+                  optPrevious=aState.vecAdapters[
+                     static_cast<std::size_t>(iPrevious-1)].aLuid;
+               pArena.reset();
+               try {
+                  pArena=std::make_unique<D3D12Arena>(
+                     aState.hViewport,theDir/"rift.vs.dxil",
+                     theDir/"rift.ps.dxil",0,optRequested);
+                  aState.iGpuSelection=iRequested;
+                  SetWindowTextW(aState.hGpuStatus,L"GPU switched");
+                  TraceStartup(std::format(
+                     "SHOWCASE|GPU|switch|PASS|adapter={}",
+                     pArena->AdapterName()));
+               }
+               catch(std::exception const& theError) {
+                  TraceStartup(std::format(
+                     "SHOWCASE|GPU|switch|FAIL|{}",theError.what()));
+                  pArena=std::make_unique<D3D12Arena>(
+                     aState.hViewport,theDir/"rift.vs.dxil",
+                     theDir/"rift.ps.dxil",0,optPrevious);
+                  aState.iGpuSelection=iPrevious;
+                  (void)SendMessageW(aState.hGpuSelect,CB_SETCURSEL,
+                     iPrevious,0);
+                  SetWindowTextW(aState.hGpuStatus,
+                     L"GPU unavailable; restored");
+               }
+               arrFrameMs.fill(0.0);
+               flFrameSum=0.0;
+               uFrameCount=0;
+            }
+         }
          auto const theNow=std::chrono::steady_clock::now();
          float const flDelta=std::chrono::duration<float>(
             theNow-theLast).count();
@@ -1074,7 +1187,7 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                      RiftPhysics::Body const& aBody=
                         theBodies[static_cast<std::size_t>(aBodyIndex)];
                      RECT aClient {};
-                     GetClientRect(hWnd,&aClient);
+                     GetClientRect(aState.hViewport,&aClient);
                      auto const aScreen=aState.aCamera.Project(
                         {aBody.flX,aBody.flY,aBody.flZ},
                         static_cast<float>(std::max(1L,aClient.right))/
@@ -1098,7 +1211,7 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
          theLast=theNow;
          if(aState.bPendingShock) {
             RECT aShockRect {};
-            GetClientRect(hWnd,&aShockRect);
+            GetClientRect(aState.hViewport,&aShockRect);
             float const flAspect=static_cast<float>(
                std::max(1L,aShockRect.right-aShockRect.left))/
                static_cast<float>(
@@ -1127,7 +1240,7 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                aShock.flDirectImpulse,aShock.flWaveImpulse));
          }
          RECT aClient {};
-         GetClientRect(hWnd,&aClient);
+         GetClientRect(aState.hViewport,&aClient);
          Constants const aConstants {
             static_cast<float>(flElapsed),aState.flEnergy,
             aState.flPointerX,aState.flPointerY,
@@ -1143,7 +1256,7 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
             aState.aCamera.flTargetZ,aState.flContactFlash
          };
          auto const aFrameBegin=std::chrono::steady_clock::now();
-         theArena.Frame(aConstants);
+         pArena->Frame(aConstants);
          if(uFrameCount==0)
             TraceStartup("SHOWCASE|CHECK|D3D12-first-frame|PASS");
          double const flFrameMs=std::chrono::duration<double,std::milli>(
@@ -1158,9 +1271,10 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                static_cast<double>(std::min(uFrameCount,arrFrameMs.size()));
             std::wstring const strCaption=std::format(
                L"BuildEngine | NEON RIFT ARENA | native D3D12 | "
-               L"Frame avg64 {:.2f} ms | energy {:.1f} | "
+               L"GPU {} | Frame avg64 {:.2f} ms | energy {:.1f} | "
                L"picked {} | wave {} | contact {} | F1 controls",
-               flAverage,aState.flEnergy,aState.iSelectedBody,
+               pArena->AdapterName().c_str(),flAverage,
+               aState.flEnergy,aState.iSelectedBody,
                aState.uLastShockAffected,aState.uLastContacts);
             SetWindowTextW(hWnd,strCaption.c_str());
          }
