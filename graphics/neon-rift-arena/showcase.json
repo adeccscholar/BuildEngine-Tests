@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "showcase",
   "title": "Neon Rift Arena | Native Direct3D 12",
-  "summary": "Native D3D12 gameplay shader observatory with managed DXC Shader Model 6.0, raymarched energy cores, orbital trails and interactive shockwaves.",
+  "summary": "Native D3D12 raymarched gaming scene with managed DXC, explicit NVIDIA/Intel DXGI adapter selection, genuine Jolt 5.7 rigid-body collisions, picking and physical shockwave impulses.",
   "dependencies": [
     {
       "library": "directx-headers",
@@ -23,6 +23,11 @@
       "library": "dxil-validator",
       "version": "1.9.2609",
       "direct": false
+    },
+    {
+      "library": "jolt-physics",
+      "version": "5.7.0",
+      "direct": true
     }
   ],
   "externalDependencies": [
@@ -32,14 +37,20 @@
   "applications": [
     {
       "name": "neon-rift-arena",
-      "summary": "Interactive native D3D12 original shader gaming scene.",
-      "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena.exe",
+      "summary": "Native D3D12 interactive arena, real 12-body Jolt simulation, GPU selection, mouse-picking and impulse shockwaves.",
+      "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena.exe --adapter=nvidia",
       "interactive": true
     },
     {
       "name": "neon-rift-arena-cli",
       "summary": "DXC shader artifact headless acceptance.",
       "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena-cli.exe --verify",
+      "interactive": false
+    },
+    {
+      "name": "neon-rift-arena-cli --verify-physics",
+      "summary": "Headless fixed-step Jolt dynamics and radial shock regression.",
+      "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena-cli.exe --verify-physics",
       "interactive": false
     }
   ]
