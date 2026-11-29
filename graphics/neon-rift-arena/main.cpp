@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Genuine D3D12 command queue, swapchain and procedural HLSL pipeline.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <directx/d3d12.h>
+#include <directx/dxgi1_6.h>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <print>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+template<class T> class ComHandle final {
+   T* pValue {};
+public:
+   ComHandle()=default;
+   ComHandle(ComHandle const&)=delete;
+   ComHandle& operator=(ComHandle const&)=delete;
+   ~ComHandle() { if(pValue) pValue->Release(); }
+   [[nodiscard]] T* Get() const { return pValue; }
+   [[nodiscard]] T** Put() { return &pValue; }
+   [[nodiscard]] T* operator->() const { return pValue; }
+};
+void Check(HRESULT const hr,char const* szStage) {
+   if(FAILED(hr))
+      throw std::runtime_error(std::format("{}: HRESULT 0x{:08X}",
+         szStage,static_cast<unsigned>(hr)));
+}
+[[nodiscard]] std::vector<char> ReadBytes(std::filesystem::path const& thePath) {
+   std::ifstream aFile(thePath,std::ios::binary|std::ios::ate);
+   if(!aFile) throw std::runtime_error("Missing managed DXC shader: "+
+      thePath.string());
+   auto const iSize=aFile.tellg();
+   std::vector<char> vecBytes(static_cast<std::size_t>(iSize));
+   aFile.seekg(0);
+   aFile.read(vecBytes.data(),iSize);
+   if(!aFile)throw std::runtime_error("Cannot read compiled DXIL shader");
+   return vecBytes;
+}
+using FactoryFn=HRESULT (WINAPI*)(UINT,REFIID,void**);
+using DeviceFn=HRESULT (WINAPI*)(IUnknown*,D3D_FEATURE_LEVEL,REFIID,void**);
+using SerializeFn=HRESULT (WINAPI*)(D3D12_ROOT_SIGNATURE_DESC const*,
+   D3D_ROOT_SIGNATURE_VERSION,ID3DBlob**,ID3DBlob**);
+struct Loader final {
+   HMODULE hDxgi {LoadLibraryW(L"dxgi.dll")};
+   HMODULE hD3d12 {LoadLibraryW(L"d3d12.dll")};
+   FactoryFn pFactory {};
+   DeviceFn pDevice {};
+   SerializeFn pSerialize {};
+   Loader() {
+      if(hDxgi) pFactory=reinterpret_cast<FactoryFn>(
+         GetProcAddress(hDxgi,"CreateDXGIFactory2"));
+      if(hD3d12) {
+         pDevice=reinterpret_cast<DeviceFn>(
+            GetProcAddress(hD3d12,"D3D12CreateDevice"));
+         pSerialize=reinterpret_cast<SerializeFn>(
+            GetProcAddress(hD3d12,"D3D12SerializeRootSignature"));
+      }
+      if(!pFactory||!pDevice||!pSerialize)
+         throw std::runtime_error("D3D12/DXGI system runtime unavailable");
+   }
+   ~Loader() {
+      if(hD3d12)FreeLibrary(hD3d12);
+      if(hDxgi)FreeLibrary(hDxgi);
+   }
+};
+struct State {
+   bool bRunning {true};
+   bool bPaused {};
+   float flEnergy {1.0F};
+   float flShock {-100.0F};
+   float flPointerX {};
+   float flPointerY {};
+   unsigned uWidth {1440};
+   unsigned uHeight {900};
+};
+LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
+   LPARAM lParam) {
+   auto* pState=reinterpret_cast<State*>(GetWindowLongPtrW(hWnd,GWLP_USERDATA));
+   if(uMessage==WM_NCCREATE) {
+      auto const* pCreate=reinterpret_cast<CREATESTRUCTW const*>(lParam);
+      SetWindowLongPtrW(hWnd,GWLP_USERDATA,
+         reinterpret_cast<LONG_PTR>(pCreate->lpCreateParams));
+      return DefWindowProcW(hWnd,uMessage,wParam,lParam);
+   }
+   if(uMessage==WM_CLOSE) { DestroyWindow(hWnd);return 0; }
+   if(uMessage==WM_DESTROY) { PostQuitMessage(0);return 0; }
+   if(pState && uMessage==WM_KEYDOWN) {
+      if(wParam==VK_ESCAPE)DestroyWindow(hWnd);
+      if(wParam==VK_SPACE)pState->bPaused=!pState->bPaused;
+      if(wParam==VK_UP)pState->flEnergy=std::min(4.0F,pState->flEnergy+.2F);
+      if(wParam==VK_DOWN)pState->flEnergy=std::max(.2F,pState->flEnergy-.2F);
+      return 0;
+   }
+   if(pState && uMessage==WM_LBUTTONDOWN) {
+      POINT const pt {GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam)};
+      RECT aRect {};
+      GetClientRect(hWnd,&aRect);
+      pState->flPointerX=
+         2.0F*pt.x/std::max(1L,aRect.right-aRect.left)-1.0F;
+      pState->flPointerY=
+         1.0F-2.0F*pt.y/std::max(1L,aRect.bottom-aRect.top);
+      pState->flShock=-1.0F; // updated by main loop to active clock
+      return 0;
+   }
+   return DefWindowProcW(hWnd,uMessage,wParam,lParam);
+}
+struct Constants {
+   float flTime;
+   float flEnergy;
+   float flPointerX;
+   float flPointerY;
+   float flWidth;
+   float flHeight;
+   float flShockTime;
+   float flDetail;
+};
+class D3D12Arena final {
+   static constexpr UINT uBuffers=2;
+   Loader theLoader;
+   ComHandle<IDXGIFactory4> pFactory;
+   ComHandle<ID3D12Device> pDevice;
+   ComHandle<ID3D12CommandQueue> pQueue;
+   ComHandle<IDXGISwapChain3> pSwapchain;
+   ComHandle<ID3D12DescriptorHeap> pRTVHeap;
+   ComHandle<ID3D12CommandAllocator> pAllocator;
+   ComHandle<ID3D12GraphicsCommandList> pList;
+   ComHandle<ID3D12Fence> pFence;
+   ComHandle<ID3D12RootSignature> pRoot;
+   ComHandle<ID3D12PipelineState> pPipeline;
+   std::array<ComHandle<ID3D12Resource>,uBuffers> arrBackBuffers;
+   HANDLE hEvent {};
+   UINT uDescriptorStride {};
+   UINT64 uFenceValue {};
+   UINT uWidth {},uHeight {};
+public:
+   explicit D3D12Arena(HWND hWnd,
+      std::filesystem::path const& theVertex,
+      std::filesystem::path const& thePixel) {
+      RECT aRect {};
+      GetClientRect(hWnd,&aRect);
+      uWidth=std::max(1L,aRect.right-aRect.left);
+      uHeight=std::max(1L,aRect.bottom-aRect.top);
+      Check(theLoader.pFactory(0,__uuidof(IDXGIFactory4),
+         reinterpret_cast<void**>(pFactory.Put())),"DXGI factory");
+      Check(theLoader.pDevice(nullptr,D3D_FEATURE_LEVEL_11_0,
+         __uuidof(ID3D12Device),
+         reinterpret_cast<void**>(pDevice.Put())),"D3D12 hardware device");
+      D3D12_COMMAND_QUEUE_DESC aQueueDesc {};
+      aQueueDesc.Type=D3D12_COMMAND_LIST_TYPE_DIRECT;
+      Check(pDevice->CreateCommandQueue(&aQueueDesc,
+         __uuidof(ID3D12CommandQueue),
+         reinterpret_cast<void**>(pQueue.Put())),"Command queue");
+      DXGI_SWAP_CHAIN_DESC1 aSwap {};
+      aSwap.Width=uWidth;
+      aSwap.Height=uHeight;
+      aSwap.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+      aSwap.SampleDesc.Count=1;
+      aSwap.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
+      aSwap.BufferCount=uBuffers;
+      aSwap.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
+      ComHandle<IDXGISwapChain1> pInitialSwap;
+      Check(pFactory->CreateSwapChainForHwnd(pQueue.Get(),hWnd,&aSwap,
+         nullptr,nullptr,pInitialSwap.Put()),"DXGI swapchain");
+      Check(pInitialSwap->QueryInterface(__uuidof(IDXGISwapChain3),
+         reinterpret_cast<void**>(pSwapchain.Put())),"DXGI swapchain3");
+      D3D12_DESCRIPTOR_HEAP_DESC aHeap {};
+      aHeap.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+      aHeap.NumDescriptors=uBuffers;
+      Check(pDevice->CreateDescriptorHeap(&aHeap,
+         __uuidof(ID3D12DescriptorHeap),
+         reinterpret_cast<void**>(pRTVHeap.Put())),"RTV heap");
+      uDescriptorStride=pDevice->GetDescriptorHandleIncrementSize(
+         D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+      D3D12_CPU_DESCRIPTOR_HANDLE aHandle=
+         pRTVHeap->GetCPUDescriptorHandleForHeapStart();
+      for(UINT i=0;i<uBuffers;++i) {
+         Check(pSwapchain->GetBuffer(i,__uuidof(ID3D12Resource),
+            reinterpret_cast<void**>(arrBackBuffers[i].Put())),"Back buffer");
+         pDevice->CreateRenderTargetView(arrBackBuffers[i].Get(),
+            nullptr,aHandle);
+         aHandle.ptr+=uDescriptorStride;
+      }
+      Check(pDevice->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
+         __uuidof(ID3D12CommandAllocator),
+         reinterpret_cast<void**>(pAllocator.Put())),"Allocator");
+      Check(pDevice->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,
+         pAllocator.Get(),nullptr,__uuidof(ID3D12GraphicsCommandList),
+         reinterpret_cast<void**>(pList.Put())),"Command list");
+      Check(pList->Close(),"Initial close");
+      D3D12_ROOT_PARAMETER aRootParameter {};
+      aRootParameter.ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+      aRootParameter.Constants.ShaderRegister=0;
+      aRootParameter.Constants.Num32BitValues=8;
+      aRootParameter.ShaderVisibility=D3D12_SHADER_VISIBILITY_PIXEL;
+      D3D12_ROOT_SIGNATURE_DESC aRootDesc {};
+      aRootDesc.NumParameters=1;
+      aRootDesc.pParameters=&aRootParameter;
+      aRootDesc.Flags=D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+      ComHandle<ID3DBlob> pSerialized,pErrors;
+      Check(theLoader.pSerialize(&aRootDesc,D3D_ROOT_SIGNATURE_VERSION_1,
+         pSerialized.Put(),pErrors.Put()),"Root signature serialization");
+      Check(pDevice->CreateRootSignature(0,pSerialized->GetBufferPointer(),
+         pSerialized->GetBufferSize(),__uuidof(ID3D12RootSignature),
+         reinterpret_cast<void**>(pRoot.Put())),"Root signature");
+      auto const vecVS=ReadBytes(theVertex);
+      auto const vecPS=ReadBytes(thePixel);
+      D3D12_GRAPHICS_PIPELINE_STATE_DESC aPipeline {};
+      aPipeline.pRootSignature=pRoot.Get();
+      aPipeline.VS={vecVS.data(),vecVS.size()};
+      aPipeline.PS={vecPS.data(),vecPS.size()};
+      aPipeline.BlendState.AlphaToCoverageEnable=FALSE;
+      aPipeline.BlendState.IndependentBlendEnable=FALSE;
+      for(auto& rt:aPipeline.BlendState.RenderTarget) {
+         rt.RenderTargetWriteMask=D3D12_COLOR_WRITE_ENABLE_ALL;
+      }
+      aPipeline.SampleMask=UINT_MAX;
+      aPipeline.RasterizerState.FillMode=D3D12_FILL_MODE_SOLID;
+      aPipeline.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;
+      aPipeline.RasterizerState.DepthClipEnable=TRUE;
+      aPipeline.DepthStencilState.DepthEnable=FALSE;
+      aPipeline.DepthStencilState.StencilEnable=FALSE;
+      aPipeline.PrimitiveTopologyType=D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+      aPipeline.NumRenderTargets=1;
+      aPipeline.RTVFormats[0]=DXGI_FORMAT_R8G8B8A8_UNORM;
+      aPipeline.SampleDesc.Count=1;
+      Check(pDevice->CreateGraphicsPipelineState(&aPipeline,
+         __uuidof(ID3D12PipelineState),
+         reinterpret_cast<void**>(pPipeline.Put())),"Graphics PSO");
+      Check(pDevice->CreateFence(0,D3D12_FENCE_FLAG_NONE,
+         __uuidof(ID3D12Fence),
+         reinterpret_cast<void**>(pFence.Put())),"Fence");
+      hEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+      if(!hEvent)throw std::runtime_error("Fence event allocation failed");
+   }
+   D3D12Arena(D3D12Arena const&)=delete;
+   D3D12Arena& operator=(D3D12Arena const&)=delete;
+   ~D3D12Arena() {
+      if(pQueue.Get()&&pFence.Get()&&hEvent) {
+         (void)pQueue->Signal(pFence.Get(),++uFenceValue);
+         (void)pFence->SetEventOnCompletion(uFenceValue,hEvent);
+         (void)WaitForSingleObject(hEvent,1000);
+      }
+      if(hEvent)CloseHandle(hEvent);
+   }
+   void Frame(Constants const& aConstants) {
+      UINT const uIndex=pSwapchain->GetCurrentBackBufferIndex();
+      Check(pAllocator->Reset(),"Allocator reset");
+      Check(pList->Reset(pAllocator.Get(),pPipeline.Get()),"Command reset");
+      D3D12_RESOURCE_BARRIER aBarrier {};
+      aBarrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+      aBarrier.Transition.pResource=arrBackBuffers[uIndex].Get();
+      aBarrier.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+      aBarrier.Transition.StateBefore=D3D12_RESOURCE_STATE_PRESENT;
+      aBarrier.Transition.StateAfter=D3D12_RESOURCE_STATE_RENDER_TARGET;
+      pList->ResourceBarrier(1,&aBarrier);
+      D3D12_CPU_DESCRIPTOR_HANDLE aRTV=
+         pRTVHeap->GetCPUDescriptorHandleForHeapStart();
+      aRTV.ptr+=uIndex*uDescriptorStride;
+      constexpr float arrClear[4] {0.003F,0.008F,0.022F,1.0F};
+      pList->ClearRenderTargetView(aRTV,arrClear,0,nullptr);
+      pList->OMSetRenderTargets(1,&aRTV,FALSE,nullptr);
+      D3D12_VIEWPORT aViewport {0,0,static_cast<float>(uWidth),
+         static_cast<float>(uHeight),0,1};
+      D3D12_RECT aScissor {0,0,static_cast<LONG>(uWidth),
+         static_cast<LONG>(uHeight)};
+      pList->RSSetViewports(1,&aViewport);
+      pList->RSSetScissorRects(1,&aScissor);
+      pList->SetGraphicsRootSignature(pRoot.Get());
+      pList->SetGraphicsRoot32BitConstants(0,8,&aConstants,0);
+      pList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      pList->DrawInstanced(3,1,0,0);
+      aBarrier.Transition.StateBefore=D3D12_RESOURCE_STATE_RENDER_TARGET;
+      aBarrier.Transition.StateAfter=D3D12_RESOURCE_STATE_PRESENT;
+      pList->ResourceBarrier(1,&aBarrier);
+      Check(pList->Close(),"Command close");
+      ID3D12CommandList* arrLists[] {pList.Get()};
+      pQueue->ExecuteCommandLists(1,arrLists);
+      Check(pSwapchain->Present(1,0),"Present");
+      Check(pQueue->Signal(pFence.Get(),++uFenceValue),"GPU signal");
+      if(pFence->GetCompletedValue()<uFenceValue) {
+         Check(pFence->SetEventOnCompletion(uFenceValue,hEvent),"Fence wait");
+         if(WaitForSingleObject(hEvent,5000)!=WAIT_OBJECT_0)
+            throw std::runtime_error("GPU frame fence timed out");
+      }
+   }
+};
+[[nodiscard]] int VerifyShaders(std::filesystem::path const& theDir) {
+   try {
+      auto const vecVertex=ReadBytes(theDir/"rift.vs.dxil");
+      auto const vecPixel=ReadBytes(theDir/"rift.ps.dxil");
+      if(vecVertex.empty()||vecPixel.empty())return 2;
+      std::printf("SHOWCASE|CHECK|dxc-shader-artifacts|PASS|vs=%zu|ps=%zu\n",
+         vecVertex.size(),vecPixel.size());
+      std::puts("SHOWCASE|RESULT|PASS");
+      return 0;
+   }
+   catch(std::exception const& theError) {
+      std::printf("SHOWCASE|CHECK|dxc-shader-artifacts|FAIL|%s\n",
+         theError.what());
+      std::puts("SHOWCASE|RESULT|FAIL");
+      return 1;
+   }
+}
+}
+int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
+   try {
+      State aState;
+      WNDCLASSW aClass {};
+      aClass.lpfnWndProc=WindowProc;
+      aClass.hInstance=hInstance;
+      aClass.lpszClassName=L"BuildEngineNeonRiftArena";
+      aClass.hCursor=LoadCursor(nullptr,IDC_CROSS);
+      if(!RegisterClassW(&aClass))return 2;
+      HWND hWnd=CreateWindowExW(0,aClass.lpszClassName,
+         L"BuildEngine | NEON RIFT ARENA | D3D12",
+         WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,
+         static_cast<int>(aState.uWidth),static_cast<int>(aState.uHeight),
+         nullptr,nullptr,hInstance,&aState);
+      if(!hWnd)return 3;
+      wchar_t wszExe[MAX_PATH] {};
+      GetModuleFileNameW(nullptr,wszExe,MAX_PATH);
+      std::filesystem::path const theDir=
+         std::filesystem::path(wszExe).parent_path();
+      D3D12Arena theArena {hWnd,theDir/"rift.vs.dxil",
+         theDir/"rift.ps.dxil"};
+      auto theLast=std::chrono::steady_clock::now();
+      double flElapsed=0;
+      MSG aMessage {};
+      while(aState.bRunning) {
+         while(PeekMessageW(&aMessage,nullptr,0,0,PM_REMOVE)) {
+            if(aMessage.message==WM_QUIT) {aState.bRunning=false;break;}
+            TranslateMessage(&aMessage); DispatchMessageW(&aMessage);
+         }
+         if(!aState.bRunning)break;
+         auto const theNow=std::chrono::steady_clock::now();
+         if(!aState.bPaused)
+            flElapsed+=std::chrono::duration<double>(theNow-theLast).count();
+         theLast=theNow;
+         if(aState.flShock<0) aState.flShock=static_cast<float>(flElapsed);
+         RECT aClient {};
+         GetClientRect(hWnd,&aClient);
+         Constants const aConstants {
+            static_cast<float>(flElapsed),aState.flEnergy,
+            aState.flPointerX,aState.flPointerY,
+            static_cast<float>(aClient.right),
+            static_cast<float>(aClient.bottom),
+            aState.flShock,1.0F
+         };
+         theArena.Frame(aConstants);
+      }
+      return 0;
+   }
+   catch(std::exception const& theError) {
+      MessageBoxA(nullptr,theError.what(),"Neon Rift Arena - D3D12",
+         MB_OK|MB_ICONERROR);
+      return 1;
+   }
+}
+int main(int iArgc,char** pArgv) {
+   wchar_t wszExe[MAX_PATH] {};
+   GetModuleFileNameW(nullptr,wszExe,MAX_PATH);
+   auto const theDir=std::filesystem::path(wszExe).parent_path();
+   if(iArgc>1&&std::string_view(pArgv[1])=="--verify")
+      return VerifyShaders(theDir);
+   std::puts("Usage: neon-rift-arena-cli --verify");
+   return 2;
+}
