@@ -326,25 +326,24 @@ struct SceneFrame final {
       Scene::QuantumGyroid,Scene::SeismicRift
    }) {
       try {
-         FieldSnapshot const aSnapshot=MakeField(iResolution,theScene,0.5);
+         SceneFrame const aFrame=
+            MakeSceneFrame(iResolution,theScene,0.5,0.52);
          double arrRange[2] {};
-         aSnapshot.pImage->GetScalarRange(arrRange);
-         vtkNew<vtkFlyingEdges3D> pSurface;
-         pSurface->SetInputData(aSnapshot.pImage);
-         pSurface->SetValue(0,0.52);
-         pSurface->Update();
-         vtkIdType const iTriangles=
-            pSurface->GetOutput()->GetNumberOfPolys();
+         aFrame.aField.pImage->GetScalarRange(arrRange);
+         vtkIdType const iTriangles=aFrame.iTriangles;
+         vtkIdType const iFlowCells=aFrame.iStreamCells;
          bool const bPassed=std::isfinite(arrRange[0])&&
             std::isfinite(arrRange[1])&&
             arrRange[0]>=0.0&&arrRange[1]<=1.0&&
-            arrRange[0]<0.42&&arrRange[1]>0.62&&iTriangles>100;
+            arrRange[0]<0.42&&arrRange[1]>0.62&&
+            iTriangles>100&&iFlowCells>20;
          std::println(
             "VTK|SCENE|{}|{}|range={:.4f}..{:.4f}|triangles={}|"
-            "field_ms={:.3f}",
+            "stream_cells={}|field_ms={:.3f}|filters_ms={:.3f}",
             arrSceneSlugs[static_cast<std::size_t>(theScene)],
             bPassed?"PASS":"FAIL",arrRange[0],arrRange[1],
-            iTriangles,aSnapshot.flGenerationMs);
+            iTriangles,iFlowCells,aFrame.aField.flGenerationMs,
+            aFrame.flPipelineMs);
          bValid=bValid&&bPassed;
       }
       catch(std::exception const& theError) {
