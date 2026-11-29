@@ -293,8 +293,7 @@ namespace {
    */
    int Visualize(Options const& theOptions) {
       return vtkstudio::VisualizeTheater(
-         theOptions.iResolution,theOptions.strScreenshot,
-         theOptions.strGraphicsDriver,theOptions.strGraphicsAdapter);
+         theOptions.iResolution,theOptions.strScreenshot);
    }
 
 }
