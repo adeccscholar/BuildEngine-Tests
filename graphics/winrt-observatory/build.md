@@ -11,7 +11,9 @@ cmake --install ../build/Test/winrt-observatory/Release/cmake
 ..\build\Test\winrt-observatory\Release\winrt-observatory-cli.exe --verify
 ```
 
-The GUI shows live COM/WinRT metadata. Press **R** to repeat probes.
+The GUI shows live COM/WinRT metadata. Press **F5** to repeat all probes. Inspect a chosen class in the
+editable ComboBox, press HSTRING for the length-aware string roundtrip,
+or use Copy report to copy actual runtime results. F1 shows help.
 The CLI is the headless test and prints unambiguous failure information.
 
 Package roots are resolved exclusively through the active BuildEngine XML.
@@ -25,3 +27,17 @@ compile alone does not certify WinRT behavior. No Windows Runtime
 capability or packaged-application identity is assumed.
 
 **[not verified]** Build, CTest, GUI and server acceptance are pending.
+
+## Completion acceptance (29 November 2026)
+
+The GUI and CLI now have separate compile-time entry behavior and
+link the native Windows common-controls library `comctl32`.
+Run the configure step after syncing main, because target compile
+definitions and link dependencies changed. Verify the GUI window
+actually opens rather than immediately exiting through the CLI
+entry point. Confirm the ListView, detail editor, dropdown, status
+bar, HSTRING button, copy operation, F1 and F5.
+
+**[not verified]** The native BCC64X build and actual Windows Runtime
+class activations are pending user-side runs. Do not mark the showcase
+PASS from code review alone.
