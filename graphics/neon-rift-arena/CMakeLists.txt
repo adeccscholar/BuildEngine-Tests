@@ -7,6 +7,7 @@ adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
 adecc_package_current_root(DIRECTXMATH_PACKAGE directxmath)
 adecc_package_current_root(DXC_PACKAGE dxc)
 adecc_package_current_root(JOLT_PACKAGE jolt-physics)
+adecc_package_current_root(MINIAUDIO_PACKAGE miniaudio)
 adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
 # Reuse DXC Shader Foundry's native IDxcCompiler3 API contract, rather
 # than introducing a second patched dxc.exe command-line loader.
@@ -66,8 +67,10 @@ function(ConfigureNeonRift target)
    target_include_directories(${target} PRIVATE
       "${DIRECTX_HEADERS_PACKAGE}/include"
       "${DIRECTXMATH_PACKAGE}/include"
-      "${JOLT_PACKAGE}/include")
+      "${JOLT_PACKAGE}/include"
+      "${MINIAUDIO_PACKAGE}/include")
    target_compile_definitions(${target} PRIVATE
+      MA_NO_DECODING MA_NO_ENCODING
       JPH_SHARED_LIBRARY JPH_OBJECT_LAYER_BITS=16 JPH_OBJECT_STREAM
       JPH_DEBUG_RENDERER JPH_PROFILE_ENABLED JPH_USE_SSE4_1 JPH_USE_SSE4_2
       JPH_USE_AVX JPH_USE_AVX2 JPH_USE_LZCNT JPH_USE_TZCNT JPH_USE_F16C
@@ -80,7 +83,7 @@ function(ConfigureNeonRift target)
    # These are Clang -m switches, not MSVC /arch flags.
    target_compile_options(${target} PRIVATE
       -msse4.2 -mavx2 -mf16c -mfma -mlzcnt -mbmi -mbmi2)
-   target_link_libraries(${target} PRIVATE user32 gdi32 "${_jolt_lib}")
+   target_link_libraries(${target} PRIVATE user32 gdi32 winmm ole32 comctl32 "${_jolt_lib}")
    add_dependencies(${target} neon-rift-shaders)
    add_custom_command(TARGET ${target} POST_BUILD
       COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -91,18 +94,25 @@ function(ConfigureNeonRift target)
    adecc_test_install(${target} RUNTIME_CLOSURE
       PACKAGE_ROOTS "${DIRECTX_HEADERS_PACKAGE}" "${DIRECTXMATH_PACKAGE}"
          "${DXC_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}" "${JOLT_PACKAGE}"
+         "${MINIAUDIO_PACKAGE}"
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
          libwinpthread-1-370.dll)
 endfunction()
-add_executable(neon-rift-arena WIN32 main.cpp RiftPhysics.cpp RiftPhysics.h)
+add_executable(neon-rift-arena WIN32 main.cpp RiftPhysics.cpp RiftPhysics.h
+   RiftAudio.cpp RiftAudio.h)
 target_link_options(neon-rift-arena PRIVATE "-Wl,--subsystem,windows")
 ConfigureNeonRift(neon-rift-arena)
-add_executable(neon-rift-arena-cli main.cpp RiftPhysics.cpp RiftPhysics.h)
+add_executable(neon-rift-arena-cli main.cpp RiftPhysics.cpp RiftPhysics.h
+   RiftAudio.cpp RiftAudio.h)
 target_compile_definitions(neon-rift-arena-cli PRIVATE ADECC_NEON_RIFT_CLI=1)
 ConfigureNeonRift(neon-rift-arena-cli)
 install(FILES "${_shaders}/rift.vs.dxil" "${_shaders}/rift.ps.dxil"
    DESTINATION ".")
 if(BUILD_TESTING)
+   add_test(NAME NeonRiftAudio
+      COMMAND "$<TARGET_FILE:neon-rift-arena-cli>" --verify-audio)
+   set_tests_properties(NeonRiftAudio PROPERTIES
+      LABELS "native;audio;miniaudio;headless;showcase" TIMEOUT 30)
    add_test(NAME NeonRiftPhysics
       COMMAND "$<TARGET_FILE:neon-rift-arena-cli>" --verify-physics)
    set_tests_properties(NeonRiftPhysics PROPERTIES
