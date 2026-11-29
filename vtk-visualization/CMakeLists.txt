@@ -12,7 +12,7 @@ foreach(_id IN ITEMS vtk onetbb llvm-openmp opengl)
    adecc_package_current_root("${_key}_PACKAGE" "${_id}")
 endforeach()
 option(VTK_ENABLE_MANAGED_MESA
-   "Stage the active BuildEngine Mesa/D3D12/Zink runtime with VTK (desktop acceptance)" OFF)
+   "Stage the active BuildEngine Mesa/D3D12/Zink runtime with VTK (desktop acceptance)" ON)
 if(VTK_ENABLE_MANAGED_MESA)
    adecc_package_current_root(DIRECTX_HEADERS_PACKAGE directx-headers)
    adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
@@ -41,7 +41,7 @@ find_package(VTK 9.7.2 EXACT CONFIG REQUIRED COMPONENTS
    IOImage ImagingCore RenderingCore RenderingOpenGL2 RenderingFreeType
    RenderingVolume RenderingVolumeOpenGL2 RenderingAnnotation InteractionStyle
    InteractionWidgets RenderingContext2D)
-add_executable(vtk-visualization main.cpp VTKScenes.h VTKTheater.h)
+add_executable(vtk-visualization main.cpp VTKScenes.h VTKTheater.h VTKBackendSelector.h)
 set_target_properties(vtk-visualization PROPERTIES
    CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
    CXX_SCAN_FOR_MODULES OFF)
