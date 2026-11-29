@@ -82,3 +82,34 @@ any managed Mesa acceptance to its separate install root.
 
 **[not verified]** Native source compilation, expanded VTK package,
 rendering and performance must be verified with BCC64X and CTest.
+
+
+## Win32 fullscreen fix (29 November 2026)
+
+VTK 9.7.2's mapped-window `vtkWin32OpenGLRenderWindow::SetFullScreen()`
+calls `WindowRemap()`, finalizing and recreating the OpenGL context
+and HWND. The previous showcase performed this operation inside a
+KeyPressEvent callback and immediately rendered again, risking a
+stuck Win32 interactor. The fullscreen transition now uses native
+borderless styles on the *same* VTK HWND via `SetWindowLongPtrW`
+and `SetWindowPos`, without destroying the graphics context.
+The active monitor's true `rcMonitor` bounds determine the
+fullscreen rectangle; the saved normal `WINDOWPLACEMENT` and
+window styles are restored on F11 or Esc. The initial normal window
+fits 88% of the primary monitor's `rcWork`, capped at 1800x980.
+
+Key callbacks now only set pending flags, and the TimerEvent
+performs the state change before drawing. A second Render() is
+never invoked synchronously inside KeyPressEvent.
+
+### Interactive acceptance
+
+1. Check the initial title and entire window fit the desktop.
+2. Press F11, then F11 again, verifying normal placement restores.
+3. Enter fullscreen again; Esc must exit it.
+4. Move the window to another monitor; repeat F11 / Esc.
+5. Verify the four scenes, camera trackball and keyboard controls
+   continue to work across the transitions.
+
+**[not verified]** BCC64X build, Windows monitor transitions and
+driver behavior require testing on the native development machine.
