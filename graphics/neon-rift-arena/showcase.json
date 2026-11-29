@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "kind": "showcase",
+  "title": "Neon Rift Arena | Native Direct3D 12",
+  "summary": "Native D3D12 gameplay shader observatory with managed DXC Shader Model 6.0, raymarched energy cores, orbital trails and interactive shockwaves.",
+  "dependencies": [
+    {
+      "library": "directx-headers",
+      "version": "1.619.1",
+      "direct": true
+    },
+    {
+      "library": "directxmath",
+      "version": "3.21",
+      "direct": true
+    },
+    {
+      "library": "dxc",
+      "version": "1.9.2609",
+      "direct": true
+    },
+    {
+      "library": "dxil-validator",
+      "version": "1.9.2609",
+      "direct": false
+    }
+  ],
+  "externalDependencies": [
+    "OS native D3D12/DXGI and working D3D12 GPU/display driver"
+  ],
+  "status": "not-verified",
+  "applications": [
+    {
+      "name": "neon-rift-arena",
+      "summary": "Interactive native D3D12 original shader gaming scene.",
+      "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena.exe",
+      "interactive": true
+    },
+    {
+      "name": "neon-rift-arena-cli",
+      "summary": "DXC shader artifact headless acceptance.",
+      "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena-cli.exe --verify",
+      "interactive": false
+    }
+  ]
+}
