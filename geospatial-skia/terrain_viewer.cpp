@@ -105,9 +105,9 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
    bool bSettingsOpen=true;
    bool bRunning=true;
    bool bPendingChange=false;
-   float flYaw=.22F;
-   float flPitch=.58F;
-   float flDistance=26.0F;
+   float flYaw=-.31F;
+   float flPitch=.78F;
+   float flDistance=21.0F;
    float flPanX {},flPanY {};
    int iHardwareScale=0;
    constexpr std::array<float,3> arrScale {1.0F,1.5F,2.0F};
@@ -145,7 +145,7 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
       ImGuiIO const& theIO=ImGui::GetIO();
       float const flW=std::max(1.0F,theIO.DisplaySize.x);
       float const flH=std::max(1.0F,theIO.DisplaySize.y);
-      constexpr float flToolbar=54.0F;
+      constexpr float flToolbar=66.0F;
       constexpr float flMargin=10.0F;
       constexpr float flGutter=8.0F;
       float const flSidebar=bSettingsOpen?
@@ -168,9 +168,13 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
       ImGui::PopStyleVar();
       ImDrawList* const pDraw=ImGui::GetWindowDrawList();
       pDraw->AddRectFilled({0.0F,0.0F},{flW,flToolbar},
-         IM_COL32(6,20,39,255));
-      pDraw->AddText({20.0F,18.0F},IM_COL32(109,234,235,255),
-         "GEOSPATIAL / DENSITY OBSERVATORY");
+         IM_COL32(4,20,37,255));
+      pDraw->AddLine({0.0F,flToolbar-2.0F},
+         {flW,flToolbar-2.0F},IM_COL32(0,204,231,164),1.5F);
+      pDraw->AddText({20.0F,14.0F},IM_COL32(116,239,250,255),
+         "BuildEngine   /   GEOSPATIAL DENSITY OBSERVATORY");
+      pDraw->AddText({20.0F,39.0F},IM_COL32(124,159,184,255),
+         "SCIENTIFIC DENSITY FIELD  |  GPU HEIGHT SURFACE");
       ImGui::SetCursorScreenPos({flW-58.0F,8.0F});
       if(ImGui::InvisibleButton("##geospatial-settings-toggle",{46.0F,36.0F}))
          bSettingsOpen=!bSettingsOpen;
@@ -235,6 +239,30 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
          pDraw->AddText({aOrigin.x+26.0F,aOrigin.y+28.0F},
             IM_COL32(196,228,238,255),
             "Preparing Gaussian-smoothed density with oneTBB / OpenMP...");
+      }
+      // The legend reports unitless normalized density, never elevation.
+      if(pDisplayed) {
+         ImVec2 const legendMin {aOrigin.x+22.0F,aOrigin.y+74.0F};
+         ImVec2 const legendMax {legendMin.x+13.0F,legendMin.y+136.0F};
+         for(int i=0;i<68;++i) {
+            float const t=static_cast<float>(i)/67.0F;
+            ImU32 color=IM_COL32(4,114,149,245);
+            if(t>0.75F)
+               color=IM_COL32(252,193,98,245);
+            else if(t>0.35F)
+               color=IM_COL32(16,210,209,245);
+            float const y0=legendMin.y+(1.0F-t)*136.0F;
+            pDraw->AddRectFilled({legendMin.x,y0},
+               {legendMax.x,y0+2.4F},color);
+         }
+         pDraw->AddText({legendMin.x,legendMin.y-22.0F},
+            IM_COL32(225,242,250,255),"NORMALIZED DENSITY");
+         pDraw->AddText({legendMax.x+8.0F,legendMin.y-4.0F},
+            IM_COL32(214,227,237,255),"1.00");
+         pDraw->AddText({legendMax.x+8.0F,legendMin.y+62.0F},
+            IM_COL32(214,227,237,255),"0.50");
+         pDraw->AddText({legendMax.x+8.0F,legendMax.y-12.0F},
+            IM_COL32(214,227,237,255),"0.00");
       }
       pDraw->AddRectFilled({aOrigin.x+10.0F,aEnd.y-35.0F},
          {std::min(aOrigin.x+610.0F,aEnd.x-3.0F),aEnd.y-7.0F},
@@ -319,6 +347,10 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
             ImGui::TextWrapped("Input processing error: %s",strError.c_str());
 
          ImGui::SeparatorText("3D GRAPHICS EFFECTS");
+         ImGui::Checkbox("Geospatial grid",&theAppearance.bGrid);
+         ImGui::Checkbox("Density sample glow",&theAppearance.bSamples);
+         ImGui::Checkbox("Luminous highlights",&theAppearance.bGlow);
+         ImGui::TextDisabled("Samples show mesh densities, not individual addresses.");
          ImGui::Combo("Height palette",&theAppearance.iPalette,
             arrPalettes.data(),static_cast<int>(arrPalettes.size()));
          ImGui::SliderFloat("Visual height",&theAppearance.flElevation,
@@ -347,7 +379,7 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
          ImGui::SliderFloat("Pitch",&flPitch,.05F,1.48F);
          ImGui::SliderFloat("Distance",&flDistance,9.0F,95.0F);
          if(ImGui::Button("Reset camera")) {
-            flYaw=.22F;flPitch=.58F;flDistance=26.0F;
+            flYaw=-.31F;flPitch=.78F;flDistance=21.0F;
             flPanX=flPanY=0;
          }
          if(bSoftpipe)
