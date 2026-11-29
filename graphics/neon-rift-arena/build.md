@@ -165,3 +165,23 @@ unchanged.
 D3D12 rendering still require BCC64X/Windows execution. The existing
 DXC Shader Foundry is evidence for the API approach, not proof that the
 new target has already passed.
+
+## DXGI SDK header correction (29 November 2026)
+
+The managed DXC COM stage successfully compiled both shaders:
+`VSMain/vs_6_0` produced 3,048 bytes and `PSMain/ps_6_0` produced
+10,440 bytes. Subsequent BCC64X compilation failed because
+`<directx/dxgi1_6.h>` does not exist in the managed
+`directx-headers@1.619.1/include` namespace.
+
+The D3D12 interfaces remain included from
+`<directx/d3d12.h>` in the pinned BuildEngine package.
+DXGI interfaces now use `<dxgi1_4.h>` from the
+Embarcadero-managed SDK include path already supplied by the
+BCC64X toolchain. The application uses `IDXGIFactory4`,
+`IDXGISwapChain3` and DXGI 1.4-compatible flip swapchain APIs,
+so no DXGI 1.6 header is necessary. No Windows Kits, Visual Studio,
+PATH lookup or copied SDK headers are introduced.
+
+**[not verified]** Header availability and subsequent native BCC64X
+compilation still require execution on the target host.
