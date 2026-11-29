@@ -62,3 +62,42 @@ native screenshot.
 native GPU image, driver compatibility, fidelity and frame performance
 have not been validated in this session. The earlier cinematic
 GeoSpatial mockup is not a screenshot of this program.
+
+## Native NVIDIA adapter selection and interactive Jolt collisions
+
+A native DXGI enumeration now selects the actual D3D12 hardware
+adapter. Automatic selection **prefers NVIDIA** (PCI vendor `0x10DE`),
+but falls back to the first other non-software adapter when NVIDIA is
+not present. Explicit `--adapter=nvidia` and `--adapter=intel` requests
+are strict and fail rather than silently rendering on another GPU.
+The selected adapter name, vendor and device IDs are written to
+`neon-rift-arena-diagnostic.log`. Actual adapter use should be
+confirmed from this record, not inferred from the machine's GPU list.
+
+The 12 original shader-only orbiting points have been replaced by 12
+**real Jolt Physics 5.7 dynamic spheres**. A fixed 120 Hz simulation
+computes their positions, 3D sphere contacts, velocities and impulses;
+the native D3D12 HLSL pixel shader receives the live world-space
+positions/radii using 56 inline 32-bit root constants. The GPU draws
+analytic ray/sphere intersections, highlights the selected object and
+keeps the original energy torus and cinematic shock ring.
+
+Clicking a sphere uses a ray from the actual HLSL camera to select
+its real collision volume; clicking elsewhere uses the ray's local
+z=0 plane intersection. Either interaction applies a real radial
+impulse with distance attenuation to nearby bodies, so effects on
+other spheres arise from the Jolt solver rather than predefined
+shader trajectories. The caption shows the most recently selected
+body and the number affected by the impulse.
+
+The solver uses the same release DLL and ABI flags as the existing
+`neon-physics-arena/JoltDifferential.cpp` test. The fixed-step
+simulation uses the Jolt single-threaded job adapter; no additional
+thread pool or external physics distribution is introduced.
+The display is intentionally still single-threaded; this change
+does not claim oneTBB-based parallel physics, GPU compute physics
+or physically simulated energy-torus contacts.
+
+**[not verified]** Native Jolt linkage, live GPU adapter selection,
+shader constants, correct 3D picking, collisions and visual appearance
+require execution and screenshot capture on the BCC64X Windows host.
