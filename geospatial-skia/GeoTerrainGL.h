@@ -105,10 +105,6 @@ class GeoTerrainGL final {
       int const iH=std::clamp(iNewHeight,1,4096);
       if(iW==iWidth && iH==iHeight)
          return;
-      if(uPostProgram)glDeleteProgram(uPostProgram);
-      if(uPostVAO)glDeleteVertexArrays(1,&uPostVAO);
-      if(uPostFramebuffer)glDeleteFramebuffers(1,&uPostFramebuffer);
-      if(uPostTexture)glDeleteTextures(1,&uPostTexture);
       if(uDepth)glDeleteRenderbuffers(1,&uDepth);
       if(uTexture)glDeleteTextures(1,&uTexture);
       if(uFramebuffer)glDeleteFramebuffers(1,&uFramebuffer);
@@ -390,6 +386,10 @@ void main() {
 
    /** \brief Frees framebuffer, mesh buffers and program on the owning context. */
    ~GeoTerrainGL() {
+      if(uPostProgram)glDeleteProgram(uPostProgram);
+      if(uPostVAO)glDeleteVertexArrays(1,&uPostVAO);
+      if(uPostFramebuffer)glDeleteFramebuffers(1,&uPostFramebuffer);
+      if(uPostTexture)glDeleteTextures(1,&uPostTexture);
       if(uDepth)glDeleteRenderbuffers(1,&uDepth);
       if(uTexture)glDeleteTextures(1,&uTexture);
       if(uFramebuffer)glDeleteFramebuffers(1,&uFramebuffer);
