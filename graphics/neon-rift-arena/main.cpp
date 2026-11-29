@@ -8,6 +8,8 @@
 #include <directx/d3d12.h>
 #include <dxgi1_4.h>
 #include "RiftPhysics.h"
+#include "RiftAudio.h"
+#include <commctrl.h>
 #include "RiftCamera.h"
 #include <array>
 #include <algorithm>
@@ -171,6 +173,10 @@ struct Loader final {
    }
 };
 struct State {
+   RiftAudio* pAudio {};
+   HWND hAudioSelect {};
+   HWND hVolumeSlider {};
+   HWND hAudioStatus {};
    bool bRunning {true};
    bool bPaused {};
    bool bFullscreen {};
@@ -185,6 +191,7 @@ struct State {
    unsigned uLastContacts {};
    int iLastContactBody {-1};
    float flContactFlash {};
+   float flLastContactAudio {-1.0F};
    RECT aWindowRect {};
    LONG_PTR iWindowStyle {};
    float flEnergy {1.0F};
@@ -194,6 +201,16 @@ struct State {
    unsigned uWidth {1440};
    unsigned uHeight {900};
 };
+void LayoutAudioControls(HWND hWnd,State const& aState) noexcept {
+   if(!aState.hAudioSelect)
+      return;
+   RECT aClient {};
+   GetClientRect(hWnd,&aClient);
+   int const iX=std::max(8L,aClient.right-490L);
+   MoveWindow(aState.hAudioSelect,iX,10,144,220,TRUE);
+   MoveWindow(aState.hVolumeSlider,iX+154,10,148,30,TRUE);
+   MoveWindow(aState.hAudioStatus,iX+305,14,170,21,TRUE);
+}
 LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
    LPARAM lParam) {
    auto* pState=reinterpret_cast<State*>(GetWindowLongPtrW(hWnd,GWLP_USERDATA));
@@ -205,6 +222,40 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
    }
    if(uMessage==WM_CLOSE) { DestroyWindow(hWnd);return 0; }
    if(uMessage==WM_DESTROY) { PostQuitMessage(0);return 0; }
+   if(pState && uMessage==WM_SIZE) {
+      LayoutAudioControls(hWnd,*pState);
+      return 0;
+   }
+   if(pState && uMessage==WM_COMMAND &&
+      reinterpret_cast<HWND>(lParam)==pState->hAudioSelect &&
+      HIWORD(wParam)==CBN_SELCHANGE) {
+      int const iSelection=static_cast<int>(
+         SendMessageW(pState->hAudioSelect,CB_GETCURSEL,0,0));
+      if(iSelection<0 || iSelection>3)
+         return 0;
+      bool const bEnabled=pState->pAudio->SelectProfile(
+         static_cast<RiftAudio::Profile>(iSelection));
+      if(!bEnabled) {
+         (void)SendMessageW(pState->hAudioSelect,CB_SETCURSEL,0,0);
+         SetWindowTextW(pState->hAudioStatus,L"Audio device unavailable");
+         TraceStartup("SHOWCASE|AUDIO|device|FAIL|selection-reset");
+      }
+      else {
+         SetWindowTextW(pState->hAudioStatus,
+            iSelection==0?L"Sound off":L"Sound enabled");
+         TraceStartup(std::format(
+            "SHOWCASE|AUDIO|profile|{}|volume={}",
+            iSelection,pState->pAudio->Volume()));
+      }
+      return 0;
+   }
+   if(pState && uMessage==WM_HSCROLL &&
+      reinterpret_cast<HWND>(lParam)==pState->hVolumeSlider) {
+      int const iVolume=static_cast<int>(
+         SendMessageW(pState->hVolumeSlider,TBM_GETPOS,0,0));
+      pState->pAudio->SetVolume(iVolume);
+      return 0;
+   }
    if(pState && uMessage==WM_KEYDOWN) {
       if(wParam==VK_ESCAPE)DestroyWindow(hWnd);
       if(wParam==VK_F1)
@@ -215,6 +266,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
             L"Left drag: orbit camera  Right drag: pan\n"
             L"Mouse wheel: zoom  C: reset camera\n"
             L"Up/Down: energy  Space: pause\n"
+            L"Audio: profile dropdown + volume slider (off by default)\n"
             L"F11: fullscreen  Esc: exit",
             L"Neon Rift Arena / Controls",MB_OK|MB_ICONINFORMATION);
       if(wParam==VK_F11) {
@@ -700,6 +752,14 @@ public:
       return 1;
    }
 }
+[[nodiscard]] int VerifyAudio() {
+   bool const bPassed=RiftAudio::VerifySynthesis();
+   std::printf("SHOWCASE|CHECK|miniaudio-offline-pcm|%s|"
+      "profiles=3|effects=3|device=not-opened\n",
+      bPassed?"PASS":"FAIL");
+   std::printf("SHOWCASE|RESULT|%s\n",bPassed?"PASS":"FAIL");
+   return bPassed?0:1;
+}
 [[nodiscard]] int VerifyPhysics() {
    try {
       RiftPhysics thePhysics;
@@ -829,6 +889,37 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
       D3D12Arena theArena {hWnd,theDir/"rift.vs.dxil",
          theDir/"rift.ps.dxil",uPreferredVendor};
       RiftPhysics thePhysics;
+      RiftAudio theAudio;
+      aState.pAudio=&theAudio;
+      INITCOMMONCONTROLSEX aControls {
+         sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES
+      };
+      if(!InitCommonControlsEx(&aControls))
+         throw std::runtime_error {"Win32 trackbar initialization failed"};
+      aState.hAudioSelect=CreateWindowExW(0,L"COMBOBOX",nullptr,
+         WS_CHILD|WS_VISIBLE|WS_VSCROLL|CBS_DROPDOWNLIST,
+         0,0,144,220,hWnd,reinterpret_cast<HMENU>(101),hInstance,nullptr);
+      aState.hVolumeSlider=CreateWindowExW(0,TRACKBAR_CLASSW,nullptr,
+         WS_CHILD|WS_VISIBLE|TBS_NOTICKS,
+         0,0,148,30,hWnd,reinterpret_cast<HMENU>(102),hInstance,nullptr);
+      aState.hAudioStatus=CreateWindowExW(0,L"STATIC",L"Sound off",
+         WS_CHILD|WS_VISIBLE|SS_LEFT,0,0,170,21,
+         hWnd,reinterpret_cast<HMENU>(103),hInstance,nullptr);
+      if(!aState.hAudioSelect || !aState.hVolumeSlider ||
+         !aState.hAudioStatus)
+         throw std::runtime_error {"Win32 audio controls unavailable"};
+      for(wchar_t const* const szItem:{
+         L"Off",L"Neon",L"Arcade",L"Cinematic"
+      }) {
+         (void)SendMessageW(aState.hAudioSelect,CB_ADDSTRING,0,
+            reinterpret_cast<LPARAM>(szItem));
+      }
+      (void)SendMessageW(aState.hAudioSelect,CB_SETCURSEL,0,0);
+      (void)SendMessageW(aState.hVolumeSlider,TBM_SETRANGE,TRUE,
+         MAKELONG(0,100));
+      (void)SendMessageW(aState.hVolumeSlider,TBM_SETPOS,TRUE,55);
+      LayoutAudioControls(hWnd,aState);
+      TraceStartup("SHOWCASE|AUDIO|ready|off-by-default");
       TraceStartup("SHOWCASE|CHECK|Jolt-rigid-bodies|PASS|count=12");
       TraceStartup("SHOWCASE|PHASE|desktop-first-frame");
       auto theLast=std::chrono::steady_clock::now();
@@ -855,6 +946,28 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
                aState.uLastContacts=aContacts.uNewContacts;
                aState.iLastContactBody=aContacts.iBody;
                aState.flContactFlash=1.0F;
+               if(flElapsed-aState.flLastContactAudio>0.12) {
+                  auto const aBodyIndex=aContacts.iBody;
+                  float flPan=0.0F;
+                  if(aBodyIndex>=0 &&
+                     aBodyIndex<static_cast<int>(RiftPhysics::uBodyCount)) {
+                     auto const theBodies=thePhysics.Bodies();
+                     RiftPhysics::Body const& aBody=
+                        theBodies[static_cast<std::size_t>(aBodyIndex)];
+                     RECT aClient {};
+                     GetClientRect(hWnd,&aClient);
+                     auto const aScreen=aState.aCamera.Project(
+                        {aBody.flX,aBody.flY,aBody.flZ},
+                        static_cast<float>(std::max(1L,aClient.right))/
+                        static_cast<float>(std::max(1L,aClient.bottom)));
+                     if(aScreen)
+                        flPan=std::clamp(aScreen->first,-1.0F,1.0F);
+                  }
+                  (void)theAudio.Play(RiftAudio::Effect::Contact,
+                     std::min(1.5F,0.45F+0.12F*
+                        static_cast<float>(aContacts.uNewContacts)),flPan);
+                  aState.flLastContactAudio=static_cast<float>(flElapsed);
+               }
                TraceStartup(std::format(
                   "SHOWCASE|CONTACT|Jolt|count={}|body={}",
                   aContacts.uNewContacts,aContacts.iBody));
@@ -878,6 +991,15 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
             aState.uLastShockAffected=aShock.uAffected;
             aState.flShock=static_cast<float>(flElapsed);
             aState.bPendingShock=false;
+            if(aShock.iPicked>=0) {
+               (void)theAudio.Play(RiftAudio::Effect::Impact,
+                  std::clamp(aState.flEnergy*0.5F,0.1F,2.0F),
+                  aState.flPointerX);
+            }
+            if(aShock.uAffected>0)
+               (void)theAudio.Play(RiftAudio::Effect::Shockwave,
+                  std::clamp(aState.flEnergy*0.35F,0.1F,2.0F),
+                  aState.flPointerX);
             TraceStartup(std::format(
                "SHOWCASE|INTERACTION|shock|selected={}|affected={}|"
                "direct={:.4f}|wave={:.4f}",
@@ -936,6 +1058,8 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
 int main(int iArgc,char** pArgv) {
 #if defined(ADECC_NEON_RIFT_CLI)
    auto const theDir=ExecutableDirectory();
+   if(iArgc>1&&std::string_view(pArgv[1])=="--verify-audio")
+      return VerifyAudio();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify-physics")
       return VerifyPhysics();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify")
@@ -951,7 +1075,7 @@ int main(int iArgc,char** pArgv) {
       return VerifyGpu(theDir,uVendor);
    }
    std::puts("Usage: neon-rift-arena-cli --verify | --verify-gpu "
-      "[--adapter=nvidia|intel|auto] | --verify-physics");
+      "[--adapter=nvidia|intel|auto] | --verify-physics | --verify-audio");
    return 2;
 #else
    (void)iArgc;
