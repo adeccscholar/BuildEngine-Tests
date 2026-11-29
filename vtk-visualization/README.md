@@ -26,6 +26,36 @@ The application shows three simultaneously live VTK viewports:
 Every panel shares a single camera and actual VTK datasets. The orientation
 marker and camera trackball come from VTK's native InteractionWidgets.
 
+## Scientific meaning and mathematical reference
+
+The three viewports are **different VTK visualizations of one analytical
+scalar field**. They are not three independent physical simulations.
+The cyan geometry is an extracted scalar isosurface, the GPU view maps
+sampled scalar intensities to color and opacity, and the gold stream tubes
+come from a **separately specified synthetic vector field**. The horizontal
+plane displays a movable scalar-data cross-section.
+
+The four presets are dimensionless mathematical constructions:
+
+- **Plasma Reactor:** perturbed toroidal Gaussian plus central Gaussian
+  and sinusoidal intensity modulation; not a fusion or plasma simulation.
+- **Magnetic Storm:** two helically twisted Gaussian channels; not a
+  Maxwell-equation or magnetohydrodynamic field calculation.
+- **Quantum Gyroid:** a radially modulated, gyroid-inspired trigonometric
+  implicit field; not an exact triply periodic minimal surface or
+  quantum-mechanical calculation.
+- **Seismic Rift:** fault-shifted sinusoidal layers; not an elastic-wave
+  solver or measured geological dataset.
+
+**[Description.md](Description.md)** contains the full implemented
+equations, Cartesian sampling, VTK isosurfaces, discrete volume
+compositing, the synthetic divergence-free velocity field,
+fourth-order Runge-Kutta streamline integration, cutting planes,
+analytical sphere verification, and the limits of physical
+interpretation. Colors, opacity, tube thickness and labels are
+visual encodings, not measurements. The displayed render-duration
+average is not a hardware GPU timestamp.
+
 ## Real scheduling and metrics
 
 The UI/OpenGL context remains on the VTK interactor thread.
