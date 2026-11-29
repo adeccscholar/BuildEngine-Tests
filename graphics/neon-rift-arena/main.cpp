@@ -182,6 +182,9 @@ struct State {
    RiftCamera aCamera;
    int iSelectedBody {-1};
    unsigned uLastShockAffected {};
+   unsigned uLastContacts {};
+   int iLastContactBody {-1};
+   float flContactFlash {};
    RECT aWindowRect {};
    LONG_PTR iWindowStyle {};
    float flEnergy {1.0F};
@@ -710,8 +713,17 @@ public:
       unsigned uUpdates {};
       for(unsigned uStep=0;uStep<240;++uStep)
          uUpdates+=thePhysics.Step(1.0F/120.0F);
-      RiftPhysics::ShockResult const aShock=
-         thePhysics.Shock(0.0F,0.0F,1.6F,2.0F,RiftCamera {});
+      RiftCamera aCamera;
+      aCamera.flYaw=0.42F;
+      aCamera.flPitch=-0.19F;
+      aCamera.flDistance=5.5F;
+      auto const aFirst=thePhysics.Bodies()[0];
+      auto const aProjected=aCamera.Project(
+         {aFirst.flX,aFirst.flY,aFirst.flZ},1.6F);
+      if(!aProjected)
+         throw std::runtime_error {"Camera cannot project Jolt target body"};
+      RiftPhysics::ShockResult const aShock=thePhysics.Shock(
+         aProjected->first,aProjected->second,1.6F,2.0F,aCamera);
       for(unsigned uStep=0;uStep<120;++uStep)
          uUpdates+=thePhysics.Step(1.0F/120.0F);
       auto const arrFinal=thePhysics.Bodies();
@@ -723,11 +735,22 @@ public:
          bMoved |= std::abs(aBody.flX-arrInitial[u].flX)>0.001F ||
             std::abs(aBody.flY-arrInitial[u].flY)>0.001F;
       }
-      bValid &=bMoved&&aShock.uAffected>0&&uUpdates==360;
+      bool const bDirectHit=aShock.iPicked>=0 &&
+         aShock.flDirectImpulse>0.0F &&
+         aShock.flDirectImpulse>aShock.flWaveImpulse*4.0F;
+      bool const bContained=std::all_of(arrFinal.begin(),
+         arrFinal.end(),[](RiftPhysics::Body const& aBody) {
+            return aBody.flX*aBody.flX+aBody.flY*aBody.flY+
+               aBody.flZ*aBody.flZ<25.0F;
+         });
+      bValid &=bMoved&&bDirectHit&&bContained&&
+         aShock.uAffected>0&&uUpdates==360;
       std::printf(
          "SHOWCASE|CHECK|jolt-rigidbody-contact-shock|%s|"
-         "steps=%u|affected=%u|picked=%d\n",
-         bValid?"PASS":"FAIL",uUpdates,aShock.uAffected,aShock.iPicked);
+         "steps=%u|affected=%u|picked=%d|direct=%.4f|wave=%.4f|"
+         "contained=%d\n",
+         bValid?"PASS":"FAIL",uUpdates,aShock.uAffected,aShock.iPicked,
+         aShock.flDirectImpulse,aShock.flWaveImpulse,bContained?1:0);
       std::printf("SHOWCASE|RESULT|%s\n",bValid?"PASS":"FAIL");
       return bValid?0:1;
    }
@@ -806,6 +829,19 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
          if(!aState.bPaused) {
             flElapsed+=flDelta;
             (void)thePhysics.Step(flDelta);
+            RiftPhysics::ContactInfo const aContacts=
+               thePhysics.TakeContacts();
+            if(aContacts.uNewContacts>0) {
+               aState.uLastContacts=aContacts.uNewContacts;
+               aState.iLastContactBody=aContacts.iBody;
+               aState.flContactFlash=1.0F;
+               TraceStartup(std::format(
+                  "SHOWCASE|CONTACT|Jolt|count={}|body={}",
+                  aContacts.uNewContacts,aContacts.iBody));
+            }
+            else
+               aState.flContactFlash=std::max(0.0F,
+                  aState.flContactFlash-flDelta*2.2F);
          }
          theLast=theNow;
          if(aState.bPendingShock) {
@@ -839,9 +875,10 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
             static_cast<float>(aState.iSelectedBody+1),
             thePhysics.Bodies(),
             aState.aCamera.flYaw,aState.aCamera.flPitch,
-            aState.aCamera.flDistance,0.0F,
+            aState.aCamera.flDistance,
+            static_cast<float>(aState.iLastContactBody+1),
             aState.aCamera.flTargetX,aState.aCamera.flTargetY,
-            aState.aCamera.flTargetZ,0.0F
+            aState.aCamera.flTargetZ,aState.flContactFlash
          };
          auto const aFrameBegin=std::chrono::steady_clock::now();
          theArena.Frame(aConstants);
@@ -860,9 +897,9 @@ int RunInteractive(HINSTANCE hInstance,unsigned const uPreferredVendor) {
             std::wstring const strCaption=std::format(
                L"BuildEngine | NEON RIFT ARENA | native D3D12 | "
                L"Frame avg64 {:.2f} ms | energy {:.1f} | "
-               L"picked {} | hits {} | F1 controls",
+               L"picked {} | wave {} | contact {} | F1 controls",
                flAverage,aState.flEnergy,aState.iSelectedBody,
-               aState.uLastShockAffected);
+               aState.uLastShockAffected,aState.uLastContacts);
             SetWindowTextW(hWnd,strCaption.c_str());
          }
       }
