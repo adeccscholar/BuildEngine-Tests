@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "RiftPhysics.h"
 
+#include <DirectXMath.h>
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Core/Factory.h>
@@ -203,12 +204,13 @@ RiftPhysics::ShockResult RiftPhysics::Shock(
    // normalize((uv.x*aspect,uv.y,-1.7)).
    float const flDX=flPointerX*0.5F*flAspectRatio;
    float const flDY=flPointerY*0.5F;
-   float const flDZ=-1.7F;
-   float const flLength=std::sqrt(
-      flDX*flDX+flDY*flDY+flDZ*flDZ);
-   float const flRx=flDX/flLength;
-   float const flRy=flDY/flLength;
-   float const flRz=flDZ/flLength;
+   // Use the pinned DirectXMath SIMD normalization for the same camera
+   // ray that HLSL uses; Jolt owns rigid-body motion/contact dynamics.
+   DirectX::XMVECTOR const aRay=DirectX::XMVector3Normalize(
+      DirectX::XMVectorSet(flDX,flDY,-1.7F,0.0F));
+   float const flRx=DirectX::XMVectorGetX(aRay);
+   float const flRy=DirectX::XMVectorGetY(aRay);
+   float const flRz=DirectX::XMVectorGetZ(aRay);
    float flClosest=std::numeric_limits<float>::infinity();
    int iSelected=-1;
    for(std::size_t u=0;u<uBodyCount;++u) {
