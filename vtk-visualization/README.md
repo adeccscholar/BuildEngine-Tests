@@ -82,3 +82,39 @@ explicit BuildEngine-package dependency upgrade, not a local SDK fallback.
 **[not verified]** The new VTK module build, BCC64X showcase compilation,
 native OpenGL context, and rendered screenshot have not been verified on
 the Windows development machine.
+
+
+## Win32 fullscreen fix (29 November 2026)
+
+The first native VTK Scientific Theater could enlarge beyond the
+visible monitor and stop accepting F11 after entering fullscreen.
+The root cause is the VTK 9.7.2 Windows implementation of
+`vtkWin32OpenGLRenderWindow::SetFullScreen()`: when the window is
+mapped, it calls `WindowRemap()`, which finalizes and recreates the
+OpenGL context/window. The showcase called this synchronously
+inside `vtkCommand::KeyPressEvent`, immediately followed by another
+`Render()`, so the interactor was invalidated during its callback.
+
+The showcase now toggles **borderless fullscreen on its existing
+VTK-created HWND** via native Win32 window styles and
+`SetWindowPos`, keeping the render window and OpenGL context alive.
+The target rectangle comes from `MonitorFromWindow` and
+`GetMonitorInfoW(...).rcMonitor`, not a hard-coded screen size or
+the primary monitor when the window is on a secondary display.
+On exit the previous normal window styles and
+`WINDOWPLACEMENT` are restored. `Esc` exits fullscreen as well
+as `F11`; F11 toggles both directions.
+
+Keyboard processing no longer invokes `Render()` recursively.
+It only marks a redraw or pending window change. The VTK
+`TimerEvent` applies the window change after the key callback
+returns, and the following render refreshes all panels. The
+initial normal window uses 88% of the primary monitor work
+area, capped at 1800x980, so the title and taskbar remain
+accessible on smaller laptops.
+
+**[not verified]** BCC64X compilation and true Win32 interaction
+on the development workstation still require native execution.
+Full-window rendering can remain temporarily synchronous and
+expensive on software OpenGL; this fix does not claim to have
+moved VTK OpenGL rendering to another thread.
