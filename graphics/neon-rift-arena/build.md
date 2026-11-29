@@ -41,3 +41,34 @@ frame. It requires a working Windows graphics desktop/driver and is not
 run on a headless production server by default. The application currently
 performs an explicit GPU fence wait every frame, so a renderer performance
 number must not be inferred from the shader-artifact check.
+
+## DXC Windows loader failure (0xC0000135)
+
+The initial native invocation of the installed
+`dxc@1.9.2609/bin/dxc.exe` exited with
+`STATUS_DLL_NOT_FOUND (0xC0000135)` before either the `vs_6_0` or
+`ps_6_0` shader could be compiled. This error does **not** prove
+an HLSL syntax problem and does not identify the missing DLL by itself.
+
+The shader build now prepares
+`../build/Test/neon-rift-arena/Release/cmake/tools/dxc/`
+using the repository's existing `StageRuntimeClosure.cmake`.
+The active DXC package, its transitive dependencies in the
+BuildEngine catalog, the separate DXIL validator, and the explicitly
+named BCC64X runtime DLLs constitute the allowed sources. The
+staging script follows recursive PE imports, checks collisions
+and creates a runtime manifest before marking the tool ready.
+Both HLSL commands invoke the **staged dxc.exe**, not the copy under
+`install/packages` or an arbitrary tool on PATH.
+
+The staging step is a native CMake/Ninja dependency of both shader
+outputs. If a required managed DLL cannot be resolved, it fails
+with an explicit PE import diagnostic instead of copying arbitrary
+DLLs from an SDK or picking an unmanaged compiler.
+
+After syncing `main`, rerun the one-line CMake **configure**
+command before the build so Ninja receives the new tool-runtime
+dependency graph.
+
+**[not verified]** The updated staging workflow has not yet been
+executed on the BCC64X Windows development workstation.
