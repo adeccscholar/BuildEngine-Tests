@@ -575,7 +575,26 @@ struct Theater final {
 
    vtkNew<vtkRenderWindow> pWindow;
    pWindow->SetWindowName("BuildEngine | VTK SCIENTIFIC THEATER | 9.7.2");
-   pWindow->SetSize(1800,980);
+   // Initial 1800x980 exceeded some laptop displays. Fit 88% of the
+   // primary monitor WORK AREA so the caption and taskbar remain visible.
+   int iWindowWidth=1440;
+   int iWindowHeight=800;
+#if defined(_WIN32)
+   MONITORINFO aDesktop {sizeof(MONITORINFO)};
+   HMONITOR const hDesktop=MonitorFromPoint(
+      POINT {0,0},MONITOR_DEFAULTTOPRIMARY);
+   if(GetMonitorInfoW(hDesktop,&aDesktop)) {
+      int const iWorkWidth=std::max(320L,
+         aDesktop.rcWork.right-aDesktop.rcWork.left);
+      int const iWorkHeight=std::max(240L,
+         aDesktop.rcWork.bottom-aDesktop.rcWork.top);
+      iWindowWidth=std::min(1800,
+         static_cast<int>(iWorkWidth*0.88));
+      iWindowHeight=std::min(980,
+         static_cast<int>(iWorkHeight*0.88));
+   }
+#endif
+   pWindow->SetSize(iWindowWidth,iWindowHeight);
    pWindow->AddRenderer(pSurfaceView);
    pWindow->AddRenderer(pVolumeView);
    pWindow->AddRenderer(pFlowView);
@@ -671,14 +690,22 @@ struct Theater final {
          std::string_view const svKey {pInteractor->GetKeySym()};
          if(aState.Key(svKey)) {
             aCallback.pFlow->SetVisibility(aState.bShowFlow);
-            aState.UpdateHud();
-            aState.Render();
+            // Never invoke native rendering inside KeyPressEvent. The
+            // VTK UI thread may be delivering Windows resize messages
+            // and F11 must remain recoverable even during slow draws.
+            aState.bRedrawRequested=true;
          }
          return;
       }
       if(uEvent!=vtkCommand::TimerEvent)
          return;
       try {
+         // Apply window style changes outside the key callback and
+         // before a new VTK render or a new heavy CPU frame is posted.
+         if(aState.bFullscreenPending) {
+            aState.bFullscreenPending=false;
+            aState.ToggleFullScreen();
+         }
          bool const bUpdated=aState.Consume();
          auto const tpNow=Theater::Clock::now();
          bool const bDue=std::chrono::duration<double>(
@@ -692,7 +719,8 @@ struct Theater final {
          if(aState.bDirty&&
             !aState.bWorkerBusy.load(std::memory_order_acquire))
             aState.Request();
-         if(bUpdated) {
+         if(bUpdated || aState.bRedrawRequested) {
+            aState.bRedrawRequested=false;
             aState.UpdateHud();
             aState.Render();
          }
