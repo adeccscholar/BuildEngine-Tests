@@ -21,6 +21,10 @@ public:
       float flZ {};
       float flRadius {};
    };
+   struct ContactInfo {
+      unsigned uNewContacts {};
+      int iBody {-1};
+   };
    struct ShockResult {
       int iPicked {-1};
       unsigned uAffected {};
@@ -81,4 +85,14 @@ public:
    \returns Twelve world-space spheres for the D3D12 shader.
    */
    [[nodiscard]] std::array<Body,uBodyCount> Bodies() const;
+
+   /**
+   \brief Consumes actual native Jolt contact-begin events.
+   \details ContactListener receives the body collision callbacks from
+      PhysicsSystem::Update; unlike sphere proximity heuristics, these
+      represent real collision pairs.
+   \returns Contact count since the last call and a participating body.
+   \throw Does not throw.
+   */
+   [[nodiscard]] ContactInfo TakeContacts() noexcept;
 };
