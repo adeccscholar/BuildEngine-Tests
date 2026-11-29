@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "showcase",
   "title": "Neon Rift Arena | Native Direct3D 12",
-  "summary": "Native D3D12 raymarched gaming scene with managed DXC, explicit NVIDIA/Intel DXGI adapter selection, genuine Jolt 5.7 rigid-body collisions, picking and physical shockwave impulses.",
+  "summary": "Native D3D12 gaming arena with explicit GPU adapter selection, true Jolt sphere collision/contact events, strong picked-body impacts, weaker wave impulses, centrally bound orbits, orbit/pan/zoom camera and managed DXC shaders.",
   "dependencies": [
     {
       "library": "directx-headers",
@@ -37,7 +37,7 @@
   "applications": [
     {
       "name": "neon-rift-arena",
-      "summary": "Native D3D12 interactive arena, real 12-body Jolt simulation, GPU selection, mouse-picking and impulse shockwaves.",
+      "summary": "Interactive Jolt-controlled native D3D12 arena with orbit, pan, zoom, picked-body direct hits, weaker radial shocks and genuine glowing collision contacts.",
       "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena.exe --adapter=nvidia",
       "interactive": true
     },
