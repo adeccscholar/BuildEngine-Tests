@@ -727,6 +727,23 @@ public:
       for(unsigned uStep=0;uStep<120;++uStep)
          uUpdates+=thePhysics.Step(1.0F/120.0F);
       auto const arrFinal=thePhysics.Bodies();
+      // Long-run acceptance: the impact visibly displaces the picked body,
+      // then the solver must settle all bodies back into an annular orbit,
+      // rather than dissipating their angular momentum into the core.
+      unsigned uRecoverySteps {};
+      for(unsigned uStep=0;uStep<960;++uStep)
+         uRecoverySteps+=thePhysics.Step(1.0F/120.0F);
+      auto const arrRecovered=thePhysics.Bodies();
+      float flMinOrbit=std::numeric_limits<float>::infinity();
+      float flMaxOrbit=0.0F;
+      bool bRecovered=true;
+      for(RiftPhysics::Body const& aBody:arrRecovered) {
+         float const flRadius=std::hypot(aBody.flX,aBody.flY);
+         flMinOrbit=std::min(flMinOrbit,flRadius);
+         flMaxOrbit=std::max(flMaxOrbit,flRadius);
+         bRecovered &=std::isfinite(flRadius) && flRadius>0.95F &&
+            flRadius<2.3F && std::abs(aBody.flZ)<0.55F;
+      }
       bool bMoved=false;
       for(std::size_t u=0;u<arrFinal.size();++u) {
          RiftPhysics::Body const& aBody=arrFinal[u];
@@ -743,14 +760,17 @@ public:
             return aBody.flX*aBody.flX+aBody.flY*aBody.flY+
                aBody.flZ*aBody.flZ<25.0F;
          });
-      bValid &=bMoved&&bDirectHit&&bContained&&
-         aShock.uAffected>0&&uUpdates==360;
+      bValid &=bMoved&&bDirectHit&&bContained&&bRecovered&&
+         aShock.uAffected>0&&uUpdates==360&&uRecoverySteps==960;
       std::printf(
          "SHOWCASE|CHECK|jolt-rigidbody-contact-shock|%s|"
-         "steps=%u|affected=%u|picked=%d|direct=%.4f|wave=%.4f|"
-         "contained=%d\n",
-         bValid?"PASS":"FAIL",uUpdates,aShock.uAffected,aShock.iPicked,
-         aShock.flDirectImpulse,aShock.flWaveImpulse,bContained?1:0);
+         "steps=%u|recovery_steps=%u|affected=%u|picked=%d|"
+         "direct=%.4f|wave=%.4f|contained=%d|"
+         "orbit_min=%.3f|orbit_max=%.3f|recovered=%d\n",
+         bValid?"PASS":"FAIL",uUpdates,uRecoverySteps,
+         aShock.uAffected,aShock.iPicked,aShock.flDirectImpulse,
+         aShock.flWaveImpulse,bContained?1:0,flMinOrbit,flMaxOrbit,
+         bRecovered?1:0);
       std::printf("SHOWCASE|RESULT|%s\n",bValid?"PASS":"FAIL");
       return bValid?0:1;
    }
