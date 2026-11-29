@@ -26,6 +26,9 @@ struct TerrainAppearance {
    int iPalette {};
    bool bContours {true};
    bool bWireframe {};
+   bool bGrid {true};
+   bool bSamples {true};
+   bool bGlow {true};
 };
 
 /**
@@ -39,6 +42,7 @@ class GeoTerrainGL final {
    GLuint uVAO {},uVBO {},uIBO {};
    GLuint uFramebuffer {},uTexture {},uDepth {};
    GLsizei iIndexCount {};
+   GLsizei iVertexCount {};
    int iWidth {},iHeight {};
 
    /**
@@ -136,16 +140,22 @@ uniform float uDistance;
 uniform float uAspect;
 uniform float uElevation;
 uniform vec2 uPan;
+uniform int uSamplePass;
 out vec3 vNormal;
 out float vDensity;
 out float vDepth;
+out vec2 vGrid;
 void main() {
    float cy=cos(uYaw),sy=sin(uYaw),cp=cos(uPitch),sp=sin(uPitch);
    vec3 p=aPosition;
    p.z*=uElevation;
    vec3 n=normalize(vec3(aNormal.xy,aNormal.z/uElevation));
    mat3 spin=mat3(cy,sy,0.0,-sy,cy,0.0,0.0,0.0,1.0);
-   mat3 tilt=mat3(1.0,0.0,0.0,0.0,cp,sp,0.0,-sp,cp);
+   // GLSL matrices are column-major: positive world Z must rise on screen.
+   mat3 tilt=mat3(1.0,0.0,0.0,0.0,cp,-sp,0.0,sp,cp);
+   vGrid=p.xy;
+   if(uSamplePass!=0)
+      p.z+=0.06;
    p=tilt*spin*p;
    n=tilt*spin*n;
    float z=max(1.0,uDistance-p.z);
@@ -157,6 +167,7 @@ void main() {
    vNormal=normalize(n);
    vDensity=aDensity;
    vDepth=z;
+   gl_PointSize=uSamplePass!=0?3.0+4.0*clamp(aDensity,0.0,1.0):1.0;
 }
 )GLSL";
       constexpr char const* szFragment=R"GLSL(#version 330 core
@@ -172,42 +183,76 @@ uniform float uFog;
 uniform float uExposure;
 uniform int uPalette;
 uniform int uContours;
+uniform int uGrid;
+uniform int uGlow;
+uniform int uSamplePass;
+in vec2 vGrid;
 out vec4 aColor;
 vec3 Palette(float h) {
-   if(uPalette==1) {
-      return mix(vec3(0.04,0.11,0.22),vec3(0.14,0.80,0.75),pow(h,0.65));
-   }
-   if(uPalette==2) {
-      return mix(vec3(0.12,0.06,0.29),vec3(1.0,0.57,0.19),pow(h,0.75));
-   }
-   vec3 a=vec3(0.03,0.09,0.24);
-   vec3 b=vec3(0.07,0.64,0.57);
-   vec3 c=vec3(0.98,0.70,0.26);
-   vec3 d=vec3(1.0,0.93,0.76);
-   return h<0.42?mix(a,b,h/0.42):
-      h<0.80?mix(b,c,(h-0.42)/0.38):mix(c,d,(h-0.80)/0.20);
+   if(uPalette==1)
+      return mix(vec3(0.015,0.12,0.26),vec3(0.08,0.94,0.80),
+         pow(h,0.72));
+   if(uPalette==2)
+      return mix(vec3(0.09,0.045,0.28),vec3(1.0,0.54,0.14),
+         pow(h,0.80));
+   vec3 deep=vec3(0.012,0.09,0.20);
+   vec3 cyan=vec3(0.015,0.82,0.87);
+   vec3 gold=vec3(1.0,0.57,0.12);
+   vec3 white=vec3(1.0,0.94,0.77);
+   if(h<0.38)
+      return mix(deep,cyan,smoothstep(0.0,0.38,h));
+   if(h<0.79)
+      return mix(cyan,gold,smoothstep(0.38,0.79,h));
+   return mix(gold,white,smoothstep(0.79,1.0,h));
 }
 void main() {
    float density=clamp(vDensity,0.0,1.0);
+   if(uSamplePass!=0) {
+      if(density<0.065)
+         discard;
+      vec2 q=gl_PointCoord*2.0-1.0;
+      float r=dot(q,q);
+      if(r>1.0)
+         discard;
+      vec3 tint=mix(vec3(0.0,0.72,0.94),
+         vec3(1.0,0.75,0.32),smoothstep(0.30,0.95,density));
+      float opacity=(1.0-smoothstep(0.04,1.0,r))*0.64;
+      aColor=vec4(tint*1.5,opacity);
+      return;
+   }
    vec3 light=normalize(vec3(
       cos(uLightAzimuth)*cos(uLightElevation),
       sin(uLightAzimuth)*cos(uLightElevation),
       sin(uLightElevation)));
    vec3 normal=normalize(vNormal);
    float diffuse=max(dot(normal,light),0.0);
-   float shade=uAmbient+(1.0-uAmbient)*diffuse;
-   vec3 color=Palette(density)*shade;
+   float rim=pow(1.0-abs(normal.z),2.0);
+   vec3 color=Palette(density)*(uAmbient+(1.0-uAmbient)*diffuse);
+   if(uGlow!=0) {
+      color+=Palette(density)*density*density*0.37;
+      color+=vec3(0.0,0.34,0.39)*rim*density*0.4;
+   }
+   if(uGrid!=0) {
+      vec2 grid=abs(fract(vGrid*1.5+0.5)-0.5);
+      vec2 derivatives=fwidth(vGrid*1.5);
+      vec2 lines=1.0-smoothstep(vec2(0.0),
+         max(derivatives*1.3,vec2(0.012)),grid);
+      float line=max(lines.x,lines.y);
+      color=mix(color,vec3(0.05,0.40,0.54),
+         line*(1.0-density)*0.26);
+   }
    if(uContours!=0) {
       float spacing=max(0.025,uContourSpacing);
       float coordinate=density/spacing;
-      float width=max(fwidth(coordinate)*1.4,0.018);
-      float line=1.0-smoothstep(0.0,width,
-         abs(fract(coordinate+0.5)-0.5));
-      color=mix(color,vec3(0.88,0.98,0.96),
-         line*uContourStrength);
+      float width=max(fwidth(coordinate)*1.0,0.012);
+      float dist=abs(fract(coordinate+0.5)-0.5);
+      float line=1.0-smoothstep(0.0,width,dist);
+      vec3 tint=mix(vec3(0.18,0.95,1.0),
+         vec3(1.0,0.97,0.83),smoothstep(0.45,0.85,density));
+      color=mix(color,tint,line*uContourStrength);
    }
    float fog=1.0-exp(-uFog*max(0.0,vDepth-8.0)*0.035);
-   color=mix(color,vec3(0.027,0.06,0.13),clamp(fog,0.0,0.85));
+   color=mix(color,vec3(0.012,0.027,0.062),clamp(fog,0.0,0.75));
    color=vec3(1.0)-exp(-max(color,vec3(0.0))*uExposure);
    color=pow(color,vec3(1.0/2.2));
    aColor=vec4(color,1.0);
@@ -268,6 +313,7 @@ void main() {
          }
       }
       iIndexCount=static_cast<GLsizei>(vecIndices.size());
+      iVertexCount=static_cast<GLsizei>(theResult.vecVertices.size());
       // GL_ELEMENT_ARRAY_BUFFER binding belongs to a VAO in GL 3.3 core.
       glBindVertexArray(uVAO);
       glBindBuffer(GL_ARRAY_BUFFER,uVBO);
@@ -302,7 +348,9 @@ void main() {
       glBindFramebuffer(GL_FRAMEBUFFER,uFramebuffer);
       glViewport(0,0,iWidth,iHeight);
       glEnable(GL_DEPTH_TEST);
-      glClearColor(0.025F,0.04F,0.095F,1.0F);
+      glDepthFunc(GL_LESS);
+      glEnable(GL_PROGRAM_POINT_SIZE);
+      glClearColor(0.006F,0.015F,0.038F,1.0F);
       glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
       glUseProgram(uProgram);
       auto Float=[&](char const* szName,float flValue) {
@@ -321,6 +369,11 @@ void main() {
       Float("uAmbient",theAppearance.flAmbient);
       Float("uFog",theAppearance.flFog);
       Float("uExposure",theAppearance.flExposure);
+      glUniform1i(glGetUniformLocation(uProgram,"uGrid"),
+         theAppearance.bGrid?1:0);
+      glUniform1i(glGetUniformLocation(uProgram,"uGlow"),
+         theAppearance.bGlow?1:0);
+      glUniform1i(glGetUniformLocation(uProgram,"uSamplePass"),0);
       glUniform1i(glGetUniformLocation(uProgram,"uPalette"),
          theAppearance.iPalette);
       glUniform1i(glGetUniformLocation(uProgram,"uContours"),
@@ -331,6 +384,17 @@ void main() {
       if(iIndexCount>0)
          glDrawElements(GL_TRIANGLES,iIndexCount,GL_UNSIGNED_INT,nullptr);
       glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
+      if(theAppearance.bSamples && iVertexCount>0) {
+         // These are samples of the computed density mesh, not source addresses.
+         // Strided draw avoids additional CPU sampling or GPU buffers.
+         glUniform1i(glGetUniformLocation(uProgram,"uSamplePass"),1);
+         glEnable(GL_BLEND);
+         glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+         glDepthMask(GL_FALSE);
+         glDrawArrays(GL_POINTS,0,iVertexCount);
+         glDepthMask(GL_TRUE);
+         glDisable(GL_BLEND);
+      }
       glBindVertexArray(0);
       glBindFramebuffer(GL_FRAMEBUFFER,0);
       return uTexture;
