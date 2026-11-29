@@ -136,3 +136,50 @@ never invoked synchronously inside KeyPressEvent.
 
 **[not verified]** BCC64X build, Windows monitor transitions and
 driver behavior require testing on the native development machine.
+
+## Runtime OpenGL diagnosis and performance analysis
+
+The current system-OpenGL build must identify its **actual**
+OpenGL ICD/vendor/renderer at runtime, rather than treating the
+`opengl32.lib` import library or DLL filenames as proof of acceleration.
+
+From the installed Release directory:
+
+```bat
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --diagnose-gl --backend TBB
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --resolution 97 --backend TBB
+```
+
+The first command opens only a small 160×120 native VTK GL context,
+prints `VTK|OPENGL|backend=...|vendor=...|renderer=...|version=...`
+and `VTK|OPENGL|loaded_opengl32=...`, and exits. It never creates
+the scientific scalar field, streamline tubes, or OpenGL volume
+textures. The second command is a lower-resolution interactive
+comparison, not a substitute for driver diagnostics.
+
+In the theater use **V** to toggle GPU volume ray casting and
+reset the rolling Render average. Use **F** to hide stream tubes.
+Compare CPU field/filter timings separately from full Render timings.
+
+If `renderer` contains `llvmpipe`, `softpipe`, `GDI Generic`
+or `swrast`, software rendering is indicated. Otherwise,
+actual acceleration and adapter identity still depend on
+the driver and the OpenGL capability report.
+
+### Bundled VTK third-party DLLs
+
+VTK 9.7.2 builds private prefixed modules such as `vtkpng`,
+`vtklz4`, `vtklzma`, `vtkpugixml`, `vtkjsoncpp`,
+`vtkkissfft`, and `vtkloguru`. These are **not OpenGL
+software renderer indicators**. Upstream supports external
+packages for png, lz4, lzma, pugixml and jsoncpp, but the
+BuildEngine-managed dependency's version, exported CMake
+targets and DLL ABI must first be checked. Internal-only
+VTK kissfft/loguru cannot simply be replaced by renaming DLLs.
+The active VTK package XML currently does not request these
+external packages, and therefore ships the VTK-prefixed copies.
+
+**[not verified]** Native BCC64X compilation and OpenGL provider
+report must be verified on the development workstation. The
+original runtime error text was not included in the reported
+message; it cannot yet be diagnosed.
