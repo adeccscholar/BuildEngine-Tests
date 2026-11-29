@@ -223,3 +223,46 @@ synthesis profiles. Tests do not require speaker hardware.
 **[not verified]** Native BCC64X compilation, speaker playback and
 toolbar layout across Windows DPI settings still require actual
 execution on the development workstation.
+
+
+## Native always-visible control bar (29 November 2026)
+
+The original native Windows audio selectors shared the same top-level
+window client area with the D3D12 flip swapchain. Present overwrote or
+obscured the controls. In addition, GPU selection was command-line-only
+and there was no actual graphics adapter dropdown.
+
+The window now has two physically separate native Win32 regions:
+a fixed-height **90-pixel top control bar** and a dedicated
+child `BuildEngineNeonRiftViewport` window below it. Only the child
+HWND is supplied to `IDXGIFactory4::CreateSwapChainForHwnd`.
+The parent has `WS_CLIPCHILDREN` and paints its toolbar with
+`COLOR_BTNFACE`; it never presents D3D12 frames to the toolbar.
+The controls persist across normal and F11 fullscreen operation.
+The viewport has its own mouse coordinates for Jolt picking,
+camera orbit/pan/zoom, shader aspect ratio, and real DXGI resize.
+
+The toolbar contains a **Graphics** dropdown with
+`Automatic (prefer NVIDIA)` and every hardware adapter enumerated
+by Windows DXGI, shown by its real description. The active adapter
+is also displayed next to the selector. Unlike earlier vendor-only
+options, explicit in-GUI selection uses `DXGI_ADAPTER_DESC1.AdapterLuid`
+to identify a specific physical adapter, even if the system has
+multiple NVIDIA or Intel GPUs.
+
+When selection changes, the renderer releases its old D3D12 device,
+command queue and swapchain after the last frame fence; a replacement
+is then created on the chosen adapter. On failure it recreates the
+prior known-good adapter and restores the dropdown. Physics, camera,
+simulation time, audio playback and selected audio profile remain
+unmodified. The rolling 64-frame wall-time benchmark is reset on GPU
+change, and the log records a `SHOWCASE|GPU|switch` PASS/FAIL entry.
+
+The **Sound** dropdown and **Volume** slider are permanently visible
+in the toolbar's second row. Sound is still Off by default and
+speaker device creation remains explicit via user selection.
+
+**[not verified]** Native window layout, D3D12 child-window
+swapchain creation, GPU switching, adapter rollback and audio
+controls have not been tested on the Windows desktop. A successful
+compile or CLI shader test alone is insufficient to accept this UI.
