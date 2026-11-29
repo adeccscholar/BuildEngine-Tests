@@ -146,3 +146,41 @@ the root signature size.
 **[not verified]** This change has not been compiled or run on the
 BCC64X Windows workstation. Validate CMake, Jolt, DXC, native D3D12
 rendering and interactive picking before treating visuals as accepted.
+
+## Orbit stabilization and collision recovery (29 November 2026)
+
+The old center-attracting, velocity-damping field gradually removed
+the satellites' angular momentum, so bodies converged into the
+middle. The Jolt model now begins with three slightly different
+annular radii (`1.35`, `1.51`, `1.67` local units). Each
+satellite has a tangential circular velocity
+`v = sqrt(mu/r)` for gravitational parameter `mu = 3.2`.
+
+The fixed 120 Hz solver combines inverse-square inward acceleration,
+radial orbit-restoration and radial damping, while separately
+restoring tangential velocity toward the correct circular speed.
+This is **assisted orbit dynamics** rather than an unmodified
+Kepler two-body simulation: the ring-restoration controller is
+intentional to make a stable, interactive gaming showcase.
+Impulses and collision contacts still modify real Jolt velocities
+and positions; bodies are never teleported onto scripted paths.
+
+Twelve dynamic satellites now use explicit Jolt mass `1.0`,
+low contact friction, restitution `0.94` and linear-cast
+motion quality. A physically static, highly elastic central
+Jolt sphere at radius `0.52` collides with satellites; its
+visual HLSL sphere was aligned to the same world-space center
+and radius. The torus remains a separate decorative energy field.
+
+A direct mouse hit applies a much larger native impulse
+(`2.4 * energy`) to the selected body, whereas the regional
+shock applies `0.09 * energy * falloff` to nearby bodies.
+After a hit, the body's radial excursion and orbital eccentricity
+are damped progressively by the orbit controller. Real
+satellite/satellite and satellite/core contacts produce Jolt
+restitution, not a color-only animation. The existing
+`ContactListener` flash simply makes these real contacts visible.
+
+These numerical constants are **initial tuning parameters**, not
+measured results. Actual responsiveness, stable orbits, and
+contact rebound are **[not verified]** until native execution.
