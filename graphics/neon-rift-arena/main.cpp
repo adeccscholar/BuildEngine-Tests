@@ -78,6 +78,9 @@ struct Loader final {
 struct State {
    bool bRunning {true};
    bool bPaused {};
+   bool bFullscreen {};
+   RECT aWindowRect {};
+   LONG_PTR iWindowStyle {};
    float flEnergy {1.0F};
    float flShock {-100.0F};
    float flPointerX {};
@@ -98,6 +101,38 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
    if(uMessage==WM_DESTROY) { PostQuitMessage(0);return 0; }
    if(pState && uMessage==WM_KEYDOWN) {
       if(wParam==VK_ESCAPE)DestroyWindow(hWnd);
+      if(wParam==VK_F1)
+         MessageBoxW(hWnd,
+            L"BuildEngine Neon Rift Arena\n"
+            L"Native Direct3D 12 / DXGI / DXC Shader Model 6\n\n"
+            L"Left click: launch shockwave\n"
+            L"Up/Down: energy\nSpace: pause\n"
+            L"F11: fullscreen\nEsc: exit",
+            L"Neon Rift Arena / Controls",MB_OK|MB_ICONINFORMATION);
+      if(wParam==VK_F11) {
+         if(!pState->bFullscreen) {
+            pState->iWindowStyle=GetWindowLongPtrW(hWnd,GWL_STYLE);
+            GetWindowRect(hWnd,&pState->aWindowRect);
+            HMONITOR const hMonitor=MonitorFromWindow(hWnd,MONITOR_DEFAULTTONEAREST);
+            MONITORINFO aMonitor {sizeof(MONITORINFO)};
+            if(GetMonitorInfoW(hMonitor,&aMonitor)) {
+               SetWindowLongPtrW(hWnd,GWL_STYLE,WS_POPUP|WS_VISIBLE);
+               RECT const& rc=aMonitor.rcMonitor;
+               SetWindowPos(hWnd,HWND_TOP,rc.left,rc.top,
+                  rc.right-rc.left,rc.bottom-rc.top,
+                  SWP_FRAMECHANGED|SWP_SHOWWINDOW);
+               pState->bFullscreen=true;
+            }
+         }
+         else {
+            SetWindowLongPtrW(hWnd,GWL_STYLE,pState->iWindowStyle);
+            RECT const& rc=pState->aWindowRect;
+            SetWindowPos(hWnd,HWND_NOTOPMOST,rc.left,rc.top,
+               rc.right-rc.left,rc.bottom-rc.top,
+               SWP_FRAMECHANGED|SWP_SHOWWINDOW);
+            pState->bFullscreen=false;
+         }
+      }
       if(wParam==VK_SPACE)pState->bPaused=!pState->bPaused;
       if(wParam==VK_UP)pState->flEnergy=std::min(4.0F,pState->flEnergy+.2F);
       if(wParam==VK_DOWN)pState->flEnergy=std::max(.2F,pState->flEnergy-.2F);
@@ -375,6 +410,9 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
       auto theLast=std::chrono::steady_clock::now();
       double flElapsed=0;
       MSG aMessage {};
+      std::array<double,64> arrFrameMs {};
+      std::size_t uFrameCount {};
+      double flFrameSum {};
       while(aState.bRunning) {
          while(PeekMessageW(&aMessage,nullptr,0,0,PM_REMOVE)) {
             if(aMessage.message==WM_QUIT) {aState.bRunning=false;break;}
@@ -395,7 +433,24 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
             static_cast<float>(aClient.bottom),
             aState.flShock,1.0F
          };
+         auto const aFrameBegin=std::chrono::steady_clock::now();
          theArena.Frame(aConstants);
+         double const flFrameMs=std::chrono::duration<double,std::milli>(
+            std::chrono::steady_clock::now()-aFrameBegin).count();
+         std::size_t const uIndex=uFrameCount%arrFrameMs.size();
+         flFrameSum-=arrFrameMs[uIndex];
+         arrFrameMs[uIndex]=flFrameMs;
+         flFrameSum+=flFrameMs;
+         ++uFrameCount;
+         if(uFrameCount%12==0) {
+            double const flAverage=flFrameSum/
+               static_cast<double>(std::min(uFrameCount,arrFrameMs.size()));
+            std::wstring const strCaption=std::format(
+               L"BuildEngine | NEON RIFT ARENA | native D3D12 | "
+               L"Frame avg64 {:.2f} ms | energy {:.1f} | F1 controls",
+               flAverage,aState.flEnergy);
+            SetWindowTextW(hWnd,strCaption.c_str());
+         }
       }
       return 0;
    }
