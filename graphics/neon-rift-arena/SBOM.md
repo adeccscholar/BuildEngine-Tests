@@ -12,3 +12,17 @@ the application does not ship these OS components. The exact
 transitive/runtime SBOM requires PE scanning and native confirmation.
 
 **[not verified]** DLL closure, compiler availability and GPU binary acceptance.
+
+## Managed physical simulation extension
+
+| Package | Active version | Role |
+| --- | --- | --- |
+| jolt-physics | 5.7.0 | Native dynamically linked rigid-body physics, contacts and impulses |
+
+The native consumer uses the same BuildEngine-managed Jolt 5.7
+Release/Debug import library, matching DLL and ABI flags as
+`neon-physics-arena`. The Jolt DLL is added to the exact runtime
+package roots, not installed manually from a separate SDK.
+`directxmath` remains an available managed math package but the
+current Jolt vectors and D3D12 shader arithmetic do not claim
+to call its SIMD API.
