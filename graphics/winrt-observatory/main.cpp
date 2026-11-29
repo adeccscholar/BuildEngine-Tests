@@ -673,7 +673,10 @@ void Help(HWND hWindow) {
    aClass.lpfnWndProc=WindowProc;
    aClass.hInstance=hInstance;
    aClass.lpszClassName=L"BuildEngineWinRTObservatory";
-   aClass.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+   // In the BCC64X non-UNICODE SDK, IDC_ARROW expands to an ANSI
+   // resource pointer. Pass the wide integer-resource representation
+   // explicitly to the W entry point.
+   aClass.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));
    aClass.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
    if(!RegisterClassW(&aClass))
       return 2;
