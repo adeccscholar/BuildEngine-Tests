@@ -473,3 +473,38 @@ never invoked synchronously inside KeyPressEvent.
 
 **[not verified]** BCC64X build, Windows monitor transitions and
 driver behavior require testing on the native development machine.
+
+## Live graphics provider evidence and performance interpretation
+
+VTK's `vtkOpenGLRenderWindow::ReportCapabilities()` queries the
+actual initialized GL context via `glGetString(GL_VENDOR)`,
+`GL_RENDERER`, and `GL_VERSION`. The showcase now extracts and
+logs these three values and the loaded `opengl32.dll` path, rather
+than inferring renderer identity from the VTK import library or
+a software-sounding DLL name.
+
+The independent `--diagnose-gl` mode creates an extremely small
+VTK window, renders once, reports the actual provider, and exits
+without creating or processing a scientific dataset. The
+interactive HUD shows the renderer identity, marking known
+software-OpenGL signatures. That marker is heuristic and does
+not certify hardware acceleration for unrecognized drivers.
+
+The keyboard's **V** switch disables the real
+`vtkGPUVolumeRayCastMapper` actor and resets the complete
+Render-duration rolling mean. Because all scientific CPU
+pipelines remain intact, this helps identify expensive volume
+rendering separately from field and filter computation.
+The same performance analysis must account for three
+simultaneous renderers, scalar sampling, two FlyingEdges
+surfaces, a Runge-Kutta StreamTracer and a Cutter.
+
+The bundled `libvtkpng`, `libvtklz4`, `libvtklzma`,
+`libvtkpugixml`, `libvtkjsoncpp`, `libvtkkissfft`,
+and `libvtkloguru` DLLs originate in VTK's third-party
+modules. Several may ultimately be built against the
+existing BuildEngine-managed packages using upstream's
+`VTK_MODULE_USE_EXTERNAL_*` switches and compatible
+imported CMake targets, but none indicates software OpenGL.
+Externalizing them requires a separate pinned dependency
+migration and native ABI/consumer acceptance.
