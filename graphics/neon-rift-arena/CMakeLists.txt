@@ -73,6 +73,13 @@ function(ConfigureNeonRift target)
       JPH_USE_AVX JPH_USE_AVX2 JPH_USE_LZCNT JPH_USE_TZCNT JPH_USE_F16C
       JPH_USE_FMADD
       "$<$<CONFIG:Debug>:JPH_DEBUG>")
+   # JPH_USE_* only enables the corresponding Jolt header code paths.
+   # The Clang/BCC64X target must ALSO enable the ISA for inline SIMD
+   # intrinsics (Vec3::ReduceSum uses SSE3 _mm_movehdup_ps). Keep the
+   # consumer's target features in sync with the pinned Jolt 5.7 ABI.
+   # These are Clang -m switches, not MSVC /arch flags.
+   target_compile_options(${target} PRIVATE
+      -msse4.2 -mavx2 -mf16c -mfma -mlzcnt -mbmi -mbmi2)
    target_link_libraries(${target} PRIVATE user32 gdi32 "${_jolt_lib}")
    add_dependencies(${target} neon-rift-shaders)
    add_custom_command(TARGET ${target} POST_BUILD
