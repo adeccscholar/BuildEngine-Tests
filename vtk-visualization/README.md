@@ -148,3 +148,31 @@ on the development workstation still require native execution.
 Full-window rendering can remain temporarily synchronous and
 expensive on software OpenGL; this fix does not claim to have
 moved VTK OpenGL rendering to another thread.
+
+## OpenGL provider diagnosis and performance isolation
+
+The application reports the **actual live OpenGL vendor, renderer,
+version and loaded opengl32.dll path** after context creation.
+The renderer is also displayed in the scientific HUD; software
+renderers with known signatures (llvmpipe, softpipe, GDI Generic,
+swrast) are marked `[SOFTWARE]`. The diagnostic does not assume
+that Windows' opengl32.dll is intrinsically software rendered.
+
+Run `vtk-visualization.exe --diagnose-gl --backend TBB` to initialize
+a minimal VTK OpenGL context **without constructing the expensive
+3D scalar field, FlyingEdges meshes or streamlines**. Its
+`VTK|OPENGL` and `SHOWCASE|CHECK|vtk-opengl-context` lines expose
+the actual graphics provider. This diagnostic does not certify
+hardware acceleration just because the renderer name is unfamiliar.
+
+In the interactive theater, press **V** to hide/show the GPU volume
+raycaster and reset the 64-frame render average. This isolates the
+volume rendering contribution without changing the field generation
+or the two other renderers. Press **F** to toggle the streamline
+actor. These are live performance probes, not synthetic benchmarks.
+
+The current default `VTK_ENABLE_MANAGED_MESA=OFF` uses the Windows
+system OpenGL provider. Selecting managed Mesa D3D12 or Zink requires
+a separate, correctly configured `VTK_ENABLE_MANAGED_MESA=ON`
+build and an accepted exact PE runtime closure. Merely installing
+VTK's PNG, compression or XML DLLs does not identify the GPU backend.
