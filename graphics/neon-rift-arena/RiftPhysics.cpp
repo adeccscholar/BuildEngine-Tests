@@ -23,9 +23,18 @@
 #include <stdexcept>
 
 namespace {
+constexpr JPH::ObjectLayer uStaticLayer=0;
 constexpr JPH::ObjectLayer uDynamicLayer=1;
 constexpr float flStepSeconds=1.0F/120.0F;
 constexpr float flPi=3.14159265358979323846F;
+constexpr float flCoreRadius=0.52F;
+constexpr float flSatelliteRadius=0.18F;
+constexpr float flGravitationalParameter=3.2F;
+constexpr float flOrbitInner=1.35F;
+constexpr float flOrbitSpacing=0.16F;
+[[nodiscard]] float DesiredOrbit(std::size_t const uIndex) noexcept {
+   return flOrbitInner+flOrbitSpacing*static_cast<float>(uIndex%3);
+}
 
 class Broadphase final : public JPH::BroadPhaseLayerInterface {
 public:
@@ -49,14 +58,19 @@ class LayerPairs final : public JPH::ObjectLayerPairFilter {
 public:
    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer const uA,
       JPH::ObjectLayer const uB) const override {
-      return uA==uDynamicLayer && uB==uDynamicLayer;
+      // Physical core/satellite and satellite/satellite contacts.
+      return (uA==uDynamicLayer || uB==uDynamicLayer) &&
+         (uA==uStaticLayer || uA==uDynamicLayer) &&
+         (uB==uStaticLayer || uB==uDynamicLayer);
    }
 };
 class LayerVsBroadphase final : public JPH::ObjectVsBroadPhaseLayerFilter {
 public:
    [[nodiscard]] bool ShouldCollide(JPH::ObjectLayer const uLayer,
       JPH::BroadPhaseLayer const thePhase) const override {
-      return uLayer==uDynamicLayer && thePhase.GetValue()==1;
+      if(uLayer==uDynamicLayer)
+         return thePhase.GetValue()==0 || thePhase.GetValue()==1;
+      return uLayer==uStaticLayer && thePhase.GetValue()==1;
    }
 };
 }
@@ -115,6 +129,7 @@ struct RiftPhysics::Impl {
    JPH::TempAllocatorMalloc theAllocator;
    JPH::JobSystemSingleThreaded theJobs {JPH::cMaxPhysicsJobs};
    std::array<JPH::BodyID,RiftPhysics::uBodyCount> arrIds {};
+   JPH::BodyID theCoreId {};
    float flAccumulator {};
    Impl() {
       try {
@@ -123,32 +138,60 @@ struct RiftPhysics::Impl {
          theSystem.SetGravity(JPH::Vec3::sZero());
          theSystem.SetContactListener(&theContacts);
          JPH::BodyInterface& theBodies=theSystem.GetBodyInterface();
+         // A real immovable, highly elastic Jolt sphere. The luminous
+         // energy torus remains visual, but the center is collidable.
+         JPH::BodyCreationSettings theCore {
+            new JPH::SphereShape(flCoreRadius),
+            JPH::RVec3::sZero(),JPH::Quat::sIdentity(),
+            JPH::EMotionType::Static,uStaticLayer
+         };
+         theCore.mRestitution=0.92F;
+         theCore.mFriction=0.025F;
+         theCoreId=theBodies.CreateAndAddBody(
+            theCore,JPH::EActivation::DontActivate);
+         if(theCoreId.IsInvalid())
+            throw std::runtime_error {"Jolt central body creation failed"};
          for(std::size_t u=0;u<RiftPhysics::uBodyCount;++u) {
             float const flAngle=2.0F*flPi*
                static_cast<float>(u)/static_cast<float>(RiftPhysics::uBodyCount);
-            float const flRadius=1.12F+(u%3)*0.12F;
+            float const flRadius=DesiredOrbit(u);
+            // Same gravitational parameter as the orbit controller.
+            // Correct tangential speed creates angular momentum from the
+            // beginning; no body starts with a radial velocity bias.
+            float const flCircularSpeed=
+               std::sqrt(flGravitationalParameter/flRadius);
             JPH::Vec3 const thePosition {
                flRadius*std::cos(flAngle),
                flRadius*std::sin(flAngle),
-               0.10F+static_cast<float>(u%4)*0.11F
+               (static_cast<float>(u%4)-1.5F)*0.05F
             };
             JPH::BodyCreationSettings theSettings {
-               new JPH::SphereShape(0.18F),
+               new JPH::SphereShape(flSatelliteRadius),
                JPH::RVec3 {thePosition.GetX(),thePosition.GetY(),
                   thePosition.GetZ()},
                JPH::Quat::sIdentity(),JPH::EMotionType::Dynamic,uDynamicLayer
             };
-            theSettings.mRestitution=0.9F;
+            theSettings.mRestitution=0.94F;
             theSettings.mUserData=static_cast<JPH::uint64>(u+1);
-            theSettings.mFriction=0.06F;
+            theSettings.mFriction=0.02F;
+            theSettings.mLinearDamping=0.0F;
+            theSettings.mAngularDamping=0.12F;
+            theSettings.mAllowSleeping=false;
+            theSettings.mMotionQuality=JPH::EMotionQuality::LinearCast;
+            // Use a known mass so a 2.4 kg*m/s impact has an actual,
+            // prominent velocity effect independent of the default
+            // shape density of the Jolt source package.
+            theSettings.mOverrideMassProperties=
+               JPH::EOverrideMassProperties::CalculateInertia;
+            theSettings.mMassPropertiesOverride.mMass=1.0F;
             JPH::BodyID const theId=theBodies.CreateAndAddBody(
                theSettings,JPH::EActivation::Activate);
             if(theId.IsInvalid())
                throw std::runtime_error {"Jolt sphere creation failed"};
             arrIds[u]=theId;
             theBodies.SetLinearVelocity(theId,JPH::Vec3 {
-               -0.37F*std::sin(flAngle),0.37F*std::cos(flAngle),
-               (static_cast<int>(u%3)-1)*0.05F
+               -flCircularSpeed*std::sin(flAngle),
+               flCircularSpeed*std::cos(flAngle),0.0F
             });
          }
       }
@@ -158,6 +201,10 @@ struct RiftPhysics::Impl {
                theSystem.GetBodyInterface().RemoveBody(theId);
                theSystem.GetBodyInterface().DestroyBody(theId);
             }
+         }
+         if(!theCoreId.IsInvalid()) {
+            theSystem.GetBodyInterface().RemoveBody(theCoreId);
+            theSystem.GetBodyInterface().DestroyBody(theCoreId);
          }
          throw;
       }
@@ -172,6 +219,10 @@ struct RiftPhysics::Impl {
             theBodies.DestroyBody(theId);
          }
       }
+      if(!theCoreId.IsInvalid()) {
+         theBodies.RemoveBody(theCoreId);
+         theBodies.DestroyBody(theCoreId);
+      }
    }
 };
 
@@ -185,29 +236,65 @@ unsigned RiftPhysics::Step(float const flFrameSeconds) {
    unsigned uSteps {};
    JPH::BodyInterface& theBodies=pImpl->theSystem.GetBodyInterface();
    while(pImpl->flAccumulator>=flStepSeconds && uSteps<12) {
-      // Gentle central force maintains a compact, collidable orbital arena.
-      for(JPH::BodyID const theId:pImpl->arrIds) {
+      for(std::size_t u=0;u<uBodyCount;++u) {
+         JPH::BodyID const theId=pImpl->arrIds[u];
          JPH::RVec3 const aPosition=theBodies.GetCenterOfMassPosition(theId);
          JPH::Vec3 const aVelocity=theBodies.GetLinearVelocity(theId);
-         JPH::Vec3 const aDisplacement {
-            static_cast<float>(aPosition.GetX()),
-            static_cast<float>(aPosition.GetY()),
-            static_cast<float>(aPosition.GetZ())
+         float const flX=static_cast<float>(aPosition.GetX());
+         float const flY=static_cast<float>(aPosition.GetY());
+         float const flZ=static_cast<float>(aPosition.GetZ());
+         float const flRadius=std::max(0.05F,std::hypot(flX,flY));
+         float const flNX=flX/flRadius;
+         float const flNY=flY/flRadius;
+         float const flTX=-flNY;
+         float const flTY=flNX;
+         float const flRadialVelocity=
+            aVelocity.GetX()*flNX+aVelocity.GetY()*flNY;
+         float const flTangentialVelocity=
+            aVelocity.GetX()*flTX+aVelocity.GetY()*flTY;
+         float const flTargetRadius=DesiredOrbit(u);
+         float const flCircularSpeed=std::sqrt(
+            flGravitationalParameter/flRadius);
+
+         // Inverse-square central attraction supplies the centripetal
+         // force. Radial damping and a moderate ring-restoring term
+         // remove only post-impact orbital eccentricity, rather than
+         // killing the tangential momentum and clumping at the center.
+         float flRadialAcceleration=
+            -flGravitationalParameter/(flRadius*flRadius)-
+            4.0F*(flRadius-flTargetRadius)-
+            0.95F*flRadialVelocity;
+         // A soft inner wall and the real Jolt core contact prevent
+         // satellites from settling onto the center.
+         if(flRadius<1.0F)
+            flRadialAcceleration+=20.0F*(1.0F-flRadius);
+         // Extra outward excursion containment after a hard shot.
+         if(flRadius>2.35F)
+            flRadialAcceleration-=4.5F*(flRadius-2.35F);
+
+         // Positive angular momentum is restored gradually after a
+         // collision; this does not teleport or override positions.
+         float const flTangentialAcceleration=
+            0.75F*(flCircularSpeed-flTangentialVelocity);
+         float const flVerticalAcceleration=
+            -4.0F*flZ-1.15F*aVelocity.GetZ();
+         JPH::Vec3 const aAcceleration {
+            flNX*flRadialAcceleration+
+               flTX*flTangentialAcceleration,
+            flNY*flRadialAcceleration+
+               flTY*flTangentialAcceleration,
+            flVerticalAcceleration
          };
-         // Gravity-like attraction is mass-independent in velocity space;
-         // the old tiny impulse was ineffective for high-speed shots.
-         // Critically damped central pull keeps all 12 bodies in the arena.
-         float const flRadius=aDisplacement.Length();
-         float const flOuter=std::max(0.0F,flRadius-2.2F);
-         JPH::Vec3 aNewVelocity=aVelocity+
-            (-3.3F*aDisplacement-0.72F*aVelocity-
-               (flOuter*flOuter*4.0F)*aDisplacement/
-                  std::max(flRadius,0.01F))*flStepSeconds;
+         // Add velocity increment rather than replacing the velocity:
+         // Jolt's own contact impulses remain in the next solver step.
+         theBodies.AddLinearVelocity(theId,aAcceleration*flStepSeconds);
+         JPH::Vec3 const aNewVelocity=theBodies.GetLinearVelocity(theId);
          float const flSpeed=aNewVelocity.Length();
          if(flSpeed>5.4F)
-            aNewVelocity*=5.4F/flSpeed;
-         theBodies.SetLinearVelocity(theId,aNewVelocity);
+            theBodies.SetLinearVelocity(theId,
+               aNewVelocity*(5.4F/flSpeed));
       }
+
       JPH::EPhysicsUpdateError const theError=
          pImpl->theSystem.Update(flStepSeconds,1,
             &pImpl->theAllocator,&pImpl->theJobs);
@@ -229,7 +316,7 @@ RiftPhysics::Bodies() const {
       arrBodies[u]={
          static_cast<float>(aPosition.GetX()),
          static_cast<float>(aPosition.GetY()),
-         static_cast<float>(aPosition.GetZ()),0.18F
+         static_cast<float>(aPosition.GetZ()),flSatelliteRadius
       };
    }
    return arrBodies;
@@ -303,7 +390,7 @@ RiftPhysics::ShockResult RiftPhysics::Shock(
       }
       float const flFalloff=std::pow(std::max(0.0F,
          1.0F-flDistance/2.15F),2.0F);
-      float const flWaveMagnitude=0.0025F*flStrength*flFalloff;
+      float const flWaveMagnitude=0.09F*flStrength*flFalloff;
       JPH::Vec3 const aWave {
          flX/flDistance*flWaveMagnitude,
          flY/flDistance*flWaveMagnitude,
@@ -317,7 +404,7 @@ RiftPhysics::ShockResult RiftPhysics::Shock(
       // Dominant direct hit, intentionally much stronger than the
       // weaker 2.15-unit radial shockwave. The impulse is applied
       // through the native Jolt BodyInterface to a real dynamic body.
-      float const flMagnitude=0.095F*flStrength;
+      float const flMagnitude=2.4F*flStrength;
       theBodies.AddImpulse(pImpl->arrIds[
          static_cast<std::size_t>(iSelected)],JPH::Vec3 {
             flRx*flMagnitude,flRy*flMagnitude,flRz*flMagnitude
