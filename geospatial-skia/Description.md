@@ -195,6 +195,38 @@ showcase has **one UI-owned GL context**.
 No unverified claim of a separate WGL rendering
 worker is made for GeoSpatial.
 
+## Luminous GPU density surface (29 November 2026)
+
+The native OpenGL 3.3 terrain shader now transforms positive density
+heights upward in screen space. The previous pitch rotation projected
+positive world-space Z toward the bottom of the viewport, making
+density hills appear as inverted cones. The revised transform keeps
+the CPU height field and its normalized density unchanged.
+
+The visualization adds an optional world-space graticule-style grid
+(which is **not** a geographic latitude/longitude grid), bright
+cyan-to-amber highlights, iso-density contours, and a GPU point
+overlay sampled from the existing density mesh. The overlay is
+explicitly **not** a rendering of the original address records.
+A compact in-viewport legend shows unitless normalized density 0–1.
+All effects are toggled from the existing ImGui sidebar and operate
+on the completed immutable numerical snapshot. Mesa Gallium D3D12,
+Zink, and Softpipe continue to use the same OpenGL application path;
+the currently selected Mesa backend determines the actual GPU/CPU
+execution path. There is no fabricated basemap, real-world
+coordinate ruler, or geographic scale bar.
+
+The startup camera is closer and pitched to show the density hills,
+while left-drag orbit, right-drag pan and wheel zoom stay available.
+The shader uses indexed triangles from the existing 256 × 192 field,
+so neither the Gaussian smoother nor its oneTBB/OpenMP scheduling
+is changed.
+
+**[not verified]** Native BCC64X compilation, GLSL compilation on
+each Mesa backend, rendering screenshots, and GPU timings require
+execution on the Windows development machine. This documentation
+does not claim the concept illustration was reproduced pixel-for-pixel.
+
 ## Interactive experience and scene controls
 
 The 3D application now has a narrow top toolbar
