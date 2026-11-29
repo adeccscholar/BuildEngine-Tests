@@ -163,11 +163,19 @@ unsigned RiftPhysics::Step(float const flFrameSeconds) {
             static_cast<float>(aPosition.GetY()),
             static_cast<float>(aPosition.GetZ())
          };
-         JPH::Vec3 const aImpulse=-0.085F*aDisplacement*flStepSeconds;
-         theBodies.AddImpulse(theId,aImpulse);
-         // Velocity damping is applied via native Jolt impulse to preserve
-         // every collision and shockwave contribution to momentum.
-         theBodies.AddImpulse(theId,-0.024F*aVelocity*flStepSeconds);
+         // Gravity-like attraction is mass-independent in velocity space;
+         // the old tiny impulse was ineffective for high-speed shots.
+         // Critically damped central pull keeps all 12 bodies in the arena.
+         float const flRadius=aDisplacement.Length();
+         float const flOuter=std::max(0.0F,flRadius-2.2F);
+         JPH::Vec3 aNewVelocity=aVelocity+
+            (-3.3F*aDisplacement-0.72F*aVelocity-
+               (flOuter*flOuter*4.0F)*aDisplacement/
+                  std::max(flRadius,0.01F))*flStepSeconds;
+         float const flSpeed=aNewVelocity.Length();
+         if(flSpeed>5.4F)
+            aNewVelocity*=5.4F/flSpeed;
+         theBodies.SetLinearVelocity(theId,aNewVelocity);
       }
       JPH::EPhysicsUpdateError const theError=
          pImpl->theSystem.Update(flStepSeconds,1,
@@ -198,49 +206,53 @@ RiftPhysics::Bodies() const {
 
 RiftPhysics::ShockResult RiftPhysics::Shock(
    float const flPointerX,float const flPointerY,
-   float const flAspectRatio,float const flStrength) {
+   float const flAspectRatio,float const flStrength,
+   RiftCamera const& theCamera) {
    std::array<Body,uBodyCount> const arrBodies=Bodies();
-   // Same perspective as the D3D12 shader: origin (0,0,4.9), ray
-   // normalize((uv.x*aspect,uv.y,-1.7)).
-   float const flDX=flPointerX*0.5F*flAspectRatio;
-   float const flDY=flPointerY*0.5F;
-   // Use the pinned DirectXMath SIMD normalization for the same camera
-   // ray that HLSL uses; Jolt owns rigid-body motion/contact dynamics.
-   DirectX::XMVECTOR const aRay=DirectX::XMVector3Normalize(
-      DirectX::XMVectorSet(flDX,flDY,-1.7F,0.0F));
-   float const flRx=DirectX::XMVectorGetX(aRay);
-   float const flRy=DirectX::XMVectorGetY(aRay);
-   float const flRz=DirectX::XMVectorGetZ(aRay);
+   RiftRay const aRay=theCamera.Ray(
+      flPointerX,flPointerY,flAspectRatio);
+   float const flRx=aRay.aDirection.flX;
+   float const flRy=aRay.aDirection.flY;
+   float const flRz=aRay.aDirection.flZ;
    float flClosest=std::numeric_limits<float>::infinity();
    int iSelected=-1;
+   // Real ray/sphere intersection, identical world-space camera to HLSL.
    for(std::size_t u=0;u<uBodyCount;++u) {
       Body const& aBody=arrBodies[u];
-      float const flVX=aBody.flX;
-      float const flVY=aBody.flY;
-      float const flVZ=aBody.flZ-4.9F;
+      float const flVX=aBody.flX-aRay.aOrigin.flX;
+      float const flVY=aBody.flY-aRay.aOrigin.flY;
+      float const flVZ=aBody.flZ-aRay.aOrigin.flZ;
       float const flAlong=flVX*flRx+flVY*flRy+flVZ*flRz;
-      if(flAlong<0)
+      if(flAlong<=0)
          continue;
-      float const flSquare=flVX*flVX+flVY*flVY+flVZ*flVZ-
+      float const flD2=flVX*flVX+flVY*flVY+flVZ*flVZ-
          flAlong*flAlong;
-      if(flSquare<=aBody.flRadius*aBody.flRadius*2.25F &&
-         flAlong<flClosest) {
-         flClosest=flAlong;
+      float const flHitRadius=aBody.flRadius*1.15F;
+      if(flD2>flHitRadius*flHitRadius)
+         continue;
+      float const flContact=flAlong-
+         std::sqrt(std::max(0.0F,flHitRadius*flHitRadius-flD2));
+      if(flContact>0 && flContact<flClosest) {
+         flClosest=flContact;
          iSelected=static_cast<int>(u);
       }
    }
-
-   float const flPlaneT=(0.0F-4.9F)/flRz;
+   // Misses still cause a weak area shock centered on the camera
+   // ray's closest approach to the world origin.
+   float const flProjection=-(aRay.aOrigin.flX*flRx+
+      aRay.aOrigin.flY*flRy+aRay.aOrigin.flZ*flRz);
+   float const flT=std::max(0.1F,flProjection);
    float const flOriginX=iSelected>=0?
       arrBodies[static_cast<std::size_t>(iSelected)].flX:
-      flRx*flPlaneT;
+      aRay.aOrigin.flX+flT*flRx;
    float const flOriginY=iSelected>=0?
       arrBodies[static_cast<std::size_t>(iSelected)].flY:
-      flRy*flPlaneT;
+      aRay.aOrigin.flY+flT*flRy;
    float const flOriginZ=iSelected>=0?
-      arrBodies[static_cast<std::size_t>(iSelected)].flZ:0.0F;
+      arrBodies[static_cast<std::size_t>(iSelected)].flZ:
+      aRay.aOrigin.flZ+flT*flRz;
 
-   ShockResult aResult {iSelected,0};
+   ShockResult aResult {iSelected,0,0.0F,0.0F};
    JPH::BodyInterface& theBodies=pImpl->theSystem.GetBodyInterface();
    for(std::size_t u=0;u<uBodyCount;++u) {
       Body const& aBody=arrBodies[u];
@@ -248,25 +260,38 @@ RiftPhysics::ShockResult RiftPhysics::Shock(
       float flY=aBody.flY-flOriginY;
       float flZ=aBody.flZ-flOriginZ;
       float flDistance=std::sqrt(flX*flX+flY*flY+flZ*flZ);
-      if(flDistance>2.5F)
+      if(flDistance>2.15F)
          continue;
       if(flDistance<0.05F) {
-         float const flAngle=2.0F*flPi*
-            static_cast<float>(u)/static_cast<float>(uBodyCount);
-         flX=std::cos(flAngle);
-         flY=std::sin(flAngle);
-         flZ=0.35F;
-         flDistance=std::sqrt(flX*flX+flY*flY+flZ*flZ);
+         // Directly hit sphere is propelled into the scene. This is
+         // intentionally directional rather than a random radial push.
+         flX=flRx;
+         flY=flRy;
+         flZ=flRz;
+         flDistance=1.0F;
       }
-      float const flFalloff=1.0F-
-         std::clamp(flDistance/2.5F,0.0F,1.0F);
-      JPH::Vec3 const theImpulse {
-         flX/flDistance*flStrength*flFalloff,
-         flY/flDistance*flStrength*flFalloff,
-         flZ/flDistance*flStrength*flFalloff
+      float const flFalloff=std::pow(std::max(0.0F,
+         1.0F-flDistance/2.15F),2.0F);
+      float const flWaveMagnitude=0.0025F*flStrength*flFalloff;
+      JPH::Vec3 const aWave {
+         flX/flDistance*flWaveMagnitude,
+         flY/flDistance*flWaveMagnitude,
+         flZ/flDistance*flWaveMagnitude
       };
-      theBodies.AddImpulse(pImpl->arrIds[u],theImpulse);
+      theBodies.AddImpulse(pImpl->arrIds[u],aWave);
+      aResult.flWaveImpulse+=flWaveMagnitude;
       ++aResult.uAffected;
+   }
+   if(iSelected>=0) {
+      // Dominant direct hit, intentionally much stronger than the
+      // weaker 2.15-unit radial shockwave. The impulse is applied
+      // through the native Jolt BodyInterface to a real dynamic body.
+      float const flMagnitude=0.095F*flStrength;
+      theBodies.AddImpulse(pImpl->arrIds[
+         static_cast<std::size_t>(iSelected)],JPH::Vec3 {
+            flRx*flMagnitude,flRy*flMagnitude,flRz*flMagnitude
+         });
+      aResult.flDirectImpulse=flMagnitude;
    }
    return aResult;
 }
