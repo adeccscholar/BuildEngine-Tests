@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "showcase",
   "title": "Neon Rift Arena | Native Direct3D 12",
-  "summary": "Native D3D12 arena: 12 Jolt satellites on assisted inverse-square orbital rings, distinct hard direct hits and weak shockwaves, physically collidable static central sphere, contact rebound, NVIDIA/Intel adapter selection and 3D camera. Optional event-driven miniaudio effects, sound profiles Off/Neon/Arcade/Cinematic and native volume control.",
+  "summary": "Native D3D12 arena: 12 Jolt satellites on assisted inverse-square orbital rings, distinct hard direct hits and weak shockwaves, physically collidable static central sphere, contact rebound, NVIDIA/Intel adapter selection and 3D camera. Optional event-driven miniaudio effects, sound profiles Off/Neon/Arcade/Cinematic and native volume control. Dedicated visible native GPU/audio toolbar with DXGI adapter list, LUID-based live GPU switching and rollback.",
   "dependencies": [
     {
       "library": "directx-headers",
@@ -42,7 +42,7 @@
   "applications": [
     {
       "name": "neon-rift-arena",
-      "summary": "Dynamic Jolt orbital ring simulation with direct impact displacements, satellite/core collisions, contact rebound, live HLSL visualization, 3D camera and GPU selection. Selectable original audio effects and volume slider.",
+      "summary": "Dynamic Jolt orbital ring simulation with direct impact displacements, satellite/core collisions, contact rebound, live HLSL visualization, 3D camera and GPU selection. Selectable original audio effects and volume slider. Top native toolbar for hardware GPU selection, sound profiles and volume.",
       "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena.exe --adapter=nvidia",
       "interactive": true
     },
@@ -62,6 +62,12 @@
       "name": "neon-rift-arena-cli --verify-audio",
       "summary": "Device-free miniaudio PCM regression for three audio palettes and three effects.",
       "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena-cli.exe --verify-audio",
+      "interactive": false
+    },
+    {
+      "name": "neon-rift-arena-cli --verify-adapters",
+      "summary": "Headless list of actual non-software DXGI adapters and exact device LUIDs.",
+      "command": "..\\build\\Test\\neon-rift-arena\\Release\\neon-rift-arena-cli.exe --verify-adapters",
       "interactive": false
     }
   ]
