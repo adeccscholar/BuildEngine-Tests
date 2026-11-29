@@ -9,7 +9,10 @@ swapchain, RTV descriptors, root signature, graphics PSO, and fences.
 It is **not** a Mesa / WGL / OpenGL visualization with a DirectX label.
 
 The HLSL `rift.hlsl` is compiled to separate Shader Model 6.0 vertex
-and pixel DXIL artifacts using the *installed BuildEngine DXC* tool.
+and pixel DXIL artifacts through an isolated native BCC64X
+`IDxcCompiler3` consumer, using the same COM API pattern as the
+existing DXC Shader Foundry. The consumer loads the managed
+`dxcompiler.dll` from its staged runtime directory.
 The program reads precisely those build artifacts, creates a native
 D3D12 hardware pipeline and renders an original procedural scene:
 
@@ -40,11 +43,12 @@ headers come exclusively from the managed
 `directx-headers@1.619.1` package. It never downloads Microsoft's
 SDK nor uses ATL, WRL or VS compiler flags.
 
-DXIL is produced only by the managed `dxc@1.9.2609` compiler
-executable. If the BuildEngine DXC package does not publish that tool,
-configuration **fails explicitly** rather than choosing an
-unmanaged `dxc.exe` on PATH or another shader compiler. The installed
-DXC/DirectX-Headers library contracts are authoritative.
+DXIL is produced only through the managed `dxc@1.9.2609`
+`dxcompiler.dll` and `IDxcCompiler3::Compile` API. The helper is built
+as a normal native BCC64X executable and uses exact managed runtime
+staging before generating shader artifacts. No `dxc.exe`, SDK compiler,
+PATH fallback or unmanaged DLL is used. The installed DXC and
+DirectX-Headers package contracts remain authoritative.
 
 ## Validation scope
 
