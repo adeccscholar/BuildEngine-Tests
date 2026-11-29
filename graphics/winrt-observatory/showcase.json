@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "kind": "showcase",
+  "title": "Windows Runtime Observatory",
+  "summary": "Real native WinRT COM ABI activation laboratory with factory, instance, HSTRING, trust-level and interface evidence.",
+  "dependencies": [
+    {
+      "library": "cppwinrt",
+      "version": "3.0.260818.1",
+      "direct": true
+    },
+    {
+      "library": "winmd",
+      "version": "0f1eae3b",
+      "direct": true
+    }
+  ],
+  "status": "not-verified",
+  "applications": [
+    {
+      "name": "winrt-observatory",
+      "summary": "Interactive native WinRT activation dashboard.",
+      "command": "..\\build\\Test\\winrt-observatory\\Release\\winrt-observatory.exe",
+      "interactive": true
+    },
+    {
+      "name": "winrt-observatory-cli",
+      "summary": "Headless COM/WinRT class activation evidence.",
+      "command": "..\\build\\Test\\winrt-observatory\\Release\\winrt-observatory-cli.exe --verify",
+      "interactive": false
+    }
+  ]
+}
