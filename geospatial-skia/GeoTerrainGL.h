@@ -29,6 +29,7 @@ struct TerrainAppearance {
    bool bGrid {true};
    bool bSamples {true};
    bool bGlow {true};
+   bool bBloom {true};
 };
 
 /**
@@ -39,6 +40,8 @@ struct TerrainAppearance {
 */
 class GeoTerrainGL final {
    GLuint uProgram {};
+   GLuint uPostProgram {};
+   GLuint uPostFramebuffer {},uPostTexture {},uPostVAO {};
    GLuint uVAO {},uVBO {},uIBO {};
    GLuint uPointVAO {},uPointVBO {};
    GLuint uGridVAO {},uGridVBO {};
@@ -102,10 +105,16 @@ class GeoTerrainGL final {
       int const iH=std::clamp(iNewHeight,1,4096);
       if(iW==iWidth && iH==iHeight)
          return;
+      if(uPostProgram)glDeleteProgram(uPostProgram);
+      if(uPostVAO)glDeleteVertexArrays(1,&uPostVAO);
+      if(uPostFramebuffer)glDeleteFramebuffers(1,&uPostFramebuffer);
+      if(uPostTexture)glDeleteTextures(1,&uPostTexture);
       if(uDepth)glDeleteRenderbuffers(1,&uDepth);
       if(uTexture)glDeleteTextures(1,&uTexture);
       if(uFramebuffer)glDeleteFramebuffers(1,&uFramebuffer);
-      uDepth=uTexture=uFramebuffer=0;
+      if(uPostTexture)glDeleteTextures(1,&uPostTexture);
+      if(uPostFramebuffer)glDeleteFramebuffers(1,&uPostFramebuffer);
+      uDepth=uTexture=uFramebuffer=uPostTexture=uPostFramebuffer=0;
       iWidth=iW;iHeight=iH;
       glGenFramebuffers(1,&uFramebuffer);
       glGenTextures(1,&uTexture);
@@ -127,6 +136,20 @@ class GeoTerrainGL final {
          GL_RENDERBUFFER,uDepth);
       if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
          throw std::runtime_error {"GeoSpatial OpenGL framebuffer incomplete"};
+      glGenFramebuffers(1,&uPostFramebuffer);
+      glGenTextures(1,&uPostTexture);
+      glBindTexture(GL_TEXTURE_2D,uPostTexture);
+      glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,iWidth,iHeight,0,
+         GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+      glBindFramebuffer(GL_FRAMEBUFFER,uPostFramebuffer);
+      glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
+         GL_TEXTURE_2D,uPostTexture,0);
+      if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+         throw std::runtime_error {"GeoSpatial postprocess framebuffer incomplete"};
       glBindFramebuffer(GL_FRAMEBUFFER,0);
    }
 
@@ -269,6 +292,40 @@ void main() {
 }
 )GLSL";
       uProgram=Program(szVertex,szFragment);
+      constexpr char const* szPostVertex=R"GLSL(#version 330 core
+out vec2 vUV;
+void main() {
+   vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+   vUV=p*0.5;
+   gl_Position=vec4(p-1.0,0.0,1.0);
+}
+)GLSL";
+      constexpr char const* szPostFragment=R"GLSL(#version 330 core
+in vec2 vUV;
+out vec4 aColor;
+uniform sampler2D uScene;
+uniform float uBloomStrength;
+void main() {
+   vec2 texel=1.0/vec2(textureSize(uScene,0));
+   vec3 center=texture(uScene,vUV).rgb;
+   vec3 halo=vec3(0.0);
+   vec2 taps[8]=vec2[8](
+      vec2(-1,-1),vec2(0,-1),vec2(1,-1),vec2(-1,0),
+      vec2(1,0),vec2(-1,1),vec2(0,1),vec2(1,1));
+   for(int i=0;i<8;++i) {
+      vec3 neighbor=texture(uScene,vUV+taps[i]*texel*6.0).rgb;
+      halo+=neighbor*max(max(neighbor.r,neighbor.g),neighbor.b);
+   }
+   halo*=0.125*uBloomStrength;
+   vec3 color=center+halo*0.23;
+   float radius=length((vUV-0.5)*vec2(1.0,0.8));
+   float vignette=1.0-0.43*smoothstep(0.24,0.70,radius);
+   color*=vignette;
+   aColor=vec4(min(color,vec3(1.0)),1.0);
+}
+)GLSL";
+      uPostProgram=Program(szPostVertex,szPostFragment);
+      glGenVertexArrays(1,&uPostVAO);
       glGenVertexArrays(1,&uVAO);
       glGenBuffers(1,&uVBO);
       glGenBuffers(1,&uIBO);
@@ -470,8 +527,22 @@ void main() {
          glDisable(GL_BLEND);
       }
       glBindVertexArray(0);
+      if(theAppearance.bBloom) {
+         glBindFramebuffer(GL_FRAMEBUFFER,uPostFramebuffer);
+         glDisable(GL_DEPTH_TEST);
+         glDisable(GL_BLEND);
+         glUseProgram(uPostProgram);
+         glActiveTexture(GL_TEXTURE0);
+         glBindTexture(GL_TEXTURE_2D,uTexture);
+         glUniform1i(glGetUniformLocation(uPostProgram,"uScene"),0);
+         glUniform1f(glGetUniformLocation(uPostProgram,"uBloomStrength"),1.0F);
+         glBindVertexArray(uPostVAO);
+         glDrawArrays(GL_TRIANGLES,0,3);
+         glBindVertexArray(0);
+         glBindTexture(GL_TEXTURE_2D,0);
+      }
       glBindFramebuffer(GL_FRAMEBUFFER,0);
-      return uTexture;
+      return theAppearance.bBloom?uPostTexture:uTexture;
    }
 };
 } // namespace adecc::geo
