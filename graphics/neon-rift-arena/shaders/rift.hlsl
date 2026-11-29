@@ -7,6 +7,7 @@ cbuffer ArenaState : register(b0) {
    float2 uResolution;
    float uShockTime;
    float uDetail;
+   float4 uBodies[12]; // xyz Jolt rigid body position, w collision radius
 };
 struct VertexOut { float4 position:SV_Position; float2 uv:TEXCOORD0; };
 VertexOut VSMain(uint id:SV_VertexID) {
@@ -61,19 +62,48 @@ float4 PSMain(VertexOut input):SV_Target {
       if(travel>13.0) break;
    }
    color+=glow*spectrum(.25+uTime*.06)*1.9+surface*hit;
+   // Exact analytic ray/sphere contacts against the current Jolt transforms.
+   // These are the same 12 bodies used for CPU collision/picking, not
+   // procedurally invented satellites with independent trajectories.
+   float nearest=1000.0;
+   float3 orbColor=0.0;
+   float3 nearestPosition=0.0;
+   [unroll] for(int j=0;j<12;j++) {
+      float4 body=uBodies[j];
+      float3 delta=body.xyz-origin;
+      float along=dot(delta,direction);
+      float squared=dot(delta,delta)-along*along;
+      float radius=body.w;
+      if(along>0.0 && squared<radius*radius) {
+         float t=along-sqrt(max(0.0,radius*radius-squared));
+         if(t>0.0 && t<nearest) {
+            nearest=t;
+            float3 contact=origin+direction*t;
+            float3 normal=normalize(contact-body.xyz);
+            float diffuse=max(.12,dot(normal,normalize(float3(-.5,.8,1.0))));
+            float fresnel=pow(1.0-max(0.0,dot(normal,-direction)),2.0);
+            float selected=abs(uDetail-(float(j)+1.0))<.5?1.0:0.0;
+            orbColor=spectrum(float(j)/12.0+uTime*.035)*
+               (.35+diffuse*1.4+fresnel*2.1)+
+               selected*float3(.9,.85,.28)*2.5;
+         }
+      }
+      float2 projected=body.xy/
+         max(.1,(4.9-body.z))*1.7;
+      float halo=exp(-130.0*dot(uv-projected,uv-projected));
+      color+=spectrum(float(j)/12.0+uTime*.035)*halo*.2;
+   }
+   // Whichever surface is closer to the camera determines the final
+   // opaque shading. Additive halo remains visible beyond contacts.
+   if(nearest<travel || hit<.5)
+      if(nearest<1000.0) color+=orbColor;
    float2 q=uv;
    float2 tiles=floor(q*55.0);
    float flicker=hash(tiles);
    float star=step(.992,flicker)*pow(
       max(0.0,1.0-length(frac(q*55.0)-.5)*2.0),8.0);
    color+=star*float3(.28,.72,1.0);
-   // True procedural orbital trails and shock ring in screen space.
-   [unroll] for(int j=0;j<12;j++) {
-      float angle=uTime*(.17+.018*j)+j*6.28318/12.0;
-      float2 pos=float2(cos(angle),sin(angle))*(.48+.07*sin(j*2.7));
-      float d=length(uv-pos);
-      color+=spectrum(j*.083+uTime*.03)*(.006/(.004+d*d));
-   }
+   // Collision spheres now come from Jolt and never use fake orbits.
    float age=uTime-uShockTime;
    if(age>=0.0 && age<2.0) {
       float ringRadius=age*.85;
