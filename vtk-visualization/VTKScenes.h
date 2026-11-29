@@ -4,6 +4,13 @@
 
 #include <vtkFlyingEdges3D.h>
 #include <vtkImageData.h>
+#include <vtkFloatArray.h>
+#include <vtkPointData.h>
+#include <vtkPointSource.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataNormals.h>
+#include <vtkStreamTracer.h>
+#include <vtkTubeFilter.h>
 #include <vtkNew.h>
 #include <vtkSMPTools.h>
 #include <vtkSmartPointer.h>
@@ -178,6 +185,130 @@ struct FieldSnapshot final {
       std::chrono::duration<double,std::milli>(
          std::chrono::steady_clock::now()-tpStart).count()
    };
+}
+
+/**
+\brief An asynchronously computed immutable VTK visualization frame.
+\details Geometry extraction, vector-field integration and scalar generation
+   happen on the oneTBB worker without a graphics context.
+*/
+struct SceneFrame final {
+   FieldSnapshot aField;
+   vtkSmartPointer<vtkPolyData> pOuter;
+   vtkSmartPointer<vtkPolyData> pInner;
+   vtkSmartPointer<vtkPolyData> pStreamTubes;
+   vtkIdType iTriangles {};
+   vtkIdType iStreamCells {};
+   double flPipelineMs {};
+   double flIsoValue {};
+};
+
+/**
+\brief Computes vortex vector data and VTK Runge-Kutta streamlines.
+\details Uses vtkStreamTracer from VTK FiltersFlowPaths with a true vector
+   dataset and vtkTubeFilter, not synthetic decorative trajectory lines.
+\param pImage Image to receive per-voxel vector attributes.
+\param iN Grid resolution.
+\param flPhase Analytical field phase.
+\returns Detached streamline tube geometry.
+\throw std::exception On upstream VTK filter failure.
+*/
+[[nodiscard]] inline vtkSmartPointer<vtkPolyData> MakeStreamTubes(
+   vtkImageData* const pImage,int const iN,double const flPhase) {
+   vtkSmartPointer<vtkFloatArray> pVectors=
+      vtkSmartPointer<vtkFloatArray>::New();
+   pVectors->SetName("VortexVelocity");
+   pVectors->SetNumberOfComponents(3);
+   vtkIdType const iLength=static_cast<vtkIdType>(iN)*iN*iN;
+   pVectors->SetNumberOfTuples(iLength);
+   float* const pValues=pVectors->GetPointer(0);
+   double const flStep=3.0/static_cast<double>(iN-1);
+   vtkSMPTools::For(0,iLength,
+      [=](vtkIdType const iBegin,vtkIdType const iEnd) {
+         for(vtkIdType i=iBegin;i<iEnd;++i) {
+            vtkIdType const iX=i%iN;
+            vtkIdType const iY=(i/iN)%iN;
+            vtkIdType const iZ=i/(static_cast<vtkIdType>(iN)*iN);
+            double const flX=-1.5+iX*flStep;
+            double const flY=-1.5+iY*flStep;
+            double const flZ=-1.5+iZ*flStep;
+            double const flTwist=0.32*std::sin(
+               2.8*flZ+flPhase);
+            pValues[3*i]=static_cast<float>(-flY+flTwist);
+            pValues[3*i+1]=static_cast<float>(flX+
+               0.25*std::cos(3.0*flZ-flPhase));
+            pValues[3*i+2]=static_cast<float>(
+               0.35+0.19*std::sin(2.7*flX+2.1*flY+flPhase));
+         }
+      });
+   pImage->GetPointData()->SetVectors(pVectors);
+   vtkNew<vtkPointSource> pSeeds;
+   pSeeds->SetCenter(0.0,0.0,-0.85);
+   pSeeds->SetRadius(0.65);
+   pSeeds->SetNumberOfPoints(220);
+   pSeeds->Update();
+   vtkNew<vtkStreamTracer> pTracer;
+   pTracer->SetInputData(pImage);
+   pTracer->SetSourceConnection(pSeeds->GetOutputPort());
+   pTracer->SetMaximumPropagation(8.0);
+   pTracer->SetInitialIntegrationStep(0.035);
+   pTracer->SetIntegrationDirectionToBoth();
+   pTracer->SetIntegratorTypeToRungeKutta4();
+   pTracer->Update();
+   vtkNew<vtkTubeFilter> pTubes;
+   pTubes->SetInputConnection(pTracer->GetOutputPort());
+   pTubes->SetRadius(0.009);
+   pTubes->SetNumberOfSides(6);
+   pTubes->CappingOff();
+   pTubes->Update();
+   vtkSmartPointer<vtkPolyData> pResult=
+      vtkSmartPointer<vtkPolyData>::New();
+   pResult->ShallowCopy(pTubes->GetOutput());
+   return pResult;
+}
+
+/**
+\brief Computes a complete VTK 3D frame independently of OpenGL.
+\details The generated field, two FlyingEdges meshes and streamlines
+   are published as one immutable scene snapshot.
+\param iN Grid resolution.
+\param theScene Mathematical source field.
+\param flPhase Animation phase in radians.
+\param flIsoValue Iso threshold.
+\returns A fully processed VTK frame with separate real CPU timings.
+\throw std::exception On failed processing.
+*/
+[[nodiscard]] inline SceneFrame MakeSceneFrame(int const iN,
+   Scene const theScene,double const flPhase,double const flIsoValue) {
+   SceneFrame aFrame;
+   aFrame.aField=MakeField(iN,theScene,flPhase);
+   aFrame.flIsoValue=flIsoValue;
+   auto const tpStart=std::chrono::steady_clock::now();
+   vtkNew<vtkFlyingEdges3D> pOuter;
+   pOuter->SetInputData(aFrame.aField.pImage);
+   pOuter->SetValue(0,flIsoValue);
+   vtkNew<vtkPolyDataNormals> pNormals;
+   pNormals->SetInputConnection(pOuter->GetOutputPort());
+   pNormals->ConsistencyOn();
+   pNormals->AutoOrientNormalsOn();
+   pNormals->SplittingOff();
+   pNormals->Update();
+   aFrame.pOuter=vtkSmartPointer<vtkPolyData>::New();
+   aFrame.pOuter->ShallowCopy(pNormals->GetOutput());
+   vtkNew<vtkFlyingEdges3D> pInner;
+   pInner->SetInputData(aFrame.aField.pImage);
+   pInner->SetValue(0,std::min(0.94,flIsoValue+0.16));
+   pInner->Update();
+   aFrame.pInner=vtkSmartPointer<vtkPolyData>::New();
+   aFrame.pInner->ShallowCopy(pInner->GetOutput());
+   aFrame.pStreamTubes=MakeStreamTubes(
+      aFrame.aField.pImage,iN,flPhase);
+   aFrame.iTriangles=aFrame.pOuter->GetNumberOfPolys()+
+      aFrame.pInner->GetNumberOfPolys();
+   aFrame.iStreamCells=aFrame.pStreamTubes->GetNumberOfCells();
+   aFrame.flPipelineMs=std::chrono::duration<double,std::milli>(
+      std::chrono::steady_clock::now()-tpStart).count();
+   return aFrame;
 }
 
 /**
