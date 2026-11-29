@@ -32,6 +32,8 @@
 #include <vtkWindowToImageFilter.h>
 #include <vtkNew.h>
 #include <vtkType.h>
+#include "VTKScenes.h"
+#include "VTKTheater.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -62,6 +64,7 @@ namespace {
       bool bGraphicsDriverSelected {};
       bool bGraphicsAdapterSelected {};
       bool bVerify { false };
+      bool bVerifyScenes { false };
       bool bStress { false };
    };
 
@@ -78,6 +81,7 @@ namespace {
       for(int i = 1; i < argc; ++i) {
          std::string_view const svArg { argv[i] };
          if(svArg == "--verify") theOptions.bVerify = true;
+         else if(svArg=="--verify-scenes") theOptions.bVerifyScenes=true;
          else if(svArg == "--stress") theOptions.bStress = true;
          else if(svArg == "--resolution" || svArg == "--iterations" ||
                  svArg == "--backend" || svArg == "--screenshot" ||
@@ -278,176 +282,18 @@ namespace {
    }
 
    /**
-    \brief Construct an interactive dual-viewport scientific visualization.
-    \details Native Win32 OpenGL renderer with surface and GPU volume raycast.
-    \param theOptions Runtime options and optional PNG output location.
-    \returns Zero on success, nonzero on any renderer or image validation error.
-    \throw std::exception On VTK or filesystem failure.
-    */
+   \brief Launch the native three-view scientific theater.
+   \details Four synthetic VTK scenes, real volume, streamlines, slice,
+      and oneTBB CPU precomputation.
+   \param theOptions Parsed visualization settings.
+   \returns Result of native VTK application.
+   \throw std::exception On a VTK pipeline failure.
+   */
    int Visualize(Options const& theOptions) {
-      auto const theImage = MakeField(theOptions.iResolution, true);
-
-      vtkNew<vtkFlyingEdges3D> theContour;
-      theContour->SetInputData(theImage);
-      theContour->SetValue(0, 0.64);
-      theContour->Update();
-      vtkNew<vtkPolyDataNormals> theNormals;
-      theNormals->SetInputConnection(theContour->GetOutputPort());
-      theNormals->ConsistencyOn();
-      theNormals->AutoOrientNormalsOn();
-      theNormals->Update();
-
-      vtkNew<vtkPolyDataMapper> theSurfaceMapper;
-      theSurfaceMapper->SetInputConnection(theNormals->GetOutputPort());
-      theSurfaceMapper->ScalarVisibilityOff();
-      vtkNew<vtkActor> theSurfaceActor;
-      theSurfaceActor->SetMapper(theSurfaceMapper);
-      theSurfaceActor->GetProperty()->SetColor(0.16, 0.75, 0.95);
-      theSurfaceActor->GetProperty()->SetSpecular(0.7);
-      theSurfaceActor->GetProperty()->SetSpecularPower(55);
-
-      vtkNew<vtkPolyDataMapper> theWireMapper;
-      theWireMapper->SetInputConnection(theNormals->GetOutputPort());
-      theWireMapper->ScalarVisibilityOff();
-      vtkNew<vtkActor> theWireActor;
-      theWireActor->SetMapper(theWireMapper);
-      theWireActor->GetProperty()->SetRepresentationToWireframe();
-      theWireActor->GetProperty()->SetColor(0.55, 0.94, 1.0);
-      theWireActor->GetProperty()->SetOpacity(0.13);
-      theWireActor->GetProperty()->SetLineWidth(1.0);
-
-      vtkNew<vtkColorTransferFunction> theColors;
-      theColors->AddRGBPoint(0.00, 0.98, 0.40, 0.22);
-      theColors->AddRGBPoint(0.32, 0.86, 0.18, 0.73);
-      theColors->AddRGBPoint(0.64, 0.23, 0.75, 0.99);
-      theColors->AddRGBPoint(1.60, 0.05, 0.04, 0.15);
-      vtkNew<vtkPiecewiseFunction> theOpacity;
-      theOpacity->AddPoint(0.00, 0.35);
-      theOpacity->AddPoint(0.34, 0.22);
-      theOpacity->AddPoint(0.66, 0.10);
-      theOpacity->AddPoint(1.20, 0.00);
-      theOpacity->AddPoint(6.00, 0.00);
-      vtkNew<vtkVolumeProperty> theVolumeProperty;
-      theVolumeProperty->SetColor(theColors);
-      theVolumeProperty->SetScalarOpacity(theOpacity);
-      theVolumeProperty->SetInterpolationTypeToLinear();
-      theVolumeProperty->ShadeOn();
-      theVolumeProperty->SetAmbient(0.25);
-      theVolumeProperty->SetDiffuse(0.65);
-      theVolumeProperty->SetSpecular(0.3);
-
-      vtkNew<vtkGPUVolumeRayCastMapper> theRayCaster;
-      theRayCaster->SetInputData(theImage);
-      vtkNew<vtkVolume> theVolume;
-      theVolume->SetMapper(theRayCaster);
-      theVolume->SetProperty(theVolumeProperty);
-
-      vtkNew<vtkRenderer> theLeft;
-      theLeft->SetViewport(0.0, 0.0, 0.5, 1.0);
-      theLeft->SetBackground(0.025, 0.035, 0.075);
-      theLeft->SetBackground2(0.07, 0.11, 0.20);
-      theLeft->GradientBackgroundOn();
-      theLeft->AddActor(theSurfaceActor);
-      theLeft->AddActor(theWireActor);
-
-      vtkNew<vtkRenderer> theRight;
-      theRight->SetViewport(0.5, 0.0, 1.0, 1.0);
-      theRight->SetBackground(0.025, 0.035, 0.075);
-      theRight->SetBackground2(0.11, 0.04, 0.14);
-      theRight->GradientBackgroundOn();
-      theRight->AddVolume(theVolume);
-
-      auto addCaption=[](vtkRenderer* const pRenderer, char const* const szTitle,
-                         double const flR, double const flG, double const flB) {
-         vtkNew<vtkTextActor> theCaption;
-         theCaption->SetInput(szTitle);
-         theCaption->SetPosition(24, 25);
-         theCaption->GetTextProperty()->SetFontSize(23);
-         theCaption->GetTextProperty()->SetBold(1);
-         theCaption->GetTextProperty()->SetColor(flR, flG, flB);
-         pRenderer->AddViewProp(theCaption);
-      };
-      addCaption(theLeft, "VTK 9.7.2   |   ISOSURFACE / WIREFRAME", 0.62, 0.90, 1.0);
-      addCaption(theRight, "VOLUME / GPU RAYCAST", 1.0, 0.58, 0.85);
-      theLeft->ResetCamera();
-      theRight->ResetCamera();
-      for(auto* const pCamera : {theLeft->GetActiveCamera(), theRight->GetActiveCamera()}) {
-         pCamera->SetPosition(3.2, 2.5, 3.1);
-         pCamera->SetFocalPoint(0, 0, 0);
-         pCamera->SetViewUp(0, 0, 1);
-         pCamera->SetClippingRange(0.1, 15.0);
-         pCamera->Zoom(1.12);
-      }
-
-      vtkNew<vtkRenderWindow> theWindow;
-      theWindow->SetWindowName("adecc Scholar  |  VTK Scientific Visualization Laboratory");
-      theWindow->SetSize(1600, 900);
-      theWindow->AddRenderer(theLeft);
-      theWindow->AddRenderer(theRight);
-      vtkNew<vtkRenderWindowInteractor> theInteractor;
-      vtkNew<vtkInteractorStyleTrackballCamera> theStyle;
-      theInteractor->SetRenderWindow(theWindow);
-      theInteractor->SetInteractorStyle(theStyle);
-      vtkNew<vtkCallbackCommand> theHotkeys;
-      theHotkeys->SetClientData(theWindow.GetPointer());
-      theHotkeys->SetCallback([](vtkObject* const pCaller,
-         unsigned long const uEvent, void* const pClientData, void* const pData) {
-         (void)uEvent;
-         (void)pData;
-         auto* const pInteractor=vtkRenderWindowInteractor::SafeDownCast(pCaller);
-         auto* const pWindow=static_cast<vtkRenderWindow*>(pClientData);
-         if(!pInteractor || !pWindow || !pInteractor->GetKeySym()) return;
-         std::string_view const svKey {pInteractor->GetKeySym()};
-         if(svKey=="F11") {
-            pWindow->SetFullScreen(!pWindow->GetFullScreen());
-            pWindow->Render();
-         }
-         else if(svKey=="F1") {
-#if defined(_WIN32)
-            MessageBoxW(nullptr,
-               L"adecc Scholar | VTK Scientific Visualization Laboratory\n\n"
-               L"Native VTK 9.7.2 surface extraction and GPU volume rendering.\n"
-               L"F1: About    F11: Fullscreen / windowed\n"
-               L"See Description.md and actual native regression evidence.",
-               L"About VTK Visualization",MB_OK|MB_ICONINFORMATION);
-#endif
-         }
-      });
-      theInteractor->AddObserver(vtkCommand::KeyPressEvent,theHotkeys);
-      theWindow->Render();
-      if(auto* const pGLWindow=
-         vtkOpenGLRenderWindow::SafeDownCast(theWindow.GetPointer())) {
-         char const* const szReport=pGLWindow->ReportCapabilities();
-         int iMajor {}, iMinor {};
-         pGLWindow->GetOpenGLVersion(iMajor,iMinor);
-         std::println("VTK|OPENGL|version={}.{}|capabilities={}",
-            iMajor,iMinor,szReport?szReport:"(unavailable)");
-      }
-
-      if(!theOptions.strScreenshot.empty()) {
-         std::filesystem::path const thePath {theOptions.strScreenshot};
-         if(thePath.has_parent_path()) std::filesystem::create_directories(thePath.parent_path());
-         vtkNew<vtkWindowToImageFilter> theCapture;
-         theCapture->SetInput(theWindow);
-         theCapture->SetInputBufferTypeToRGB();
-         theCapture->ReadFrontBufferOff();
-         theCapture->Update();
-         vtkNew<vtkPNGWriter> theWriter;
-         theWriter->SetInputConnection(theCapture->GetOutputPort());
-         theWriter->SetFileName(thePath.string().c_str());
-         theWriter->Write();
-         if(!std::filesystem::is_regular_file(thePath) ||
-            std::filesystem::file_size(thePath) < 4096)
-            throw std::runtime_error("VTK screenshot not written or unexpectedly small");
-         std::println("VTK|CHECK|screenshot|PASS|{}", thePath.string());
-         return 0;
-      }
-
-      std::println("VTK|READY|interactive|backend={} grid={}^3", vtkSMPTools::GetBackend(), theOptions.iResolution);
-      theInteractor->Initialize();
-      theInteractor->Start();
-      return 0;
+      return vtkstudio::VisualizeTheater(
+         theOptions.iResolution,theOptions.strScreenshot);
    }
+
 }
 
 int main(int const argc, char const* const* const argv) {
@@ -460,6 +306,8 @@ int main(int const argc, char const* const* const argv) {
       }
       std::println("VTK|INFO|version={}|backend={}|resolution={}", vtkVersion::GetVTKVersion(),
          vtkSMPTools::GetBackend(), theOptions.iResolution);
+      if(theOptions.bVerifyScenes)
+         return vtkstudio::VerifyScenes(theOptions.iResolution)?0:1;
       if(theOptions.bVerify || theOptions.bStress) {
          bool bValid = true;
          for(int i = 0; i < (theOptions.bStress ? theOptions.iIterations : 1); ++i) {
