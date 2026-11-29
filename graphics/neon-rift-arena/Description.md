@@ -90,6 +90,11 @@ other spheres arise from the Jolt solver rather than predefined
 shader trajectories. The caption shows the most recently selected
 body and the number affected by the impulse.
 
+Ray picking normalizes its camera direction with the pinned
+Microsoft DirectXMath SIMD `XMVector3Normalize`; Jolt provides the
+3D rigid-body contacts and impulse integration. This gives both
+libraries a concrete, independently testable role.
+
 The solver uses the same release DLL and ABI flags as the existing
 `neon-physics-arena/JoltDifferential.cpp` test. The fixed-step
 simulation uses the Jolt single-threaded job adapter; no additional
