@@ -102,6 +102,8 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
    int iMethod=2;
    int iThreads=std::clamp(SDL_GetCPUCount()-2,1,16);
    TerrainAppearance theAppearance;
+   if(bSoftpipe)
+      theAppearance.bBloom=false;
    bool bSettingsOpen=true;
    bool bRunning=true;
    bool bPendingChange=false;
@@ -365,6 +367,7 @@ void Interactive(adecc::graphics::MesaSelection const& theSelection,
          ImGui::Checkbox("Local density grid",&theAppearance.bGrid);
          ImGui::Checkbox("Density sample glow",&theAppearance.bSamples);
          ImGui::Checkbox("Luminous highlights",&theAppearance.bGlow);
+         ImGui::Checkbox("GPU bloom and vignette",&theAppearance.bBloom);
          ImGui::TextDisabled("Point glow samples actual input coordinates.");
          ImGui::Combo("Height palette",&theAppearance.iPalette,
             arrPalettes.data(),static_cast<int>(arrPalettes.size()));
