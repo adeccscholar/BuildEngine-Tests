@@ -41,7 +41,7 @@ find_package(VTK 9.7.2 EXACT CONFIG REQUIRED COMPONENTS
    IOImage ImagingCore RenderingCore RenderingOpenGL2 RenderingFreeType
    RenderingVolume RenderingVolumeOpenGL2 RenderingAnnotation InteractionStyle
    InteractionWidgets RenderingContext2D)
-add_executable(vtk-visualization main.cpp VTKScenes.h VTKTheater.h VTKBackendSelector.h)
+add_executable(vtk-visualization main.cpp VTKScenes.h VTKTheater.h)
 set_target_properties(vtk-visualization PROPERTIES
    CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
    CXX_SCAN_FOR_MODULES OFF)
