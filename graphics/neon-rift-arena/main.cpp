@@ -23,6 +23,62 @@
 #include <vector>
 
 namespace {
+/**
+\brief Resolves the directory of the running executable.
+\details Installed assets and diagnostics are always addressed relative to
+   the actual executable, never the caller's working directory.
+\returns The executable directory.
+\throw std::runtime_error If Windows cannot resolve the executable path.
+*/
+[[nodiscard]] std::filesystem::path ExecutableDirectory() {
+   std::array<wchar_t,32768> arrPath {};
+   DWORD const uLength=GetModuleFileNameW(nullptr,arrPath.data(),
+      static_cast<DWORD>(arrPath.size()));
+   if(uLength==0||uLength>=arrPath.size())
+      throw std::runtime_error {"GetModuleFileNameW failed"};
+   return std::filesystem::path {arrPath.data()}.parent_path();
+}
+
+/**
+\brief Appends native startup diagnostics next to the executable.
+\details A failure before the first frame is reported with its last stage;
+   diagnostics never depend on an attached console.
+\param svLine A complete structured diagnostic record.
+\throw No exception escapes: diagnostics must not destabilize rendering.
+*/
+void TraceStartup(std::string_view const svLine) noexcept {
+   try {
+      std::string const strLine {svLine};
+      OutputDebugStringA(strLine.c_str());
+      OutputDebugStringA("\n");
+      std::ofstream aLog {ExecutableDirectory()/
+         "neon-rift-arena-diagnostic.log",std::ios::app};
+      if(aLog) {
+         SYSTEMTIME aUtc {};
+         GetSystemTime(&aUtc);
+         aLog<<std::format(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z ",
+            aUtc.wYear,aUtc.wMonth,aUtc.wDay,aUtc.wHour,aUtc.wMinute,
+            aUtc.wSecond,aUtc.wMilliseconds)<<strLine<<'\n';
+      }
+   }
+   catch(...) {
+   }
+}
+
+/**
+\brief Starts a fresh diagnostic session for a native executable.
+\details The diagnostic filename is shared by the GUI and GPU probe;
+   a new invocation replaces outdated results.
+\returns Nothing.
+\throw std::runtime_error If the binary directory cannot be determined.
+*/
+void StartDiagnostics() {
+   std::ofstream const aLog {ExecutableDirectory()/
+      "neon-rift-arena-diagnostic.log",std::ios::trunc};
+   TraceStartup("SHOWCASE|START|Neon Rift Arena|native D3D12");
+}
+
 template<class T> class ComHandle final {
    T* pValue {};
 public:
@@ -35,9 +91,13 @@ public:
    [[nodiscard]] T* operator->() const { return pValue; }
 };
 void Check(HRESULT const hr,char const* szStage) {
-   if(FAILED(hr))
+   if(FAILED(hr)) {
+      TraceStartup(std::format(
+         "SHOWCASE|CHECK|{}|FAIL|HRESULT=0x{:08X}",
+         szStage,static_cast<unsigned>(hr)));
       throw std::runtime_error(std::format("{}: HRESULT 0x{:08X}",
          szStage,static_cast<unsigned>(hr)));
+   }
 }
 [[nodiscard]] std::vector<char> ReadBytes(std::filesystem::path const& thePath) {
    std::ifstream aFile(thePath,std::ios::binary|std::ios::ate);
@@ -55,12 +115,22 @@ using DeviceFn=HRESULT (WINAPI*)(IUnknown*,D3D_FEATURE_LEVEL,REFIID,void**);
 using SerializeFn=HRESULT (WINAPI*)(D3D12_ROOT_SIGNATURE_DESC const*,
    D3D_ROOT_SIGNATURE_VERSION,ID3DBlob**,ID3DBlob**);
 struct Loader final {
-   HMODULE hDxgi {LoadLibraryW(L"dxgi.dll")};
-   HMODULE hD3d12 {LoadLibraryW(L"d3d12.dll")};
+   HMODULE hDxgi {};
+   HMODULE hD3d12 {};
    FactoryFn pFactory {};
    DeviceFn pDevice {};
    SerializeFn pSerialize {};
    Loader() {
+      TraceStartup("SHOWCASE|PHASE|load-system-DXGI-D3D12");
+      hDxgi=LoadLibraryExW(L"dxgi.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+      DWORD const uDxgiError=hDxgi?0:GetLastError();
+      hD3d12=LoadLibraryExW(L"d3d12.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+      DWORD const uD3d12Error=hD3d12?0:GetLastError();
+      if(!hDxgi||!hD3d12)
+         throw std::runtime_error {std::format(
+            "Windows D3D12 runtime load failed: dxgi={} d3d12={} (Win32)",
+            static_cast<unsigned>(uDxgiError),
+            static_cast<unsigned>(uD3d12Error))};
       if(hDxgi) pFactory=reinterpret_cast<FactoryFn>(
          GetProcAddress(hDxgi,"CreateDXGIFactory2"));
       if(hD3d12) {
@@ -69,8 +139,13 @@ struct Loader final {
          pSerialize=reinterpret_cast<SerializeFn>(
             GetProcAddress(hD3d12,"D3D12SerializeRootSignature"));
       }
-      if(!pFactory||!pDevice||!pSerialize)
-         throw std::runtime_error("D3D12/DXGI system runtime unavailable");
+      if(!pFactory||!pDevice||!pSerialize) {
+         TraceStartup(std::format(
+            "SHOWCASE|CHECK|D3D12-exports|FAIL|factory={} device={} serialize={}",
+            pFactory!=nullptr,pDevice!=nullptr,pSerialize!=nullptr));
+         throw std::runtime_error {"D3D12/DXGI system runtime exports unavailable"};
+      }
+      TraceStartup("SHOWCASE|CHECK|system-DXGI-D3D12-runtime|PASS");
    }
    ~Loader() {
       if(hD3d12)FreeLibrary(hD3d12);
@@ -190,13 +265,18 @@ public:
       GetClientRect(hWnd,&aRect);
       uWidth=std::max(1L,aRect.right-aRect.left);
       uHeight=std::max(1L,aRect.bottom-aRect.top);
+      TraceStartup("SHOWCASE|PHASE|create-DXGI-factory");
       Check(theLoader.pFactory(0,__uuidof(IDXGIFactory4),
          reinterpret_cast<void**>(pFactory.Put())),"DXGI factory");
+      TraceStartup("SHOWCASE|CHECK|DXGI-factory|PASS");
+      TraceStartup("SHOWCASE|PHASE|create-D3D12-device");
       Check(theLoader.pDevice(nullptr,D3D_FEATURE_LEVEL_11_0,
          __uuidof(ID3D12Device),
          reinterpret_cast<void**>(pDevice.Put())),"D3D12 hardware device");
+      TraceStartup("SHOWCASE|CHECK|D3D12-hardware-device|PASS");
       D3D12_COMMAND_QUEUE_DESC aQueueDesc {};
       aQueueDesc.Type=D3D12_COMMAND_LIST_TYPE_DIRECT;
+      TraceStartup("SHOWCASE|PHASE|create-command-queue");
       Check(pDevice->CreateCommandQueue(&aQueueDesc,
          __uuidof(ID3D12CommandQueue),
          reinterpret_cast<void**>(pQueue.Put())),"Command queue");
@@ -209,10 +289,12 @@ public:
       aSwap.BufferCount=uBuffers;
       aSwap.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
       ComHandle<IDXGISwapChain1> pInitialSwap;
+      TraceStartup("SHOWCASE|PHASE|create-DXGI-swapchain");
       Check(pFactory->CreateSwapChainForHwnd(pQueue.Get(),hWnd,&aSwap,
          nullptr,nullptr,pInitialSwap.Put()),"DXGI swapchain");
       Check(pInitialSwap->QueryInterface(__uuidof(IDXGISwapChain3),
          reinterpret_cast<void**>(pSwapchain.Put())),"DXGI swapchain3");
+      TraceStartup("SHOWCASE|CHECK|DXGI-flip-swapchain|PASS");
       D3D12_DESCRIPTOR_HEAP_DESC aHeap {};
       aHeap.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
       aHeap.NumDescriptors=uBuffers;
@@ -238,6 +320,7 @@ public:
          pAllocator.Get(),nullptr,__uuidof(ID3D12GraphicsCommandList),
          reinterpret_cast<void**>(pList.Put())),"Command list");
       Check(pList->Close(),"Initial close");
+      TraceStartup("SHOWCASE|CHECK|D3D12-RTV-allocator-list|PASS");
       D3D12_ROOT_PARAMETER aRootParameter {};
       aRootParameter.ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
       aRootParameter.Constants.ShaderRegister=0;
@@ -248,13 +331,19 @@ public:
       aRootDesc.pParameters=&aRootParameter;
       aRootDesc.Flags=D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
       ComHandle<ID3DBlob> pSerialized,pErrors;
+      TraceStartup("SHOWCASE|PHASE|serialize-root-signature");
       Check(theLoader.pSerialize(&aRootDesc,D3D_ROOT_SIGNATURE_VERSION_1,
          pSerialized.Put(),pErrors.Put()),"Root signature serialization");
+      TraceStartup("SHOWCASE|CHECK|root-signature-serialization|PASS");
       Check(pDevice->CreateRootSignature(0,pSerialized->GetBufferPointer(),
          pSerialized->GetBufferSize(),__uuidof(ID3D12RootSignature),
          reinterpret_cast<void**>(pRoot.Put())),"Root signature");
+      TraceStartup("SHOWCASE|CHECK|D3D12-root-signature|PASS");
+      TraceStartup("SHOWCASE|PHASE|load-compiled-DXIL");
       auto const vecVS=ReadBytes(theVertex);
       auto const vecPS=ReadBytes(thePixel);
+      TraceStartup(std::format("SHOWCASE|CHECK|DXIL-artifacts|PASS|vs={}|ps={}",
+         vecVS.size(),vecPS.size()));
       D3D12_GRAPHICS_PIPELINE_STATE_DESC aPipeline {};
       aPipeline.pRootSignature=pRoot.Get();
       aPipeline.VS={vecVS.data(),vecVS.size()};
@@ -262,6 +351,17 @@ public:
       aPipeline.BlendState.AlphaToCoverageEnable=FALSE;
       aPipeline.BlendState.IndependentBlendEnable=FALSE;
       for(auto& rt:aPipeline.BlendState.RenderTarget) {
+         // Zero-initialized D3D12_BLEND and D3D12_BLEND_OP are invalid
+         // enumerators, even though blending is disabled for this PSO.
+         rt.BlendEnable=FALSE;
+         rt.LogicOpEnable=FALSE;
+         rt.SrcBlend=D3D12_BLEND_ONE;
+         rt.DestBlend=D3D12_BLEND_ZERO;
+         rt.BlendOp=D3D12_BLEND_OP_ADD;
+         rt.SrcBlendAlpha=D3D12_BLEND_ONE;
+         rt.DestBlendAlpha=D3D12_BLEND_ZERO;
+         rt.BlendOpAlpha=D3D12_BLEND_OP_ADD;
+         rt.LogicOp=D3D12_LOGIC_OP_NOOP;
          rt.RenderTargetWriteMask=D3D12_COLOR_WRITE_ENABLE_ALL;
       }
       aPipeline.SampleMask=UINT_MAX;
@@ -269,19 +369,32 @@ public:
       aPipeline.RasterizerState.CullMode=D3D12_CULL_MODE_NONE;
       aPipeline.RasterizerState.DepthClipEnable=TRUE;
       aPipeline.DepthStencilState.DepthEnable=FALSE;
+      aPipeline.DepthStencilState.DepthWriteMask=D3D12_DEPTH_WRITE_MASK_ZERO;
+      aPipeline.DepthStencilState.DepthFunc=D3D12_COMPARISON_FUNC_ALWAYS;
       aPipeline.DepthStencilState.StencilEnable=FALSE;
+      aPipeline.DepthStencilState.StencilReadMask=0xFF;
+      aPipeline.DepthStencilState.StencilWriteMask=0xFF;
+      D3D12_DEPTH_STENCILOP_DESC const aStencil {
+         D3D12_STENCIL_OP_KEEP,D3D12_STENCIL_OP_KEEP,
+         D3D12_STENCIL_OP_KEEP,D3D12_COMPARISON_FUNC_ALWAYS
+      };
+      aPipeline.DepthStencilState.FrontFace=aStencil;
+      aPipeline.DepthStencilState.BackFace=aStencil;
       aPipeline.PrimitiveTopologyType=D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
       aPipeline.NumRenderTargets=1;
       aPipeline.RTVFormats[0]=DXGI_FORMAT_R8G8B8A8_UNORM;
       aPipeline.SampleDesc.Count=1;
+      TraceStartup("SHOWCASE|PHASE|create-D3D12-graphics-PSO");
       Check(pDevice->CreateGraphicsPipelineState(&aPipeline,
          __uuidof(ID3D12PipelineState),
          reinterpret_cast<void**>(pPipeline.Put())),"Graphics PSO");
+      TraceStartup("SHOWCASE|CHECK|D3D12-graphics-PSO|PASS");
       Check(pDevice->CreateFence(0,D3D12_FENCE_FLAG_NONE,
          __uuidof(ID3D12Fence),
          reinterpret_cast<void**>(pFence.Put())),"Fence");
       hEvent=CreateEventW(nullptr,FALSE,FALSE,nullptr);
       if(!hEvent)throw std::runtime_error("Fence event allocation failed");
+      TraceStartup("SHOWCASE|CHECK|D3D12-fence-ready|PASS");
    }
    D3D12Arena(D3D12Arena const&)=delete;
    D3D12Arena& operator=(D3D12Arena const&)=delete;
@@ -337,6 +450,8 @@ public:
 };
 [[nodiscard]] int VerifyGpu(std::filesystem::path const& theDir) {
    try {
+      StartDiagnostics();
+      TraceStartup("SHOWCASE|PHASE|GPU-verification");
       HINSTANCE hInstance=GetModuleHandleW(nullptr);
       WNDCLASSW aClass {};
       aClass.lpfnWndProc=DefWindowProcW;
@@ -351,20 +466,25 @@ public:
       try {
          D3D12Arena anArena {hWnd,theDir/"rift.vs.dxil",
             theDir/"rift.ps.dxil"};
+         TraceStartup("SHOWCASE|PHASE|GPU-probe-first-frame");
          Constants const aConstants {0.25F,1.0F,0.0F,0.0F,
             640.0F,400.0F,-100.0F,1.0F};
          anArena.Frame(aConstants);
+         TraceStartup("SHOWCASE|CHECK|D3D12-first-frame|PASS");
       }
       catch(...) {
          DestroyWindow(hWnd);
          throw;
       }
       DestroyWindow(hWnd);
+      TraceStartup("SHOWCASE|RESULT|PASS|D3D12-GPU-probe");
       std::puts("SHOWCASE|CHECK|d3d12-device-pso-present|PASS");
       std::puts("SHOWCASE|RESULT|PASS");
       return 0;
    }
    catch(std::exception const& theError) {
+      TraceStartup(std::format("SHOWCASE|RESULT|FAIL|D3D12-GPU-probe|{}",
+         theError.what()));
       std::printf("SHOWCASE|CHECK|d3d12-device-pso-present|FAIL|%s\n",
          theError.what());
       std::puts("SHOWCASE|RESULT|FAIL");
@@ -391,25 +511,32 @@ public:
 }
 int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
    try {
+      StartDiagnostics();
+      TraceStartup("SHOWCASE|PHASE|register-Win32-window");
       State aState;
       WNDCLASSW aClass {};
       aClass.lpfnWndProc=WindowProc;
       aClass.hInstance=hInstance;
       aClass.lpszClassName=L"BuildEngineNeonRiftArena";
       aClass.hCursor=LoadCursor(nullptr,IDC_CROSS);
-      if(!RegisterClassW(&aClass))return 2;
+      if(!RegisterClassW(&aClass))
+         throw std::runtime_error {std::format(
+            "RegisterClassW failed: Win32 {}",
+            static_cast<unsigned>(GetLastError()))};
       HWND hWnd=CreateWindowExW(0,aClass.lpszClassName,
          L"BuildEngine | NEON RIFT ARENA | D3D12",
          WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,
          static_cast<int>(aState.uWidth),static_cast<int>(aState.uHeight),
          nullptr,nullptr,hInstance,&aState);
-      if(!hWnd)return 3;
-      wchar_t wszExe[MAX_PATH] {};
-      GetModuleFileNameW(nullptr,wszExe,MAX_PATH);
-      std::filesystem::path const theDir=
-         std::filesystem::path(wszExe).parent_path();
+      if(!hWnd)
+         throw std::runtime_error {std::format(
+            "CreateWindowExW failed: Win32 {}",
+            static_cast<unsigned>(GetLastError()))};
+      TraceStartup("SHOWCASE|CHECK|Win32-window|PASS");
+      std::filesystem::path const theDir=ExecutableDirectory();
       D3D12Arena theArena {hWnd,theDir/"rift.vs.dxil",
          theDir/"rift.ps.dxil"};
+      TraceStartup("SHOWCASE|PHASE|desktop-first-frame");
       auto theLast=std::chrono::steady_clock::now();
       double flElapsed=0;
       MSG aMessage {};
@@ -438,6 +565,8 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
          };
          auto const aFrameBegin=std::chrono::steady_clock::now();
          theArena.Frame(aConstants);
+         if(uFrameCount==0)
+            TraceStartup("SHOWCASE|CHECK|D3D12-first-frame|PASS");
          double const flFrameMs=std::chrono::duration<double,std::milli>(
             std::chrono::steady_clock::now()-aFrameBegin).count();
          std::size_t const uIndex=uFrameCount%arrFrameMs.size();
@@ -458,15 +587,15 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,wchar_t*,int) {
       return 0;
    }
    catch(std::exception const& theError) {
+      TraceStartup(std::format("SHOWCASE|RESULT|FAIL|Neon Rift|{}",
+         theError.what()));
       MessageBoxA(nullptr,theError.what(),"Neon Rift Arena - D3D12",
          MB_OK|MB_ICONERROR);
       return 1;
    }
 }
 int main(int iArgc,char** pArgv) {
-   wchar_t wszExe[MAX_PATH] {};
-   GetModuleFileNameW(nullptr,wszExe,MAX_PATH);
-   auto const theDir=std::filesystem::path(wszExe).parent_path();
+   auto const theDir=ExecutableDirectory();
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify")
       return VerifyShaders(theDir);
    if(iArgc>1&&std::string_view(pArgv[1])=="--verify-gpu")
