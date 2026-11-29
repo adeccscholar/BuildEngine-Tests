@@ -8,10 +8,9 @@
 | [Neon Rift Arena](neon-rift-arena/Description.md) | Genuine D3D12 hardware queue, DXGI flip swapchain, managed DXC Shader Model 6.0, original raymarched space/gaming effects and player-triggered shockwaves | [Build and DXIL acceptance](neon-rift-arena/build.md), optional real GPU device/PSO/present CTest |
 
 These applications are **independent**, not wrappers around DirectX Prism,
-Mesa OpenGL or an installed Windows Kits toolchain. The WinRT ABI program
-does not claim to be a generated C++/WinRT projection client. The native
-D3D12 project requires an installed BuildEngine `dxc.exe` and intentionally
-fails at configure if it is absent rather than silently using another SDK.
+Mesa OpenGL or an installed Windows Kits toolchain. The WinRT ABI program uses genuine native Windows common controls, but
+does not claim to be a generated C++/WinRT projection client. The native D3D12 project uses the managed DXC COM compiler API,
+not the dxc.exe CLI loader or an unmanaged external compiler.
 Both remain **[not verified]** until first BCC64X/Windows execution.
 
 
