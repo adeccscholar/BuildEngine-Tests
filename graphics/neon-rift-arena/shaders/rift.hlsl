@@ -8,6 +8,8 @@ cbuffer ArenaState : register(b0) {
    float uShockTime;
    float uDetail;
    float4 uBodies[12]; // xyz Jolt rigid body position, w collision radius
+   float4 uCameraAngles; // yaw, pitch, distance, unused
+   float4 uCameraTarget; // xyz target, unused
 };
 struct VertexOut { float4 position:SV_Position; float2 uv:TEXCOORD0; };
 VertexOut VSMain(uint id:SV_VertexID) {
@@ -34,8 +36,16 @@ float density(float3 p) {
 }
 float4 PSMain(VertexOut input):SV_Target {
    float2 uv=(input.uv-0.5)*float2(uResolution.x/max(1.0,uResolution.y),1.0);
-   float3 origin=float3(0.0,0.0,4.9);
-   float3 direction=normalize(float3(uv,-1.7));
+   float yaw=uCameraAngles.x;
+   float pitch=uCameraAngles.y;
+   float sy=sin(yaw),cy=cos(yaw);
+   float sp=sin(pitch),cp=cos(pitch);
+   float3 outward=float3(cp*sy,sp,cp*cy);
+   float3 right=float3(cy,0.0,-sy);
+   float3 up=float3(-sp*sy,cp,-sp*cy);
+   float3 forward=-outward;
+   float3 origin=uCameraTarget.xyz+uCameraAngles.z*outward;
+   float3 direction=normalize(right*uv.x+up*uv.y+forward*1.7);
    float3 color=float3(.002,.007,.020);
    float travel=0.0;
    float glow=0.0;
@@ -88,9 +98,12 @@ float4 PSMain(VertexOut input):SV_Target {
                selected*float3(.9,.85,.28)*2.5;
          }
       }
-      float2 projected=body.xy/
-         max(.1,(4.9-body.z))*1.7;
-      float halo=exp(-130.0*dot(uv-projected,uv-projected));
+      float3 relative=body.xyz-origin;
+      float projectedDepth=dot(relative,forward);
+      float2 projected=float2(dot(relative,right),dot(relative,up))*
+         (1.7/max(.05,projectedDepth));
+      float halo=projectedDepth>0.0?
+         exp(-250.0*dot(uv-projected,uv-projected)):0.0;
       color+=spectrum(float(j)/12.0+uTime*.035)*halo*.2;
    }
    // Whichever surface is closer to the camera determines the final
