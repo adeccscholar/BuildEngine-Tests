@@ -11,12 +11,13 @@ cmake --install ../build/Test/neon-rift-arena/Release/cmake
 ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify
 ```
 
-The build requires the BuildEngine-packaged DXC executable in the
-active `dxc` package. The source explicitly checks supported
-package-internal paths and fails if the producer did not publish the
-compiler. The shader is compiled twice via native CMake/Ninja rules,
-producing `rift.vs.dxil` and `rift.ps.dxil`. No shader blob, tool,
-binary or SDK from PATH may substitute for the managed artifact.
+The build creates a native BCC64X `neon-rift-shader-compiler` that
+uses the same `IDxcCompiler3` COM API pattern as the existing
+`graphics/dxc-shader-foundry`. The helper is staged with its exact PE
+runtime closure and loads the managed `dxc@1.9.2609` `dxcompiler.dll`
+from its isolated executable directory. A single compiler invocation
+produces `rift.vs.dxil` and `rift.ps.dxil`. Neither `dxc.exe` nor any
+unmanaged compiler/SDK/PATH fallback is used.
 
 Gameplay input: left click activates a shockwave; Space pauses; Up
 and Down adjust energy; Esc closes the application. A desktop with
