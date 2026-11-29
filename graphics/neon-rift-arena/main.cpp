@@ -6,6 +6,8 @@
 #include <directx/d3d12.h>
 #include <directx/dxgi1_6.h>
 #include <array>
+#include <algorithm>
+#include <climits>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -102,7 +104,8 @@ LRESULT CALLBACK WindowProc(HWND hWnd,UINT uMessage,WPARAM wParam,
       return 0;
    }
    if(pState && uMessage==WM_LBUTTONDOWN) {
-      POINT const pt {GET_X_LPARAM(lParam),GET_Y_LPARAM(lParam)};
+      POINT const pt {static_cast<short>(LOWORD(lParam)),
+         static_cast<short>(HIWORD(lParam))};
       RECT aRect {};
       GetClientRect(hWnd,&aRect);
       pState->flPointerX=
