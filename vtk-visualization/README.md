@@ -85,34 +85,15 @@ benchmark values.
 | `F11` | Fullscreen |
 | Mouse | VTK-native trackball orbit/pan/zoom |
 
-## Build and verification
+## Build, packages and verification
 
-Run in `D:\local\embarcadero\test_v3\tests`:
+**[Build and acceptance: individually copyable single-line commands](build.md)** is the authoritative execution guide for Release, Debug, the system OpenGL baseline and the separately installed managed Mesa runtime. The BuildEngine VTK 9.7.2 producer must first be built and published with its seven external third-party packages.
 
-```bat
-git pull --ff-only
-cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release
-cmake --build ../build/Test/vtk-visualization/Release/cmake --parallel 4
-ctest --test-dir ../build/Test/vtk-visualization/Release/cmake --output-on-failure
-cmake --install ../build/Test/vtk-visualization/Release/cmake
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --resolution 129 --backend TBB
-```
+The VTK package now consumes managed `jsoncpp@1.9.6`, `verdict@1.4.5`, `scn@4.0.1`, `kissfft@131.1.0`, `fmt@12.1.0`, `pegtl@2.8.3` and `loguru@2.2.0`, including transitive `fast_float@8.3.3`. The showcase resolves these through the active catalog dependency graph and exact configuration-specific CMake package exports. Its runtime closure follows actual PE imports and rejects the former bundled `libvtkjsoncpp`, `libvtkverdict`, `libvtkscn`, `libvtkkissfft`, `libvtkfmt` and `libvtkloguru` DLLs. Private VTK modules not part of this migration remain VTK components.
 
-The new `--verify-scenes` headless command checks all four sources, actual
-FlyingEdges triangles and nonempty StreamTracer tube geometry. Existing
-`--verify` remains the separate analytic spherical-volume and topology
-proof. `--screenshot vtk-theater.png` uses VTK's real window-to-image
-pipeline.
+The underlying VTK modules include `FiltersGeneral`, `FiltersFlowPaths`, `FiltersModeling`, `InteractionWidgets` and `RenderingContext2D`. The headless `--verify` validates analytical reference geometry; `--verify-scenes` validates actual FlyingEdges and StreamTracer output across the four mathematical scenes. `--screenshot` requires a functioning OpenGL context, and `--diagnose-gl` reports the actual graphics driver.
 
-The VTK BuildEngine package itself must first be rebuilt with the newly
-enabled `FiltersGeneral`, `FiltersFlowPaths`, `FiltersModeling`,
-`InteractionWidgets` and `RenderingContext2D` modules. This is an
-explicit BuildEngine-package dependency upgrade, not a local SDK fallback.
-
-**[not verified]** The new VTK module build, BCC64X showcase compilation,
-native OpenGL context, and rendered screenshot have not been verified on
-the Windows development machine.
-
+**Validation boundary (30 November 2026):** VTK itself has compiled and published in Debug and Release after the externalization fixes. The last inspected installed-package smoke run failed on missing external CMake targets, which have since been declared in all four smoke contracts. Full smoke acceptance, revised showcase staging and graphics execution remain **[not verified]**.
 
 ## Win32 fullscreen fix (29 November 2026)
 
@@ -171,8 +152,9 @@ volume rendering contribution without changing the field generation
 or the two other renderers. Press **F** to toggle the streamline
 actor. These are live performance probes, not synthetic benchmarks.
 
-The current default `VTK_ENABLE_MANAGED_MESA=OFF` uses the Windows
-system OpenGL provider. Selecting managed Mesa D3D12 or Zink requires
-a separate, correctly configured `VTK_ENABLE_MANAGED_MESA=ON`
-build and an accepted exact PE runtime closure. Merely installing
+The current CMake option default is `VTK_ENABLE_MANAGED_MESA=ON`.
+The documented baseline explicitly passes `-DVTK_ENABLE_MANAGED_MESA=OFF`
+and uses the Windows system OpenGL provider. The D3D12/Zink alternative
+uses a separate `VTK_ENABLE_MANAGED_MESA=ON` build/install root and
+requires exact PE import closure acceptance and real OpenGL renderer evidence. Merely installing
 VTK's PNG, compression or XML DLLs does not identify the GPU backend.
