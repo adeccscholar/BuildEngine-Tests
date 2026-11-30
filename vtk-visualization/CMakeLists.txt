@@ -66,6 +66,7 @@ foreach(_dependency_dir IN ITEMS
    endif()
 endforeach()
 find_package(TBB CONFIG REQUIRED COMPONENTS tbb PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 # Resolve the exact VTK producer dependency versions, never the published SDK.
 set(_vtk_variant "lib/win64/${BUILDENGINE_CONFIGURATION}")
 if(BUILDENGINE_CONFIGURATION STREQUAL "Debug")
@@ -149,7 +150,7 @@ target_link_libraries(vtk-visualization PRIVATE
    VTK::IOImage VTK::ImagingCore VTK::RenderingCore VTK::RenderingOpenGL2
    VTK::RenderingFreeType VTK::RenderingVolume
    VTK::RenderingVolumeOpenGL2 VTK::RenderingAnnotation VTK::InteractionStyle
-   VTK::InteractionWidgets VTK::RenderingContext2D TBB::tbb)
+   VTK::InteractionWidgets VTK::RenderingContext2D TBB::tbb OpenMP::OpenMP_CXX)
 if(VTK_ENABLE_MANAGED_MESA)
    target_link_libraries(vtk-visualization PRIVATE OpenGL::OpenGL)
 endif()
