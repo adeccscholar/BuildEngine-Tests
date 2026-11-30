@@ -471,11 +471,13 @@ struct SceneFrame final {
             iTriangles>100&&iFlowCells>20;
          std::println(
             "VTK|SCENE|{}|{}|range={:.4f}..{:.4f}|triangles={}|"
-            "stream_cells={}|field_ms={:.3f}|filters_ms={:.3f}",
+            "stream_cells={}|field_ms={:.3f}|filters_ms={:.3f}|mode={}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}|merge_ms={:.3f}|tube_partitions={}",
             arrSceneSlugs[static_cast<std::size_t>(theScene)],
             bPassed?"PASS":"FAIL",arrRange[0],arrRange[1],
             iTriangles,iFlowCells,aFrame.aField.flGenerationMs,
-            aFrame.flPipelineMs);
+            aFrame.flPipelineMs,PipelineName(thePipelineMode),aFrame.flOuterMs,
+            aFrame.flInnerMs,aFrame.flVectorMs,aFrame.flTraceMs,aFrame.flTubeMs,
+            aFrame.flMergeMs,aFrame.iTubePartitions);
          bValid=bValid&&bPassed;
       }
       catch(std::exception const& theError) {
