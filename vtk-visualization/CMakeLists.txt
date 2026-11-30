@@ -18,7 +18,16 @@ if(VTK_ENABLE_MANAGED_MESA)
    adecc_package_current_root(DXIL_VALIDATOR_PACKAGE dxil-validator)
    adecc_package_current_root(VULKAN_LOADER_PACKAGE vulkan-loader)
 endif()
+adecc_package_dependency_roots(VTK_DEPENDENCY_ROOTS vtk)
 set(VTK_DIR "${VTK_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/vtk-9.7")
+set(JsonCpp_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/jsoncpp/1.9.6/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/jsoncpp")
+set(Verdict_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/verdict/1.4.5/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/verdict")
+set(scn_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/scn/4.0.1/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/scn")
+set(kissfft_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/kissfft/131.1.0/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/kissfft")
+set(fmt_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/fmt/12.1.0/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/fmt")
+set(pegtl_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/pegtl/2.8.3/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/pegtl")
+set(loguru_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/loguru/2.2.0/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/loguru")
+set(FastFloat_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/fast_float/8.3.3/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/FastFloat")
 set(TBB_DIR "${ONETBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
 set(OPENGL_gl_LIBRARY "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/opengl32.lib")
 set(OPENGL_INCLUDE_DIR "${OPENGL_PACKAGE}/include")
@@ -33,7 +42,14 @@ foreach(_required IN ITEMS
       message(FATAL_ERROR "Missing managed BuildEngine dependency: ${_required}")
    endif()
 endforeach()
-list(PREPEND CMAKE_PREFIX_PATH "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}" "${OPENGL_PACKAGE}")
+list(PREPEND CMAKE_PREFIX_PATH "${VTK_PACKAGE}" ${VTK_DEPENDENCY_ROOTS})
+foreach(_dependency_dir IN ITEMS
+   "${JsonCpp_DIR}" "${Verdict_DIR}" "${scn_DIR}" "${kissfft_DIR}"
+   "${fmt_DIR}" "${pegtl_DIR}" "${loguru_DIR}" "${FastFloat_DIR}")
+   if(NOT IS_DIRECTORY "${_dependency_dir}")
+      message(FATAL_ERROR "Missing version-pinned external VTK package config: ${_dependency_dir}")
+   endif()
+endforeach()
 find_package(TBB CONFIG REQUIRED COMPONENTS tbb PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 find_package(VTK 9.7.2 EXACT CONFIG REQUIRED COMPONENTS
    CommonCore CommonDataModel FiltersCore FiltersSources FiltersGeneral
@@ -66,7 +82,7 @@ vtk_module_autoinit(TARGETS vtk-visualization MODULES
 # the default until this opt-in desktop acceptance passes.
 if(VTK_ENABLE_MANAGED_MESA)
    adecc_test_install(vtk-visualization RUNTIME_CLOSURE
-      PACKAGE_ROOTS "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}"
+      PACKAGE_ROOTS "${VTK_PACKAGE}" ${VTK_DEPENDENCY_ROOTS}
          "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}"
          "${DXIL_VALIDATOR_PACKAGE}" "${VULKAN_LOADER_PACKAGE}"
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
@@ -80,7 +96,7 @@ else()
    # RUNTIME_CLOSURE isolates this target from that obsolete build output;
    # do not silently overwrite an unrelated/local DLL or stage the SDK.
    adecc_test_install(vtk-visualization RUNTIME_CLOSURE
-      PACKAGE_ROOTS "${VTK_PACKAGE}" "${ONETBB_PACKAGE}" "${LLVM_OPENMP_PACKAGE}"
+      PACKAGE_ROOTS "${VTK_PACKAGE}" ${VTK_DEPENDENCY_ROOTS}
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
    # Remove an optional retired Mesa copy from a prior installation.
    # The system mode must never ship its own replacement opengl32.dll.
