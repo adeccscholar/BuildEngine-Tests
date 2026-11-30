@@ -121,10 +121,14 @@ foreach(_spec IN ITEMS "FREETYPE|${_ft}|libfreetype" "JPEG|${_jpeg}|libjpeg" "PN
    set(${_package}_LIBRARY_RELEASE "${_import}" CACHE FILEPATH "" FORCE)
    set(${_package}_LIBRARY_DEBUG "${_import}" CACHE FILEPATH "" FORCE)
 endforeach()
-find_package(Freetype MODULE REQUIRED)
-find_package(JPEG MODULE REQUIRED)
-find_package(PNG MODULE REQUIRED)
-find_package(TIFF MODULE REQUIRED)
+# VTK ships its own FindFreetype, which loads the complete upstream export.
+# Load that export first; the stock FindFreetype would create only one target.
+set(freetype_DIR "${_ft}/${_vtk_variant}/cmake/freetype" CACHE PATH "Managed FreeType" FORCE)
+find_package(freetype CONFIG REQUIRED PATHS "${freetype_DIR}" NO_DEFAULT_PATH)
+if(NOT TARGET freetype OR NOT TARGET Freetype::Freetype)
+   message(FATAL_ERROR "Incomplete managed FreeType export: ${freetype_DIR}")
+endif()
+# Let VTK resolve its own image-library modules using the pinned hints above.
 find_package(VTK 9.7.2 EXACT CONFIG REQUIRED COMPONENTS
    CommonCore CommonDataModel FiltersCore FiltersSources FiltersGeneral
    FiltersFlowPaths FiltersModeling
