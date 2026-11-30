@@ -18,7 +18,7 @@ The showcase uses VTK's own Common, Filters, Imaging, Rendering and Interaction 
 
 `fast_float@8.3.3` is a transitive dependency of scn. VTK also uses `onetbb@2023.2.0`, `llvm-openmp@20.1.7` and `opengl@26.2.1`. The seven upstream switches must use module names, e.g. `VTK_MODULE_USE_EXTERNAL_VTK_jsoncpp=ON`; `VTK_MODULE_USE_EXTERNAL_vtkjsoncpp` was wrong. `VTK_USE_EXTERNAL=OFF` sets the default only. VTK-specific source adapters handle upstream KissFFT/loguru external targets, PEGTL naming, JsonCpp CONFIG discovery and fmt-mode loguru logging.
 
-The showcase obtains the full recursive library roots from `adecc_package_dependency_roots(VTK_DEPENDENCY_ROOTS vtk)`, configures versioned package `*_DIR` values, imports the installed `VTK::` targets and stages only its recursive Windows PE dependency closure. A target-local `.buildengine-runtime-closure.txt` records the staged DLL names. The following legacy bundled binaries are **forbidden** in a successful migrated runtime: `libvtkjsoncpp-9.7.dll`, `libvtkverdict-9.7.dll`, `libvtkscn-9.7.dll`, `libvtkkissfft-9.7.dll`, `libvtkfmt-9.7.dll` and `libvtkloguru-9.7.dll`. PEGTL is header-only and therefore has no expected runtime DLL. Other VTK-private libraries, such as `libvtkpng-9.7.dll`, may still be present and are **not** part of this seven-package migration.
+The showcase obtains the full recursive library roots from `adecc_package_dependency_roots(VTK_DEPENDENCY_ROOTS vtk)`, configures versioned package `*_DIR` values, imports the installed `VTK::` targets and stages only its recursive Windows PE dependency closure. A target-local `.buildengine-runtime-closure.txt` records the staged DLL names. The following legacy bundled binaries are **forbidden** in a successful migrated runtime: `libvtkjsoncpp-9.7.dll`, `libvtkverdict-9.7.dll`, `libvtkscn-9.7.dll`, `libvtkkissfft-9.7.dll`, `libvtkfmt-9.7.dll` and `libvtkloguru-9.7.dll`. PEGTL is header-only and therefore has no expected runtime DLL. Other VTK-private libraries, not externalized by the current contract remain VTK components. `libvtkpng-9.7.dll` is now forbidden.
 
 A missing external CMake target or forbidden internal DLL causes a failure. Do not rename, manually copy or remove DLLs to conceal a remaining PE import. This contract is checked at build time, not by interpreting the installation listing alone.
 
@@ -247,3 +247,38 @@ The theater must show three synchronized VTK viewports; keys `1`–`4` must chan
 `field_ms` and `filters_ms` are CPU/pipeline timings. `Render avg(64)` is the average of complete host `Render()` calls, **not** a GPU timestamp. The four fields are synthetic mathematical visualizations, not physically validated plasma, magnetic, quantum or seismic simulations. See [Description.md](Description.md) for implemented equations and evidence limits.
 
 **Current evidence:** the 30 November producer build reached successful Release/Debug build and publication. The final consumer-smoke correction and this showcase's complete BCC64X runtime have not yet been validated on both machines. Do not report a green migration or GPU benchmark without those results.
+
+## CPU execution strategies (30 November 2026)
+
+Select **Pipeline** in the main window, or pass `--pipeline sequential|procedures|optimized`. The selection is independent of the Graphics menu. A change waits for the current CPU task to finish, discards pending output and reconfigures VTK SMP before scheduling the next frame. The GPU context is unchanged.
+
+| Strategy | Execution |
+| --- | --- |
+| Sequential | Serial VTK SMP backend; the field, two contours and flow filters execute in order. |
+| Procedures | Serial VTK SMP inside each filter; oneTBB overlaps the two independent contours and the flow pipeline. |
+| Optimized | VTK SMP uses the selected TBB or OpenMP backend. Complete traced polylines are partitioned into up to 32 independent native TubeFilter jobs and merged with vtkAppendPolyData. TBB also overlaps the contour and flow branches; OpenMP executes branches in order to avoid nested competing schedulers. |
+
+All strategies retain the grid resolution, 220 seed points, RK4 integration parameters, tube radius and six sides. The tube stage omits unused integration attributes because the flow mapper uses a constant color. The optimized partition changes geometry ordering, not the intended mathematical trajectories. Numerical equivalence and timings of the new strategies require native acceptance. 
+
+The frame log includes mode, field, outer, inner, vector, trace, tube, merge, partition count and wall-clock pipeline duration. Overlapping branch times must not be summed as wall time. Compare identical scene, phase, resolution, iso threshold and graphics settings. The previous NVIDIA run (129 cubed, TBB, 32 estimated threads) measured 589–1037 ms pipeline wall time, with 247–490 ms tracing and 320–594 ms tube generation; these are **pre-partition** measurements, not claimed speedups. The render average is a host duration, not a GPU timestamp. 
+
+Use `--quiet` for interactive presentation without console logging. Headless checks retain diagnostics. UI and OpenGL rendering still share the VTK interactor thread.
+
+### Reproducible strategy comparison
+
+Run from the tests root after installing the managed Mesa Release build:
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --verify-scenes --resolution 129 --backend TBB --pipeline sequential
+```
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --verify-scenes --resolution 129 --backend TBB --pipeline procedures
+```
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --verify-scenes --resolution 129 --backend TBB --pipeline optimized
+```
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --verify-scenes --resolution 129 --backend OpenMP --pipeline optimized
+```
