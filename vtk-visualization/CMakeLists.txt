@@ -86,9 +86,9 @@ set(_vtk_retired_bundles
 if(VTK_ENABLE_MANAGED_MESA)
    adecc_test_install(vtk-visualization RUNTIME_CLOSURE
       PACKAGE_ROOTS "${VTK_PACKAGE}" ${VTK_DEPENDENCY_ROOTS}
+         "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+         "${VULKAN_LOADER_PACKAGE}"
       FORBIDDEN_DLLS ${_vtk_retired_bundles}
-         "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}"
-         "${DXIL_VALIDATOR_PACKAGE}" "${VULKAN_LOADER_PACKAGE}"
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
       DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 else()
