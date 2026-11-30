@@ -442,12 +442,12 @@ struct Theater final {
       iFlowCells=optFrame->iStreamCells;
       if(bInteractiveLogging) std::println(
          "VTK|FRAME|mode={}|scene={}|phase={:.3f}|voxels={}|triangles={}|"
-         "stream_cells={}|field_ms={:.3f}|pipeline_ms={:.3f}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}|merge_ms={:.3f}|tube_partitions={}",
+         "stream_cells={}|field_ms={:.3f}|pipeline_ms={:.3f}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}|merge_ms={:.3f}|tube_partitions={}|trace_partitions={}",
          PipelineName(thePipelineMode),arrSceneSlugs[static_cast<std::size_t>(optFrame->aField.theScene)],optFrame->aField.flPhase,
          static_cast<long long>(iResolution)*iResolution*iResolution,
          iTriangles,iFlowCells,flGenerationMs,flPipelineMs,
          optFrame->flOuterMs,optFrame->flInnerMs,optFrame->flVectorMs,
-         optFrame->flTraceMs,optFrame->flTubeMs,optFrame->flMergeMs,optFrame->iTubePartitions);
+         optFrame->flTraceMs,optFrame->flTubeMs,optFrame->flMergeMs,optFrame->iTubePartitions,optFrame->iTracePartitions);
       return true;
    }
 
