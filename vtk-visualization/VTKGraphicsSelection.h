@@ -191,7 +191,7 @@ public:
 \throw std::runtime_error If the new process cannot be started.
 */
 inline void RestartWithGraphics(GraphicsSelection const& aSelection,
-   std::string const& strCpuBackend,int const iResolution,bool const bLogging) {
+   std::string const& strCpuBackend,int const iResolution,bool const bLogging,std::string_view const svPipeline) {
    std::wstring strExe(32768,L'\0');
    DWORD const uLength=GetModuleFileNameW(nullptr,strExe.data(),
       static_cast<DWORD>(strExe.size()));
@@ -205,6 +205,7 @@ inline void RestartWithGraphics(GraphicsSelection const& aSelection,
       L"\"{}\" --resolution {} --backend {} --gl-driver {} --gl-adapter {}",
       strExe,iResolution,ToWide(strCpuBackend),
       ToWide(aSelection.strDriver),ToWide(aSelection.strAdapter));
+   strCommand+=L" --pipeline "+ToWide(std::string {svPipeline});
    if(!bLogging) strCommand+=L" --quiet";
    STARTUPINFOW aStartup {};
    aStartup.cb=sizeof(aStartup);
