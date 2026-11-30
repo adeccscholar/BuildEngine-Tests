@@ -68,6 +68,7 @@ namespace {
       bool bVerifyScenes { false };
       bool bDiagnoseGL { false };
       bool bStress { false };
+      bool bQuiet {};
    };
 
    /**
@@ -82,7 +83,8 @@ namespace {
       Options theOptions;
       for(int i = 1; i < argc; ++i) {
          std::string_view const svArg { argv[i] };
-         if(svArg == "--verify") theOptions.bVerify = true;
+         if(svArg == "--quiet") theOptions.bQuiet=true;
+         else if(svArg == "--verify") theOptions.bVerify = true;
          else if(svArg=="--verify-scenes") theOptions.bVerifyScenes=true;
          else if(svArg=="--diagnose-gl") theOptions.bDiagnoseGL=true;
          else if(svArg == "--stress") theOptions.bStress = true;
@@ -309,11 +311,21 @@ namespace {
 int main(int const argc, char const* const* const argv) {
    try {
       Options theOptions = ParseOptions(argc, argv);
+      vtkstudio::bInteractiveLogging=!theOptions.bQuiet || theOptions.bVerify ||
+         theOptions.bVerifyScenes || theOptions.bStress || theOptions.bDiagnoseGL ||
+         !theOptions.strScreenshot.empty();
+      if(!vtkstudio::bInteractiveLogging) {
+#if defined(_WIN32)
+         FreeConsole();
+#endif
+         vtkObject::GlobalWarningDisplayOff();
+         }
 #if defined(VTK_MANAGED_MESA_RUNTIME)
       // The first interactive launch exposes native backend and adapter
       // selectors before Mesa/WGL loads an OpenGL implementation.
       if(!theOptions.bGraphicsDriverSelected &&
          !theOptions.bGraphicsAdapterSelected &&
+         vtkstudio::bInteractiveLogging &&
          !theOptions.bDiagnoseGL && !theOptions.bVerifyScenes &&
          !theOptions.bVerify && !theOptions.bStress &&
          theOptions.strScreenshot.empty()) {
@@ -322,7 +334,7 @@ int main(int const argc, char const* const* const argv) {
          vtkstudio::GraphicsSelection const aSelected=
             vtkstudio::GraphicsSelectionDialog::Show(aRequested);
          if(!aSelected.bAccepted) {
-            std::println("VTK|RESULT|CANCELLED|graphics selection");
+            if(vtkstudio::bInteractiveLogging) std::println("VTK|RESULT|CANCELLED|graphics selection");
             return 0;
          }
          theOptions.strGraphicsDriver=aSelected.strDriver;
@@ -333,7 +345,7 @@ int main(int const argc, char const* const* const argv) {
 #endif
       SelectGraphicsProvider(theOptions);
 #if defined(VTK_MANAGED_MESA_RUNTIME)
-      std::println("VTK|GRAPHICS|requested_backend={}|requested_adapter={}",
+      if(vtkstudio::bInteractiveLogging) std::println("VTK|GRAPHICS|requested_backend={}|requested_adapter={}",
          theOptions.strGraphicsDriver,theOptions.strGraphicsAdapter);
 #else
       std::println("VTK|GRAPHICS|requested_backend=windows-system-opengl|requested_adapter=os-default");
@@ -342,7 +354,7 @@ int main(int const argc, char const* const* const argv) {
          std::println(stderr, "VTK|RESULT|FAIL|SMP backend {} unavailable", theOptions.strBackend);
          return 2;
       }
-      std::println("VTK|INFO|version={}|backend={}|resolution={}", vtkVersion::GetVTKVersion(),
+      if(vtkstudio::bInteractiveLogging) std::println("VTK|INFO|version={}|backend={}|resolution={}", vtkVersion::GetVTKVersion(),
          vtkSMPTools::GetBackend(), theOptions.iResolution);
       if(theOptions.bDiagnoseGL)
          return vtkstudio::DiagnoseOpenGL();
@@ -362,7 +374,11 @@ int main(int const argc, char const* const* const argv) {
       return Visualize(theOptions);
    }
    catch(std::exception const& theError) {
-      std::println(stderr, "VTK|RESULT|FAIL|{}", theError.what());
+      if(vtkstudio::bInteractiveLogging)
+         std::println(stderr, "VTK|RESULT|FAIL|{}", theError.what());
+#if defined(_WIN32)
+      else MessageBoxA(nullptr,theError.what(),"VTK Scientific Theater",MB_OK|MB_ICONERROR);
+#endif
       return 2;
    }
 }
