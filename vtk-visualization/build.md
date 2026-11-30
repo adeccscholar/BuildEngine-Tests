@@ -1,185 +1,187 @@
-# VTK Scientific Theater | Build and Acceptance
+# VTK Scientific Theater | Build and acceptance (30 November 2026)
 
-The BuildEngine package configuration was expanded on 29 November 2026.
-**Rebuild/publish VTK 9.7.2 with its newly enabled dynamic modules before
-configuring this showcase.** The version remains 9.7.2; the module
-configuration and cache identity have changed.
+The showcase consumes **the installed BuildEngine VTK 9.7.2 package**, never an ad-hoc VTK build or Windows SDK replacement. The current producer was rebuilt in both Debug and Release with the seven external third-party modules enabled. Its four installed-package smoke tests failed at CMake target resolution in the last inspected run; the corresponding CMake package paths were subsequently added to all four smoke configurations. **A green consumer-smoke run and an end-to-end showcase runtime remain [not verified].**
 
-From `D:\local\embarcadero\test_v3\tests`:
+## Package and runtime architecture
 
-```bat
-git pull --ff-only
-cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release
-cmake --build ../build/Test/vtk-visualization/Release/cmake --parallel 4
-ctest --test-dir ../build/Test/vtk-visualization/Release/cmake --output-on-failure
-cmake --install ../build/Test/vtk-visualization/Release/cmake
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --resolution 129 --backend TBB
-```
+The showcase uses VTK's own Common, Filters, Imaging, Rendering and Interaction libraries. VTK's external third-party imports are supplied as separately versioned BuildEngine packages:
 
-Additional acceptance:
+| VTK third-party module | BuildEngine package | Imported target |
+| --- | --- | --- |
+| `VTK::jsoncpp` | `jsoncpp@1.9.6` | `JsonCpp::JsonCpp` |
+| `VTK::verdict` | `verdict@1.4.5` | `Verdict::verdict` |
+| `VTK::scn` | `scn@4.0.1` | `scn::scn` |
+| `VTK::kissfft` | `kissfft@131.1.0` | `kissfft::kissfft` |
+| `VTK::fmt` | `fmt@12.1.0` | `fmt::fmt` |
+| `VTK::pegtl` | `pegtl@2.8.3` | `taocpp::pegtl` through VTK adapter |
+| `VTK::loguru` | `loguru@2.2.0` | `loguru::loguru` |
 
-```bat
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --verify --resolution 129 --backend TBB
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --verify-scenes --resolution 97 --backend TBB
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --screenshot vtk-theater.png --resolution 129 --backend TBB
-ctest --test-dir ../build/Test/vtk-visualization/Release/cmake -R VTK972Scenes --output-on-failure -V
-```
+`fast_float@8.3.3` is a transitive dependency of scn. VTK also uses `onetbb@2023.2.0`, `llvm-openmp@20.1.7` and `opengl@26.2.1`. The seven upstream switches must use module names, e.g. `VTK_MODULE_USE_EXTERNAL_VTK_jsoncpp=ON`; `VTK_MODULE_USE_EXTERNAL_vtkjsoncpp` was wrong. `VTK_USE_EXTERNAL=OFF` sets the default only. VTK-specific source adapters handle upstream KissFFT/loguru external targets, PEGTL naming, JsonCpp CONFIG discovery and fmt-mode loguru logging.
 
-The new headless test requires **real vtkStreamTracer tube geometry**
-for each of four independent source fields. Its output includes
-`VTK|SCENE` and `VTK|RESULT` and never opens an OpenGL context.
-The pre-existing `VTK972Geometry`, `VTK972TBB`, `VTK972OpenMP`
-and `VTK972Load` tests remain unchanged.
+The showcase obtains the full recursive library roots from `adecc_package_dependency_roots(VTK_DEPENDENCY_ROOTS vtk)`, configures versioned package `*_DIR` values, imports the installed `VTK::` targets and stages only its recursive Windows PE dependency closure. A target-local `.buildengine-runtime-closure.txt` records the staged DLL names. The following legacy bundled binaries are **forbidden** in a successful migrated runtime: `libvtkjsoncpp-9.7.dll`, `libvtkverdict-9.7.dll`, `libvtkscn-9.7.dll`, `libvtkkissfft-9.7.dll`, `libvtkfmt-9.7.dll` and `libvtkloguru-9.7.dll`. PEGTL is header-only and therefore has no expected runtime DLL. Other VTK-private libraries, such as `libvtkpng-9.7.dll`, may still be present and are **not** part of this seven-package migration.
 
-Interactive acceptance requires: all three actual VTK viewports,
-different scene geometry when pressing 1–4, moving physical slice
-on Up/Down, active streamline visibility on F, smooth orbit/zoom,
-F11/F1, advancing phase while unpaused, stable input processing
-while the oneTBB computation runs, and a nonempty real PNG screenshot.
+A missing external CMake target or forbidden internal DLL causes a failure. Do not rename, manually copy or remove DLLs to conceal a remaining PE import. This contract is checked at build time, not by interpreting the installation listing alone.
 
-**Measurement labels:** `field_ms` and `filters_ms` refer to CPU
-computation, while `Render avg(64)` is the mean measured duration
-of 64 completed VTK `Render()` calls, not actual GPU duration.
+## Requirements and working directory
 
-For system OpenGL, the existing runtime closure remains the default.
-The separate `VTK_ENABLE_MANAGED_MESA=ON` configuration still requires
-its own renderer/DLL-closure acceptance before it can be described as
-validated D3D12 or Vulkan acceleration.
+Use Windows 11 with RAD Studio/C++Builder 13 `bcc64x`, Ninja, CMake and the already provisioned BuildEngine tools. Run each command **individually** from:
 
-**[not verified]** Expanded VTK module compilation and runtime
-acceptance on Windows/BCC64X are still outstanding.
+`D:\local\embarcadero\test_v3\tests`
 
+The VTK producer must already have published the current 9.7.2 package and its external dependencies for the same build configuration. The shown path assumes the established BuildEngine workspace layout. No Visual Studio, MinGW, Python glue, download or manual DLL copying is required.
 
-## Scientific verification versus simulation validation
+## Release: copy one command at a time
 
-The mathematical definitions, exact coefficients and field equations
-are documented in [Description.md](Description.md). The
-`--verify` headless route checks numerical sphere geometry and
-topological indicators against analytical area and volume; the
-`--verify-scenes` route checks sampled field ranges, extracted
-FlyingEdges meshes and generated streamline tubes. Both are real
-VTK processing tests. Neither constitutes validation of the
-artistic scenes as physical simulations, measured scientific
-data, calibrated material maps, or a physically solved velocity
-field. The three GUI panels share a sampled scalar field, while
-streamline integration uses an independent synthetic vector field.
-
-This distinction must be maintained in logs, showcase descriptions,
-screenshots, and any published performance comparison.
-
-## Incremental runtime DLL conflict (29 November 2026)
-
-A BCC64X link succeeded, but the former **package-wide POST_BUILD**
-runtime staging failed when a preexisting local
-`libvtkCommonCache-9.7.dll` differed from the same-named DLL in the
-active `vtk@9.7.2` Release package. This means that an existing
-consumer-local DLL was not identical to the current managed package
-artifact; **it does not prove a VTK source or link failure**.
-
-The system-OpenGL configuration now uses the shared
-`adecc_test_install(... RUNTIME_CLOSURE)` contract. Its executable
-and recursive PE dependencies reside in an isolated
-`runtime/vtk-visualization` directory. The existing
-`StageRuntimeClosure.cmake` stage tracks previously staged DLL
-basenames in `.buildengine-runtime-closure.txt`, removes only those
-previous managed copies and resolves the new exact PE imports against
-the pinned package roots. The process does not modify the active
-VTK package, does not search arbitrary Windows SDK installations
-and does not silently accept conflicting DLL sources.
-
-**A CMake reconfigure is required**, since the output path and staging
-target have changed. Run:
+Update the showcase checkout on its existing `main` branch:
 
 ```bat
 git pull --ff-only
-cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release
+```
+
+Configure the Release consumer with the managed BCC64X initialization and Ninja. **Explicitly select system OpenGL** for the baseline graphics comparison; this avoids confusing the separate Mesa validation with the current system-ICD test:
+
+```bat
+cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release -DVTK_ENABLE_MANAGED_MESA=OFF
+```
+
+Build the executable, resolve its exact PE imports, and reject all six former bundled DLL names:
+
+```bat
 cmake --build ../build/Test/vtk-visualization/Release/cmake --parallel 4
+```
+
+Run the headless VTK tests, including geometry, scenes and the supported CPU backends:
+
+```bat
 ctest --test-dir ../build/Test/vtk-visualization/Release/cmake --output-on-failure
+```
+
+Install the executable and the staged runtime DLLs into the Release showcase directory:
+
+```bat
 cmake --install ../build/Test/vtk-visualization/Release/cmake
 ```
 
-Do not manually delete or overwrite package DLLs, suppress the
-hash collision, or broaden PE resolution to an unrelated SDK.
-A new conflicting dependency within the exact closure must
-continue to fail with a diagnostic.
-
-**[not verified]** The modified isolated runtime staging still
-requires the next native BCC64X build and execution.
-
-
-## Win32 fullscreen fix (29 November 2026)
-
-VTK 9.7.2's mapped-window `vtkWin32OpenGLRenderWindow::SetFullScreen()`
-calls `WindowRemap()`, finalizing and recreating the OpenGL context
-and HWND. The previous showcase performed this operation inside a
-KeyPressEvent callback and immediately rendered again, risking a
-stuck Win32 interactor. The fullscreen transition now uses native
-borderless styles on the *same* VTK HWND via `SetWindowLongPtrW`
-and `SetWindowPos`, without destroying the graphics context.
-The active monitor's true `rcMonitor` bounds determine the
-fullscreen rectangle; the saved normal `WINDOWPLACEMENT` and
-window styles are restored on F11 or Esc. The initial normal window
-fits 88% of the primary monitor's `rcWork`, capped at 1800x980.
-
-Key callbacks now only set pending flags, and the TimerEvent
-performs the state change before drawing. A second Render() is
-never invoked synchronously inside KeyPressEvent.
-
-### Interactive acceptance
-
-1. Check the initial title and entire window fit the desktop.
-2. Press F11, then F11 again, verifying normal placement restores.
-3. Enter fullscreen again; Esc must exit it.
-4. Move the window to another monitor; repeat F11 / Esc.
-5. Verify the four scenes, camera trackball and keyboard controls
-   continue to work across the transitions.
-
-**[not verified]** BCC64X build, Windows monitor transitions and
-driver behavior require testing on the native development machine.
-
-## Runtime OpenGL diagnosis and performance analysis
-
-The current system-OpenGL build must identify its **actual**
-OpenGL ICD/vendor/renderer at runtime, rather than treating the
-`opengl32.lib` import library or DLL filenames as proof of acceleration.
-
-From the installed Release directory:
+Identify the **actual** OpenGL vendor, renderer, version and loaded OpenGL runtime before evaluating performance:
 
 ```bat
 ..\build\Test\vtk-visualization\Release\vtk-visualization.exe --diagnose-gl --backend TBB
-..\build\Test\vtk-visualization\Release\vtk-visualization.exe --resolution 97 --backend TBB
 ```
 
-The first command opens only a small 160×120 native VTK GL context,
-prints `VTK|OPENGL|backend=...|vendor=...|renderer=...|version=...`
-and `VTK|OPENGL|loaded_opengl32=...`, and exits. It never creates
-the scientific scalar field, streamline tubes, or OpenGL volume
-textures. The second command is a lower-resolution interactive
-comparison, not a substitute for driver diagnostics.
+Start the interactive three-viewport VTK theater at the baseline grid resolution:
 
-In the theater use **V** to toggle GPU volume ray casting and
-reset the rolling Render average. Use **F** to hide stream tubes.
-Compare CPU field/filter timings separately from full Render timings.
+```bat
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --resolution 129 --backend TBB
+```
 
-If `renderer` contains `llvmpipe`, `softpipe`, `GDI Generic`
-or `swrast`, software rendering is indicated. Otherwise,
-actual acceleration and adapter identity still depend on
-the driver and the OpenGL capability report.
+## Additional Release acceptance
 
-### Bundled VTK third-party DLLs
+Validate analytical reference-sphere geometry, surface area, volume and topology without a graphics context:
 
-VTK 9.7.2 builds private prefixed modules such as `vtkpng`,
-`vtklz4`, `vtklzma`, `vtkpugixml`, `vtkjsoncpp`,
-`vtkkissfft`, and `vtkloguru`. These are **not OpenGL
-software renderer indicators**. Upstream supports external
-packages for png, lz4, lzma, pugixml and jsoncpp, but the
-BuildEngine-managed dependency's version, exported CMake
-targets and DLL ABI must first be checked. Internal-only
-VTK kissfft/loguru cannot simply be replaced by renaming DLLs.
-The active VTK package XML currently does not request these
-external packages, and therefore ships the VTK-prefixed copies.
+```bat
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --verify --resolution 129 --backend TBB
+```
 
-**[not verified]** Native BCC64X compilation and OpenGL provider
-report must be verified on the development workstation. The
-original runtime error text was not included in the reported
-message; it cannot yet be diagnosed.
+Validate the actual FlyingEdges and StreamTracer pipelines for all four generated scenes without OpenGL:
+
+```bat
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --verify-scenes --resolution 97 --backend TBB
+```
+
+Execute the specified scene regression alone with verbose CTest output:
+
+```bat
+ctest --test-dir ../build/Test/vtk-visualization/Release/cmake -R VTK972Scenes --output-on-failure -V
+```
+
+Create a real VTK screenshot from the interactive rendering path. This **does** require a working graphics context:
+
+```bat
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --screenshot vtk-theater.png --resolution 129 --backend TBB
+```
+
+Run the existing four-iteration CPU/VTK workload:
+
+```bat
+..\build\Test\vtk-visualization\Release\vtk-visualization.exe --stress --resolution 193 --iterations 4 --backend TBB
+```
+
+## Debug: separate package and executable
+
+Configure Debug against the corresponding managed Debug VTK packages; do not reuse Release imports:
+
+```bat
+cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Debug/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Debug -DBUILDENGINE_CONFIGURATION=Debug -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Debug -DVTK_ENABLE_MANAGED_MESA=OFF
+```
+
+Compile and stage its Debug DLL closure:
+
+```bat
+cmake --build ../build/Test/vtk-visualization/Debug/cmake --parallel 4
+```
+
+Run the Debug headless regression suite:
+
+```bat
+ctest --test-dir ../build/Test/vtk-visualization/Debug/cmake --output-on-failure
+```
+
+Install the Debug runtime:
+
+```bat
+cmake --install ../build/Test/vtk-visualization/Debug/cmake
+```
+
+## Managed Mesa: separate graphics acceptance
+
+The source CMake option `VTK_ENABLE_MANAGED_MESA` defaults to `ON` in the current checkout; **the Release/Debug baseline commands above explicitly override it to OFF**. The managed alternative stages the exact `opengl32.dll`, `libgallium_wgl.dll`, `dxil.dll` and `vulkan-1.dll` dependencies from declared package roots. It must never be represented as successful D3D12 or Vulkan acceleration until the real GL vendor/renderer and runtime execution are verified.
+
+Configure a separate, non-overlapping Release build tree and installation root:
+
+```bat
+cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release-Mesa/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release-Mesa -DVTK_ENABLE_MANAGED_MESA=ON
+```
+
+Build and verify its separate managed-Mesa PE import closure:
+
+```bat
+cmake --build ../build/Test/vtk-visualization/Release-Mesa/cmake --parallel 4
+```
+
+Install only into the separate Mesa directory:
+
+```bat
+cmake --install ../build/Test/vtk-visualization/Release-Mesa/cmake
+```
+
+Diagnose the D3D12 provider and selected Intel adapter. The actual renderer strings, not the requested adapter, determine whether the selection succeeded:
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver d3d12 --gl-adapter intel
+```
+
+Repeat the diagnosis on the NVIDIA adapter:
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver d3d12 --gl-adapter nvidia
+```
+
+Diagnose Zink using its currently supported automatic Vulkan-device selection (explicit Intel/NVIDIA selection is not yet wired for Zink):
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver zink --gl-adapter auto
+```
+
+The software path can be diagnosed independently; graphics performance is expected to be substantially different from GPU-backed OpenGL:
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver softpipe --gl-adapter auto
+```
+
+## Interactive and scientific acceptance criteria
+
+The theater must show three synchronized VTK viewports; keys `1`–`4` must change actual sampled fields and geometry; `[`/`]` change the isovalue; `Up`/`Down` move the Cutter slice; `F` toggles stream tubes and `V` volume rendering; `F11`/`Esc` preserve the Win32 VTK context while changing fullscreen; `F1` shows help; mouse input controls the VTK camera.
+
+`field_ms` and `filters_ms` are CPU/pipeline timings. `Render avg(64)` is the average of complete host `Render()` calls, **not** a GPU timestamp. The four fields are synthetic mathematical visualizations, not physically validated plasma, magnetic, quantum or seismic simulations. See [Description.md](Description.md) for implemented equations and evidence limits.
+
+**Current evidence:** the 30 November producer build reached successful Release/Debug build and publication. The final consumer-smoke correction and this showcase's complete BCC64X runtime have not yet been validated on both machines. Do not report a green migration or GPU benchmark without those results.
