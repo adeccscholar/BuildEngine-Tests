@@ -30,6 +30,21 @@ set(loguru_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/loguru/2.2.0/lib/win64/${BU
 set(FastFloat_DIR "${BUILDENGINE_INSTALL_ROOT}/packages/fast_float/8.3.3/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/FastFloat")
 set(TBB_DIR "${ONETBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
 set(OPENGL_gl_LIBRARY "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/opengl32.lib")
+if(VTK_ENABLE_MANAGED_MESA)
+   # Same exact BuildEngine Mesa OpenGL CMake package as directx-prism.
+   # Do not silently use the Windows SDK, an unrelated ICD or a stale DLL.
+   set(OpenGL_DIR "${OPENGL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/OpenGL")
+   find_package(OpenGL CONFIG REQUIRED PATHS "${OpenGL_DIR}" NO_DEFAULT_PATH)
+   foreach(_mesa_artifact IN ITEMS "${OpenGL_RUNTIME_DLL}" "${OpenGL_GALLIUM_DLL}")
+      if(NOT EXISTS "${_mesa_artifact}")
+         message(FATAL_ERROR
+            "Managed Mesa WGL runtime artifact missing: ${_mesa_artifact}")
+      endif()
+   endforeach()
+   if(NOT TARGET OpenGL::OpenGL)
+      message(FATAL_ERROR "BuildEngine managed OpenGL target missing: OpenGL::OpenGL")
+   endif()
+endif()
 set(OPENGL_INCLUDE_DIR "${OPENGL_PACKAGE}/include")
 set(OpenGL_GL_PREFERENCE LEGACY)
 set(OpenMP_CXX_FLAGS "-fopenmp")
@@ -72,6 +87,9 @@ target_link_libraries(vtk-visualization PRIVATE
    VTK::RenderingFreeType VTK::RenderingVolume
    VTK::RenderingVolumeOpenGL2 VTK::RenderingAnnotation VTK::InteractionStyle
    VTK::InteractionWidgets VTK::RenderingContext2D TBB::tbb)
+if(VTK_ENABLE_MANAGED_MESA)
+   target_link_libraries(vtk-visualization PRIVATE OpenGL::OpenGL)
+endif()
 vtk_module_autoinit(TARGETS vtk-visualization MODULES
    VTK::RenderingCore VTK::RenderingOpenGL2 VTK::RenderingFreeType
    VTK::RenderingVolume VTK::RenderingVolumeOpenGL2 VTK::InteractionStyle
