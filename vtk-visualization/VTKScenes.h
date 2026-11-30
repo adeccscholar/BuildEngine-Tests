@@ -9,6 +9,11 @@
 #include <vtkPointSource.h>
 #include <vtkPolyData.h>
 #include <tbb/parallel_invoke.h>
+#include <tbb/parallel_for.h>
+#include <vtkAppendPolyData.h>
+#include <vtkCellArray.h>
+#include <vtkPoints.h>
+#include <vector>
 #include <cstring>
 #include <vtkStreamTracer.h>
 #include <vtkTubeFilter.h>
@@ -28,6 +33,29 @@
 #include <string_view>
 
 namespace vtkstudio {
+
+/**
+\brief CPU execution strategy for the scientific pipeline.
+\details Sequential is the reference, procedures overlaps independent filters,
+   optimized additionally partitions the native tube filter by complete lines.
+*/
+enum class PipelineMode { Sequential, Procedures, Optimized };
+inline PipelineMode thePipelineMode=PipelineMode::Optimized;
+inline std::string strParallelBackend="TBB";
+[[nodiscard]] inline std::string_view PipelineName(PipelineMode theMode) noexcept {
+   switch(theMode) {
+      case PipelineMode::Sequential: return "sequential";
+      case PipelineMode::Procedures: return "procedures";
+      default: return "optimized";
+      }
+   }
+inline void ConfigurePipeline(PipelineMode theMode) {
+   char const* szBackend=theMode==PipelineMode::Optimized?strParallelBackend.c_str():"Sequential";
+   if(!vtkSMPTools::SetBackend(szBackend))
+      throw std::runtime_error {"Requested VTK SMP backend unavailable"};
+   thePipelineMode=theMode;
+   }
+
 
 /**
 \brief Distinct analytical scalar fields for the interactive theater.
@@ -206,6 +234,8 @@ struct SceneFrame final {
    double flVectorMs {};
    double flTraceMs {};
    double flTubeMs {};
+   double flMergeMs {};
+   int iTubePartitions {1};
    double flIsoValue {};
 };
 
@@ -269,16 +299,79 @@ struct SceneFrame final {
    aFrame.flTraceMs=std::chrono::duration<double,std::milli>(
       std::chrono::steady_clock::now()-tpStart).count();
    tpStart=std::chrono::steady_clock::now();
-   vtkNew<vtkTubeFilter> pTubes;
-   pTubes->SetInputConnection(pTracer->GetOutputPort());
-   pTubes->SetRadius(0.009);
-   pTubes->SetNumberOfSides(6);
-   pTubes->CappingOff();
-   pTubes->Update();
-   vtkSmartPointer<vtkPolyData> pResult=
-      vtkSmartPointer<vtkPolyData>::New();
-   pResult->ShallowCopy(pTubes->GetOutput());
+   auto MakeTubes=[](vtkPolyData* pInput) -> vtkSmartPointer<vtkPolyData> {
+      vtkNew<vtkTubeFilter> pTubes;
+      pTubes->SetInputData(pInput);
+      pTubes->SetRadius(0.009);
+      pTubes->SetNumberOfSides(6);
+      pTubes->CappingOff();
+      pTubes->Update();
+      auto pResult=vtkSmartPointer<vtkPolyData>::New();
+      pResult->ShallowCopy(pTubes->GetOutput());
+      return pResult;
+      };
+   auto* pLines=pTracer->GetOutput();
+   // Only geometry and generated tube normals are consumed by the mapper.
+   // Preserve every complete streamline, but do not replicate unused
+   // integration attributes into millions of tube vertices.
+   vtkNew<vtkPolyData> pGeometry;
+   pGeometry->SetPoints(pLines->GetPoints());
+   pGeometry->SetLines(pLines->GetLines());
+   vtkSmartPointer<vtkPolyData> pResult;
+   if(thePipelineMode!=PipelineMode::Optimized || pLines->GetNumberOfLines()<2) {
+      pResult=MakeTubes(pGeometry);
+      aFrame.flTubeMs=std::chrono::duration<double,std::milli>(
+         std::chrono::steady_clock::now()-tpStart).count();
+      return pResult;
+      }
+   int const iPartitions=static_cast<int>(std::min<vtkIdType>(
+      pLines->GetNumberOfLines(),std::clamp(vtkSMPTools::GetEstimatedNumberOfThreads(),1,32)));
+   aFrame.iTubePartitions=iPartitions;
+   std::vector<vtkSmartPointer<vtkPolyData>> vecInputs(iPartitions),vecOutputs(iPartitions);
+   // Partition sequentially using the native cell iterator. Each partition
+   // owns compact points and cells, avoiding full-size per-task allocations.
+   for(auto& pInput:vecInputs) {
+      pInput=vtkSmartPointer<vtkPolyData>::New();
+      vtkNew<vtkPoints> pPoints;
+      pPoints->SetDataType(pLines->GetPoints()->GetDataType());
+      vtkNew<vtkCellArray> pCells;
+      pInput->SetPoints(pPoints);
+      pInput->SetLines(pCells);
+      }
+   vtkIdType iSize {},iLine {};
+   vtkIdType const* pIds {};
+   auto* pCells=pLines->GetLines();
+   pCells->InitTraversal();
+   while(pCells->GetNextCell(iSize,pIds)) {
+      auto& pInput=vecInputs[static_cast<std::size_t>(iLine++%iPartitions)];
+      auto* pPoints=pInput->GetPoints();
+      auto* pLocalCells=pInput->GetLines();
+      pLocalCells->InsertNextCell(iSize);
+      for(vtkIdType i=0;i<iSize;++i) {
+         double arrPoint[3];
+         pLines->GetPoint(pIds[i],arrPoint);
+         pLocalCells->InsertCellPoint(pPoints->InsertNextPoint(arrPoint));
+         }
+      }
+   auto Process=[&](int i) {
+      vecOutputs[i]=MakeTubes(vecInputs[i]);
+      };
+   if(strParallelBackend=="OpenMP") {
+#pragma omp parallel for schedule(dynamic)
+      for(int i=0;i<iPartitions;++i) Process(i);
+      }
+   else {
+      tbb::parallel_for(0,iPartitions,Process);
+      }
    aFrame.flTubeMs=std::chrono::duration<double,std::milli>(
+      std::chrono::steady_clock::now()-tpStart).count();
+   tpStart=std::chrono::steady_clock::now();
+   vtkNew<vtkAppendPolyData> pAppend;
+   for(auto const& pOutput:vecOutputs) pAppend->AddInputData(pOutput);
+   pAppend->Update();
+   pResult=vtkSmartPointer<vtkPolyData>::New();
+   pResult->ShallowCopy(pAppend->GetOutput());
+   aFrame.flMergeMs=std::chrono::duration<double,std::milli>(
       std::chrono::steady_clock::now()-tpStart).count();
    return pResult;
 }
@@ -334,7 +427,8 @@ struct SceneFrame final {
       aFrame.pStreamTubes=MakeStreamTubes(pFlowImage,iN,flPhase,aFrame);
       };
    // Keep the sequential/OpenMP reference modes free of outer TBB nesting.
-   if(std::string_view {vtkSMPTools::GetBackend()}=="TBB")
+   if(thePipelineMode==PipelineMode::Procedures ||
+      (thePipelineMode==PipelineMode::Optimized && strParallelBackend=="TBB"))
       tbb::parallel_invoke(Outer,Inner,Flow);
    else {
       Outer();
