@@ -195,6 +195,10 @@ not geographical distance or depth units.
 
 ## How VTK turns the data into the three views
 
+![Scientific visualization data flow](../Images/manuals/vtk-visualization/architecture/scientific-dataflow.svg)
+
+*Scientific visualization data flow. Logical architecture illustration; not a timing diagram or application screenshot.*
+
 ### View 01: FlyingEdges3D isosurfaces
 
 For a scene `s` and fixed phase `\tau`, the mathematical
@@ -517,6 +521,10 @@ Several VTK-private PNG, compression, XML and image DLLs remain intentionally bu
 
 ## CPU execution strategies (30 November 2026)
 
+![Three selectable CPU execution strategies](../Images/manuals/vtk-visualization/architecture/cpu-strategies.svg)
+
+*Three selectable CPU execution strategies. Logical architecture illustration; not a timing diagram or application screenshot.*
+
 Select **Pipeline** in the main window, or pass `--pipeline sequential|procedures|optimized`. The selection is independent of the Graphics menu. A change waits for the current CPU task to finish, discards pending output and reconfigures VTK SMP before scheduling the next frame. The GPU context is unchanged.
 
 | Strategy | Execution |
@@ -526,6 +534,10 @@ Select **Pipeline** in the main window, or pass `--pipeline sequential|procedure
 | Optimized | VTK SMP uses the selected TBB or OpenMP backend. Complete traced polylines are partitioned into up to 32 independent native TubeFilter jobs and merged with vtkAppendPolyData. TBB also overlaps the contour and flow branches; OpenMP executes branches in order to avoid nested competing schedulers. |
 
 All strategies retain the grid resolution, 220 seed points, RK4 integration parameters, tube radius and six sides. The tube stage omits unused integration attributes because the flow mapper uses a constant color. The optimized partition changes geometry ordering, not the intended mathematical trajectories. Numerical equivalence and timings of the new strategies require native acceptance. 
+
+![Measured native CPU bottleneck before tube partitioning](../Images/manuals/vtk-visualization/architecture/measured-bottleneck.svg)
+
+*Measured baseline: Magnetic Storm, phase 7.200, 30 November 2026. Individual stage durations overlap; the illustrated data are from a single frame, not an average or a post-optimization benchmark.*
 
 The frame log includes mode, field, outer, inner, vector, trace, tube, merge, partition count and wall-clock pipeline duration. Overlapping branch times must not be summed as wall time. Compare identical scene, phase, resolution, iso threshold and graphics settings. The previous NVIDIA run (129 cubed, TBB, 32 estimated threads) measured 589–1037 ms pipeline wall time, with 247–490 ms tracing and 320–594 ms tube generation; these are **pre-partition** measurements, not claimed speedups. The render average is a host duration, not a GPU timestamp. 
 
