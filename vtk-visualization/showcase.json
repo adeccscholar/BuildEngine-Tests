@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "showcase",
   "title": "VTK Scientific Theater | Volumetrics, Topology and Flow",
-  "summary": "Four animated native VTK 9.7.2 scenes with external BuildEngine third-party libraries, an interactive Mesa graphics driver/Intel/NVIDIA adapter chooser, real OpenGL renderer evidence, and three scientific VTK views.",
+  "summary": "Four native VTK 9.7.2 scientific scenes, selectable sequential, procedure-parallel and optimized TBB/OpenMP pipelines, managed Mesa GPU menu, and measured filter timings.",
   "dependencies": [
     {
       "library": "vtk",
@@ -63,6 +63,56 @@
       "library": "fast_float",
       "version": "8.3.3",
       "direct": false
+    },
+    {
+      "library": "freetype",
+      "version": "2.15.0",
+      "direct": false
+    },
+    {
+      "library": "libjpeg-turbo",
+      "version": "3.2.1",
+      "direct": false
+    },
+    {
+      "library": "lz4",
+      "version": "1.11.0",
+      "direct": false
+    },
+    {
+      "library": "xz",
+      "version": "5.8.4",
+      "direct": false
+    },
+    {
+      "library": "libpng",
+      "version": "1.6.59",
+      "direct": false
+    },
+    {
+      "library": "pugixml",
+      "version": "1.16",
+      "direct": false
+    },
+    {
+      "library": "zlib",
+      "version": "1.4",
+      "direct": false
+    },
+    {
+      "library": "libtiff",
+      "version": "4.7.2",
+      "direct": false
+    },
+    {
+      "library": "nlohmann-json",
+      "version": "3.12.0",
+      "direct": false
+    },
+    {
+      "library": "token",
+      "version": "24.09.0",
+      "direct": false
     }
   ],
   "externalDependencies": [
@@ -73,8 +123,8 @@
   "applications": [
     {
       "name": "vtk-visualization",
-      "summary": "Cinematic three-panel native VTK theater, four analytic scenes, synchronized 3D camera, flow integration, slicing and measured VTK operations. Managed Mesa starts with native graphics backend/GPU selector; G changes it with a controlled restart.",
-      "command": "..\\build\\Test\\vtk-visualization\\Release-Mesa\\vtk-visualization.exe --resolution 129 --backend TBB",
+      "summary": "Native VTK theater with Graphics and Pipeline menus, quiet mode, and actual renderer and per-filter timings.",
+      "command": "..\\build\\Test\\vtk-visualization\\Release-Mesa\\vtk-visualization.exe --resolution 129 --backend TBB --pipeline optimized",
       "interactive": true
     },
     {
