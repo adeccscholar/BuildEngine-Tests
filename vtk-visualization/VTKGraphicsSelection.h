@@ -191,7 +191,7 @@ public:
 \throw std::runtime_error If the new process cannot be started.
 */
 inline void RestartWithGraphics(GraphicsSelection const& aSelection,
-   std::string const& strCpuBackend,int const iResolution) {
+   std::string const& strCpuBackend,int const iResolution,bool const bLogging) {
    std::wstring strExe(32768,L'\0');
    DWORD const uLength=GetModuleFileNameW(nullptr,strExe.data(),
       static_cast<DWORD>(strExe.size()));
@@ -205,11 +205,12 @@ inline void RestartWithGraphics(GraphicsSelection const& aSelection,
       L"\"{}\" --resolution {} --backend {} --gl-driver {} --gl-adapter {}",
       strExe,iResolution,ToWide(strCpuBackend),
       ToWide(aSelection.strDriver),ToWide(aSelection.strAdapter));
+   if(!bLogging) strCommand+=L" --quiet";
    STARTUPINFOW aStartup {};
    aStartup.cb=sizeof(aStartup);
    PROCESS_INFORMATION aProcess {};
    if(!CreateProcessW(strExe.c_str(),strCommand.data(),nullptr,nullptr,
-      FALSE,0,nullptr,nullptr,&aStartup,&aProcess))
+      FALSE,bLogging?0:CREATE_NO_WINDOW,nullptr,nullptr,&aStartup,&aProcess))
       throw std::runtime_error(std::format(
          "Cannot restart VTK for graphics selection (Win32 error {})",
          static_cast<unsigned>(GetLastError())));
