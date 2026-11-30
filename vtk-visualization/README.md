@@ -61,7 +61,7 @@ average is not a hardware GPU timestamp.
 The UI/OpenGL context remains on the VTK interactor thread.
 Managed **oneTBB** schedules one CPU producer at a time. A producer calls
 `vtkSMPTools::For` to calculate the field and vector data, then runs
-`vtkFlyingEdges3D`, `vtkPolyDataNormals`, `vtkStreamTracer`
+`vtkFlyingEdges3D` with native normals, `vtkStreamTracer`
 and `vtkTubeFilter`. Finished datasets are transferred on the interactor
 thread to the three native rendering pipelines. Intermediate scene revisions
 are superseded; workers never touch OpenGL.
@@ -88,7 +88,7 @@ benchmark values.
 
 ## Build, packages and verification
 
-**[Build and acceptance: individually copyable single-line commands](build.md)** is the authoritative execution guide for Release, Debug, the system OpenGL baseline and the separately installed managed Mesa runtime. The BuildEngine VTK 9.7.2 producer must first be built and published with its seven external third-party packages.
+**[Build and acceptance: individually copyable single-line commands](build.md)** is the authoritative execution guide for Release, Debug, the system OpenGL baseline and the separately installed managed Mesa runtime. The BuildEngine VTK 9.7.2 producer must first be built and published with its seventeen external third-party packages.
 
 The VTK package now consumes managed `jsoncpp@1.9.6`, `verdict@1.4.5`, `scn@4.0.1`, `kissfft@131.1.0`, `fmt@12.1.0`, `pegtl@2.8.3` and `loguru@2.2.0`, including transitive `fast_float@8.3.3`. The showcase resolves these through the active catalog dependency graph and exact configuration-specific CMake package exports. Its runtime closure follows actual PE imports and rejects the former bundled `libvtkjsoncpp`, `libvtkverdict`, `libvtkscn`, `libvtkkissfft`, `libvtkfmt` and `libvtkloguru` DLLs. Private VTK modules not part of this migration remain VTK components.
 
@@ -159,3 +159,19 @@ and uses the Windows system OpenGL provider. The D3D12/Zink alternative
 uses a separate `VTK_ENABLE_MANAGED_MESA=ON` build/install root and
 requires exact PE import closure acceptance and real OpenGL renderer evidence. Merely installing
 VTK's PNG, compression or XML DLLs does not identify the GPU backend.
+
+## CPU execution strategies (30 November 2026)
+
+Select **Pipeline** in the main window, or pass `--pipeline sequential|procedures|optimized`. The selection is independent of the Graphics menu. A change waits for the current CPU task to finish, discards pending output and reconfigures VTK SMP before scheduling the next frame. The GPU context is unchanged.
+
+| Strategy | Execution |
+| --- | --- |
+| Sequential | Serial VTK SMP backend; the field, two contours and flow filters execute in order. |
+| Procedures | Serial VTK SMP inside each filter; oneTBB overlaps the two independent contours and the flow pipeline. |
+| Optimized | VTK SMP uses the selected TBB or OpenMP backend. Complete traced polylines are partitioned into up to 32 independent native TubeFilter jobs and merged with vtkAppendPolyData. TBB also overlaps the contour and flow branches; OpenMP executes branches in order to avoid nested competing schedulers. |
+
+All strategies retain the grid resolution, 220 seed points, RK4 integration parameters, tube radius and six sides. The tube stage omits unused integration attributes because the flow mapper uses a constant color. The optimized partition changes geometry ordering, not the intended mathematical trajectories. Numerical equivalence and timings of the new strategies require native acceptance. 
+
+The frame log includes mode, field, outer, inner, vector, trace, tube, merge, partition count and wall-clock pipeline duration. Overlapping branch times must not be summed as wall time. Compare identical scene, phase, resolution, iso threshold and graphics settings. The previous NVIDIA run (129 cubed, TBB, 32 estimated threads) measured 589–1037 ms pipeline wall time, with 247–490 ms tracing and 320–594 ms tube generation; these are **pre-partition** measurements, not claimed speedups. The render average is a host duration, not a GPU timestamp. 
+
+Use `--quiet` for interactive presentation without console logging. Headless checks retain diagnostics. UI and OpenGL rendering still share the VTK interactor thread.
