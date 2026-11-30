@@ -61,6 +61,9 @@
 
 namespace vtkstudio {
 
+inline bool bInteractiveLogging=true;
+
+
 /**
 \brief Extracts a single verified OpenGL string from VTK's capability report.
 \details Uses VTK's own live context query rather than guessing from
@@ -139,7 +142,7 @@ struct GraphicsReport final {
 #else
    constexpr std::string_view svBackend="windows-system-opengl";
 #endif
-   std::println(
+   if(bInteractiveLogging) std::println(
       "VTK|OPENGL|backend={}|api={}.{}|vendor={}|renderer={}|version={}|"
       "software_signature={}",
       svBackend,iMajor,iMinor,
@@ -152,7 +155,7 @@ struct GraphicsReport final {
       DWORD const uLength=GetModuleFileNameA(hModule,arrPath.data(),
          static_cast<DWORD>(arrPath.size()));
       if(uLength>0 && uLength<arrPath.size()) {
-         std::println("VTK|OPENGL|loaded_opengl32={}",arrPath.data());
+         if(bInteractiveLogging) std::println("VTK|OPENGL|loaded_opengl32={}",arrPath.data());
 #if defined(VTK_MANAGED_MESA_RUNTIME)
          // A selected Mesa backend is not sufficient evidence: reject the
          // Windows System32 dispatcher when a managed WGL DLL was required.
@@ -336,12 +339,14 @@ struct Theater final {
       flPipelineMs=optFrame->flPipelineMs;
       iTriangles=optFrame->iTriangles;
       iFlowCells=optFrame->iStreamCells;
-      std::println(
+      if(bInteractiveLogging) std::println(
          "VTK|FRAME|scene={}|phase={:.3f}|voxels={}|triangles={}|"
-         "stream_cells={}|field_ms={:.3f}|pipeline_ms={:.3f}",
-         arrSceneSlugs[static_cast<std::size_t>(theScene)],flPhase,
+         "stream_cells={}|field_ms={:.3f}|pipeline_ms={:.3f}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}",
+         arrSceneSlugs[static_cast<std::size_t>(optFrame->aField.theScene)],optFrame->aField.flPhase,
          static_cast<long long>(iResolution)*iResolution*iResolution,
-         iTriangles,iFlowCells,flGenerationMs,flPipelineMs);
+         iTriangles,iFlowCells,flGenerationMs,flPipelineMs,
+         optFrame->flOuterMs,optFrame->flInnerMs,optFrame->flVectorMs,
+         optFrame->flTraceMs,optFrame->flTubeMs);
       return true;
    }
 
@@ -612,6 +617,24 @@ struct Theater final {
 }
 
 /**
+\brief Prevents VTK default character bindings from competing with theater controls.
+\details The key-press observer retains ownership of scene and display shortcuts.
+*/
+class TheaterInteractorStyle final : public vtkInteractorStyleTrackballCamera {
+public:
+   static TheaterInteractorStyle* New() { return new TheaterInteractorStyle; }
+   vtkTypeMacro(TheaterInteractorStyle,vtkInteractorStyleTrackballCamera);
+   void OnChar() override {
+      char const cKey=this->Interactor->GetKeyCode();
+      if(cKey=='1'||cKey=='2'||cKey=='3'||cKey=='4'||cKey==' '||
+         cKey=='['||cKey==']'||cKey=='f'||cKey=='F'||cKey=='v'||cKey=='V'||
+         cKey=='g'||cKey=='G'||cKey==27)
+         return;
+      this->Superclass::OnChar();
+      }
+   };
+
+/**
 \brief Build the native three-view scientific visualization.
 \details Surface, GPU volume and a real vtkCutter/vtkStreamTracer
    reconstruction share the same scalar field and camera. Scene
@@ -799,7 +822,7 @@ struct Theater final {
    pWindow->AddRenderer(pFlowView);
 
    vtkNew<vtkRenderWindowInteractor> pInteractor;
-   vtkNew<vtkInteractorStyleTrackballCamera> pStyle;
+   vtkNew<TheaterInteractorStyle> pStyle;
    pInteractor->SetRenderWindow(pWindow);
    pInteractor->SetInteractorStyle(pStyle);
 
@@ -887,7 +910,7 @@ struct Theater final {
             return;
          std::string_view const svKey {pInteractor->GetKeySym()};
          if(aState.Key(svKey)) {
-            std::println("VTK|INPUT|key={}",svKey);
+            if(bInteractiveLogging) std::println("VTK|INPUT|key={}",svKey);
             aCallback.pFlow->SetVisibility(aState.bShowFlow);
             aCallback.pVolume->SetVisibility(aState.bShowVolume);
             // Never invoke native rendering inside KeyPressEvent. The
@@ -920,7 +943,7 @@ struct Theater final {
                (aSelected.strDriver!=aState.aRequestedGraphics.strDriver ||
                 aSelected.strAdapter!=aState.aRequestedGraphics.strAdapter)) {
                RestartWithGraphics(aSelected,
-                  vtkSMPTools::GetBackend(),aState.iResolution);
+                  vtkSMPTools::GetBackend(),aState.iResolution,bInteractiveLogging);
                aState.pInteractor->TerminateApp();
                return;
             }
@@ -933,7 +956,7 @@ struct Theater final {
          bool const bUpdated=aState.Consume();
          auto const tpNow=Theater::Clock::now();
          bool const bDue=std::chrono::duration<double>(
-            tpNow-aState.tpLastRequest).count()>0.65;
+            tpNow-aState.tpLastRequest).count()>0.033;
          if(aState.bPlaying&&bDue&&
             !aState.bWorkerBusy.load(std::memory_order_acquire)) {
             aState.flPhase+=0.24;
@@ -957,12 +980,12 @@ struct Theater final {
    });
    pInteractor->AddObserver(vtkCommand::KeyPressEvent,pCallback,1.0f);
    pInteractor->AddObserver(vtkCommand::TimerEvent,pCallback);
-   int const iTimer=pInteractor->CreateRepeatingTimer(90);
+   int const iTimer=pInteractor->CreateRepeatingTimer(16);
    if(iTimer<=0)
       throw std::runtime_error {"Cannot create VTK interaction timer"};
-   std::println("VTK|READY|theater|scenes=4|panels=3|"
-      "backend={}|grid={}^3|streamlines=native",
-      vtkSMPTools::GetBackend(),iResolution);
+   if(bInteractiveLogging) std::println("VTK|READY|theater|scenes=4|panels=3|"
+      "backend={}|threads_estimated={}|grid={}^3|streamlines=native",
+      vtkSMPTools::GetBackend(),vtkSMPTools::GetEstimatedNumberOfThreads(),iResolution);
    pInteractor->Start();
    return 0;
 }
