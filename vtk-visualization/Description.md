@@ -44,7 +44,7 @@ f_s(x,y,z;\tau)=C(F_s(x,y,z;\tau)).
 $$
 
 This clamping is implemented in `vtkstudio::Evaluate` and can discard
-information about amplitudes beyond the range. The phase `\tau` is a
+information about amplitudes beyond the range. The phase τ is a
 display parameter, **not calibrated physical time**. The GUI increments
 it by `0.24` per scheduled update (nominally at least `0.033` seconds
 apart), rather than integrating a time-dependent physical system.
@@ -60,7 +60,7 @@ $$
 $$
 
 The default is `N=129`, yielding `2,146,689` points and
-`\Delta=0.0234375` dimensionless units. The application accepts
+Δ = 0.0234375 dimensionless units. The application accepts
 `33 <= N <= 321`. Scalar and vector attributes use single-precision
 floats. Surface geometry is reconstructed from discrete samples:
 its detail, connectivity, and numerical accuracy depend on grid spacing,
@@ -434,20 +434,34 @@ The application is a C++23/BCC64X **consumer of the installed shared VTK package
 
 The producer externalizes seven VTK third-party modules into independently tested, version-locked managed libraries. The complete graph is:
 
-```text
-vtk 9.7.2
- +-- jsoncpp 1.9.6         (VTK::jsoncpp -> JsonCpp::JsonCpp)
- +-- verdict 1.4.5         (VTK::verdict -> Verdict::verdict)
- +-- scn 4.0.1             (VTK::scn -> scn::scn)
- |    +-- fast_float 8.3.3
- +-- kissfft 131.1.0       (VTK::kissfft -> kissfft::kissfft)
- +-- fmt 12.1.0            (VTK::fmt -> fmt::fmt)
- +-- pegtl 2.8.3           (VTK::pegtl -> taocpp::pegtl, header-only)
- +-- loguru 2.2.0         (VTK::loguru -> loguru::loguru)
- |    +-- fmt 12.1.0
- +-- onetbb 2023.2.0
- +-- llvm-openmp 20.1.7
- +-- opengl 26.2.1
+```mermaid
+flowchart TD
+    VTK["VTK 9.7.2"]
+    VTK --> JSON["jsoncpp 1.9.6"]
+    VTK --> VERDICT["verdict 1.4.5"]
+    VTK --> SCN["scn 4.0.1"]
+    VTK --> KISS["kissfft 131.1.0"]
+    VTK --> FMT["fmt 12.1.0"]
+    VTK --> PEGTL["pegtl 2.8.3"]
+    VTK --> LOGURU["loguru 2.2.0"]
+    VTK --> TBB["oneTBB 2023.2.0"]
+    VTK --> OMP["LLVM OpenMP 20.1.7"]
+    VTK --> GL["OpenGL 26.2.1"]
+    VTK --> FT["freetype 2.15.0"]
+    VTK --> JPEG["libjpeg-turbo 3.2.1"]
+    VTK --> LZ4["lz4 1.11.0"]
+    VTK --> XZ["xz 5.8.4"]
+    VTK --> PNG["libpng 1.6.59"]
+    VTK --> PUGI["pugixml 1.16"]
+    VTK --> ZLIB["zlib 1.4"]
+    VTK --> TIFF["libtiff 4.7.2"]
+    VTK --> NJSON["nlohmann-json 3.12.0"]
+    VTK --> TOKEN["token 24.09.0"]
+    SCN --> FF["fast_float 8.3.3"]
+    LOGURU --> FMT
+    TOKEN --> NJSON
+    classDef headerOnly fill:#785b26,stroke:#e5b85c,color:#fff
+    class NJSON,PEGTL,FF headerOnly
 ```
 
 VTK derives its CMake externalization switches from module names: `VTK::jsoncpp` becomes `VTK_MODULE_USE_EXTERNAL_VTK_jsoncpp`. The `vtkjsoncpp` library name is *not* a valid replacement in the switch. The producer retains `VTK_USE_EXTERNAL=OFF` and explicitly enables the seven modules only. Version-bound source adapters reconcile KissFFT/loguru external target definitions, VTK PEGTL's external target name, JsonCpp CONFIG-mode discovery at 1.9.6, and the printf-style VTK logging API with the managed fmt-enabled loguru ABI. These adapters do not modify the independent library implementations.
