@@ -246,6 +246,12 @@ struct Theater final {
    GraphicsReport aGraphics;
    GraphicsSelection aRequestedGraphics;
    bool bGraphicsSelectionPending {};
+   std::optional<GraphicsSelection> optGraphicsMenu;
+#if defined(_WIN32)
+   HWND hMenuWindow {};
+   HMENU hGraphicsMenu {};
+   WNDPROC pPreviousWindowProc {};
+#endif
    bool bRedrawRequested {};
    bool bFullscreenPending {};
    bool bExitPending {};
@@ -269,6 +275,79 @@ struct Theater final {
    Clock::time_point tpLastRequest {Clock::now()};
    Clock::time_point tpLastTick {Clock::now()};
 
+#if defined(_WIN32) && defined(VTK_MANAGED_MESA_RUNTIME)
+   static LRESULT CALLBACK GraphicsMenuProc(HWND hWindow,UINT uMessage,
+      WPARAM aWParam,LPARAM aLParam) {
+      auto* pState=static_cast<Theater*>(GetPropW(hWindow,L"BuildEngineVTKTheater"));
+      if(!pState)
+         return DefWindowProcW(hWindow,uMessage,aWParam,aLParam);
+      if(uMessage==WM_COMMAND && HIWORD(aWParam)==0 && aLParam==0) {
+         unsigned const uId=LOWORD(aWParam);
+         if(uId>=47001 && uId<=47005) {
+            // Defer process restart until the VTK event callback returns.
+            pState->optGraphicsMenu.emplace(GraphicsSelection {
+               uId==47004?"zink":uId==47005?"softpipe":"d3d12",
+               uId==47002?"intel":uId==47003?"nvidia":"auto",true});
+            pState->bGraphicsSelectionPending=true;
+            return 0;
+            }
+         }
+      auto const pPrevious=pState->pPreviousWindowProc;
+      if(uMessage==WM_NCDESTROY) {
+         RemovePropW(hWindow,L"BuildEngineVTKTheater");
+         pState->hMenuWindow=nullptr;
+         }
+      return CallWindowProcW(pPrevious,hWindow,uMessage,aWParam,aLParam);
+      }
+
+   /**
+   \\brief Install a native graphics menu on the existing VTK main window.
+   \\details No additional graphics context or UI message loop is created.
+   \\returns Nothing.
+   \\throw std::runtime_error On native menu or subclass failure.
+   */
+   void InstallGraphicsMenu() {
+      auto* pNative=vtkWin32OpenGLRenderWindow::SafeDownCast(pWindow.GetPointer());
+      if(!pNative || !pNative->GetWindowId())
+         throw std::runtime_error {"Missing VTK native window"};
+      hMenuWindow=pNative->GetWindowId();
+      hGraphicsMenu=CreateMenu();
+      HMENU hPopup=CreatePopupMenu();
+      if(!hGraphicsMenu || !hPopup) {
+         if(hPopup) DestroyMenu(hPopup);
+         throw std::runtime_error {"Cannot create VTK graphics menu"};
+         }
+      bool const bItems=
+         AppendMenuW(hPopup,MF_STRING,47001,L"D3D12 / Automatic") &&
+         AppendMenuW(hPopup,MF_STRING,47002,L"D3D12 / Intel") &&
+         AppendMenuW(hPopup,MF_STRING,47003,L"D3D12 / NVIDIA") &&
+         AppendMenuW(hPopup,MF_STRING,47004,L"Zink / Vulkan (automatic)") &&
+         AppendMenuW(hPopup,MF_STRING,47005,L"Softpipe / CPU");
+      if(!bItems || !AppendMenuW(hGraphicsMenu,MF_POPUP,
+         reinterpret_cast<UINT_PTR>(hPopup),L"Graphics")) {
+         DestroyMenu(hPopup);
+         throw std::runtime_error {"Cannot populate VTK graphics menu"};
+         }
+      UINT const uActive=aRequestedGraphics.strDriver=="zink"?47004:
+         aRequestedGraphics.strDriver=="softpipe"?47005:
+         aRequestedGraphics.strAdapter=="intel"?47002:
+         aRequestedGraphics.strAdapter=="nvidia"?47003:47001;
+      CheckMenuRadioItem(hPopup,47001,47005,uActive,MF_BYCOMMAND);
+      if(!SetPropW(hMenuWindow,L"BuildEngineVTKTheater",this))
+         throw std::runtime_error {"Cannot associate VTK graphics menu"};
+      SetLastError(0);
+      pPreviousWindowProc=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
+         hMenuWindow,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(&GraphicsMenuProc)));
+      if(!pPreviousWindowProc) {
+         RemovePropW(hMenuWindow,L"BuildEngineVTKTheater");
+         throw std::runtime_error {"Cannot install VTK graphics menu handler"};
+         }
+      if(!SetMenu(hMenuWindow,hGraphicsMenu))
+         throw std::runtime_error {"Cannot attach VTK graphics menu"};
+      DrawMenuBar(hMenuWindow);
+      }
+#endif
+
    Theater()=default;
    Theater(Theater const&)=delete;
    Theater& operator=(Theater const&)=delete;
@@ -277,6 +356,15 @@ struct Theater final {
       // Task workers never touch a GL context, but their results and
       // this state must remain alive until the final task has exited.
       theTasks.wait();
+#if defined(_WIN32) && defined(VTK_MANAGED_MESA_RUNTIME)
+      if(hMenuWindow && IsWindow(hMenuWindow)) {
+         if(pPreviousWindowProc) SetWindowLongPtrW(hMenuWindow,GWLP_WNDPROC,
+            reinterpret_cast<LONG_PTR>(pPreviousWindowProc));
+         RemovePropW(hMenuWindow,L"BuildEngineVTKTheater");
+         if(GetMenu(hMenuWindow)==hGraphicsMenu) SetMenu(hMenuWindow,nullptr);
+         }
+      if(hGraphicsMenu) DestroyMenu(hGraphicsMenu);
+#endif
    }
 
    /**
@@ -889,6 +977,9 @@ public:
       return 0;
    }
 
+#if defined(_WIN32) && defined(VTK_MANAGED_MESA_RUNTIME)
+   aState.InstallGraphicsMenu();
+#endif
    struct CallbackData final {
       Theater* pTheater {};
       vtkActor* pFlow {};
@@ -937,8 +1028,9 @@ public:
          if(aState.bGraphicsSelectionPending) {
             aState.bGraphicsSelectionPending=false;
 #if defined(VTK_MANAGED_MESA_RUNTIME)
-            GraphicsSelection const aSelected=
-               GraphicsSelectionDialog::Show(aState.aRequestedGraphics);
+            GraphicsSelection const aSelected=aState.optGraphicsMenu?
+               *aState.optGraphicsMenu:GraphicsSelectionDialog::Show(aState.aRequestedGraphics);
+            aState.optGraphicsMenu.reset();
             if(aSelected.bAccepted &&
                (aSelected.strDriver!=aState.aRequestedGraphics.strDriver ||
                 aSelected.strAdapter!=aState.aRequestedGraphics.strAdapter)) {
@@ -973,8 +1065,11 @@ public:
          }
       }
       catch(std::exception const& theError) {
-         std::println(stderr,
+         if(bInteractiveLogging) std::println(stderr,
             "VTK|RESULT|FAIL|asynchronous scene: {}",theError.what());
+#if defined(_WIN32)
+         else MessageBoxA(nullptr,theError.what(),"VTK Scientific Theater",MB_OK|MB_ICONERROR);
+#endif
          aState.pInteractor->TerminateApp();
       }
    });
