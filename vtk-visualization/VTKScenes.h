@@ -8,7 +8,8 @@
 #include <vtkPointData.h>
 #include <vtkPointSource.h>
 #include <vtkPolyData.h>
-#include <vtkPolyDataNormals.h>
+#include <tbb/parallel_invoke.h>
+#include <cstring>
 #include <vtkStreamTracer.h>
 #include <vtkTubeFilter.h>
 #include <vtkNew.h>
@@ -200,6 +201,11 @@ struct SceneFrame final {
    vtkIdType iTriangles {};
    vtkIdType iStreamCells {};
    double flPipelineMs {};
+   double flOuterMs {};
+   double flInnerMs {};
+   double flVectorMs {};
+   double flTraceMs {};
+   double flTubeMs {};
    double flIsoValue {};
 };
 
@@ -214,7 +220,9 @@ struct SceneFrame final {
 \throw std::exception On upstream VTK filter failure.
 */
 [[nodiscard]] inline vtkSmartPointer<vtkPolyData> MakeStreamTubes(
-   vtkImageData* const pImage,int const iN,double const flPhase) {
+   vtkImageData* const pImage,int const iN,double const flPhase,
+   SceneFrame& aFrame) {
+   auto tpStart=std::chrono::steady_clock::now();
    vtkSmartPointer<vtkFloatArray> pVectors=
       vtkSmartPointer<vtkFloatArray>::New();
    pVectors->SetName("VortexVelocity");
@@ -242,6 +250,9 @@ struct SceneFrame final {
          }
       });
    pImage->GetPointData()->SetVectors(pVectors);
+   aFrame.flVectorMs=std::chrono::duration<double,std::milli>(
+      std::chrono::steady_clock::now()-tpStart).count();
+   tpStart=std::chrono::steady_clock::now();
    vtkNew<vtkPointSource> pSeeds;
    pSeeds->SetCenter(0.0,0.0,-0.85);
    pSeeds->SetRadius(0.65);
@@ -255,6 +266,9 @@ struct SceneFrame final {
    pTracer->SetIntegrationDirectionToBoth();
    pTracer->SetIntegratorTypeToRungeKutta4();
    pTracer->Update();
+   aFrame.flTraceMs=std::chrono::duration<double,std::milli>(
+      std::chrono::steady_clock::now()-tpStart).count();
+   tpStart=std::chrono::steady_clock::now();
    vtkNew<vtkTubeFilter> pTubes;
    pTubes->SetInputConnection(pTracer->GetOutputPort());
    pTubes->SetRadius(0.009);
@@ -264,6 +278,8 @@ struct SceneFrame final {
    vtkSmartPointer<vtkPolyData> pResult=
       vtkSmartPointer<vtkPolyData>::New();
    pResult->ShallowCopy(pTubes->GetOutput());
+   aFrame.flTubeMs=std::chrono::duration<double,std::milli>(
+      std::chrono::steady_clock::now()-tpStart).count();
    return pResult;
 }
 
@@ -284,25 +300,47 @@ struct SceneFrame final {
    aFrame.aField=MakeField(iN,theScene,flPhase);
    aFrame.flIsoValue=flIsoValue;
    auto const tpStart=std::chrono::steady_clock::now();
-   vtkNew<vtkFlyingEdges3D> pOuter;
-   pOuter->SetInputData(aFrame.aField.pImage);
-   pOuter->SetValue(0,flIsoValue);
-   vtkNew<vtkPolyDataNormals> pNormals;
-   pNormals->SetInputConnection(pOuter->GetOutputPort());
-   pNormals->ConsistencyOn();
-   pNormals->AutoOrientNormalsOn();
-   pNormals->SplittingOff();
-   pNormals->Update();
-   aFrame.pOuter=vtkSmartPointer<vtkPolyData>::New();
-   aFrame.pOuter->ShallowCopy(pNormals->GetOutput());
-   vtkNew<vtkFlyingEdges3D> pInner;
-   pInner->SetInputData(aFrame.aField.pImage);
-   pInner->SetValue(0,std::min(0.94,flIsoValue+0.16));
-   pInner->Update();
-   aFrame.pInner=vtkSmartPointer<vtkPolyData>::New();
-   aFrame.pInner->ShallowCopy(pInner->GetOutput());
-   aFrame.pStreamTubes=MakeStreamTubes(
-      aFrame.aField.pImage,iN,flPhase);
+   // Each filter owns its data object and pipeline metadata. Scalar storage
+   // is shared read-only; the flow image owns a separate point-data container.
+   vtkNew<vtkImageData> pOuterImage;
+   vtkNew<vtkImageData> pInnerImage;
+   vtkNew<vtkImageData> pFlowImage;
+   pOuterImage->ShallowCopy(aFrame.aField.pImage);
+   pInnerImage->ShallowCopy(aFrame.aField.pImage);
+   pFlowImage->SetDimensions(iN,iN,iN);
+   pFlowImage->SetOrigin(aFrame.aField.pImage->GetOrigin());
+   pFlowImage->SetSpacing(aFrame.aField.pImage->GetSpacing());
+   auto Extract=[&](vtkImageData* pImage,double flValue,
+      vtkSmartPointer<vtkPolyData>& pOutput,double& flMs) {
+      auto const tpBegin=std::chrono::steady_clock::now();
+      vtkNew<vtkFlyingEdges3D> pFilter;
+      pFilter->SetInputData(pImage);
+      pFilter->SetValue(0,flValue);
+      pFilter->ComputeNormalsOn();
+      pFilter->Update();
+      pOutput=vtkSmartPointer<vtkPolyData>::New();
+      pOutput->ShallowCopy(pFilter->GetOutput());
+      flMs=std::chrono::duration<double,std::milli>(
+         std::chrono::steady_clock::now()-tpBegin).count();
+      };
+   auto Outer=[&] {
+      Extract(pOuterImage,flIsoValue,aFrame.pOuter,aFrame.flOuterMs);
+      };
+   auto Inner=[&] {
+      Extract(pInnerImage,std::min(0.94,flIsoValue+0.16),
+         aFrame.pInner,aFrame.flInnerMs);
+      };
+   auto Flow=[&] {
+      aFrame.pStreamTubes=MakeStreamTubes(pFlowImage,iN,flPhase,aFrame);
+      };
+   // Keep the sequential/OpenMP reference modes free of outer TBB nesting.
+   if(std::string_view {vtkSMPTools::GetBackend()}=="TBB")
+      tbb::parallel_invoke(Outer,Inner,Flow);
+   else {
+      Outer();
+      Inner();
+      Flow();
+      }
    aFrame.iTriangles=aFrame.pOuter->GetNumberOfPolys()+
       aFrame.pInner->GetNumberOfPolys();
    aFrame.iStreamCells=aFrame.pStreamTubes->GetNumberOfCells();
