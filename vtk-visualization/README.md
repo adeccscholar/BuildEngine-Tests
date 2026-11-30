@@ -81,6 +81,7 @@ benchmark values.
 | `[` / `]` | Lower/raise actual FlyingEdges isovalue |
 | `Up` / `Down` | Move the physical `vtkCutter` slice |
 | `F` | Toggle VTK stream tubes |
+| `G` | Select Mesa graphics backend and Intel/NVIDIA adapter; apply restarts VTK | 
 | `F1` | Show algorithm and interaction help |
 | `F11` | Fullscreen |
 | Mouse | VTK-native trackball orbit/pan/zoom |
