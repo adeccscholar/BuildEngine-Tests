@@ -424,25 +424,37 @@ four presentation fields for bounded scalar ranges, nonempty
 `FlyingEdges3D` triangles and nonempty `vtkStreamTracer` tubes
 without requiring a GPU.
 
-## BuildEngine module expansion
+## Managed BuildEngine architecture: VTK 9.7.2 externalization (30 November 2026)
 
-The preexisting VTK 9.7.2 build omitted several important capabilities.
-The **BuildEngine-Admin** VTK package definition now explicitly enables
-`FiltersGeneral`, `FiltersFlowPaths`, `FiltersModeling`,
-`InteractionWidgets`, and `RenderingContext2D`; it also declares
-their matching Release/Debug dynamic artifacts. No static fallback,
-MSVC, uncontrolled package search, Python build glue or additional
-SDK installation is introduced. Build definitions have an updated UTC
-timestamp to invalidate the relevant library build state.
+The application is a C++23/BCC64X **consumer of the installed shared VTK package**, not a local recompile of VTK's third-party sources. The existing VTK modules for geometry, image processing, volume rendering, visualization and interaction remain native VTK shared libraries. The BuildEngine producer additionally enabled `FiltersGeneral`, `FiltersFlowPaths`, `FiltersModeling`, `InteractionWidgets` and `RenderingContext2D`.
 
-The current package on disk cannot provide these new targets until
-the VTK package build and installation have completed on the target
-environment. Keep the existing Mesa/system-OpenGL choice and isolate
-any managed Mesa acceptance to its separate install root.
+The producer externalizes seven VTK third-party modules into independently tested, version-locked managed libraries. The complete graph is:
 
-**[not verified]** Native source compilation, expanded VTK package,
-rendering and performance must be verified with BCC64X and CTest.
+```text
+vtk 9.7.2
+ +-- jsoncpp 1.9.6         (VTK::jsoncpp -> JsonCpp::JsonCpp)
+ +-- verdict 1.4.5         (VTK::verdict -> Verdict::verdict)
+ +-- scn 4.0.1             (VTK::scn -> scn::scn)
+ |    +-- fast_float 8.3.3
+ +-- kissfft 131.1.0       (VTK::kissfft -> kissfft::kissfft)
+ +-- fmt 12.1.0            (VTK::fmt -> fmt::fmt)
+ +-- pegtl 2.8.3           (VTK::pegtl -> taocpp::pegtl, header-only)
+ +-- loguru 2.2.0         (VTK::loguru -> loguru::loguru)
+ |    +-- fmt 12.1.0
+ +-- onetbb 2023.2.0
+ +-- llvm-openmp 20.1.7
+ +-- opengl 26.2.1
+```
 
+VTK derives its CMake externalization switches from module names: `VTK::jsoncpp` becomes `VTK_MODULE_USE_EXTERNAL_VTK_jsoncpp`. The `vtkjsoncpp` library name is *not* a valid replacement in the switch. The producer retains `VTK_USE_EXTERNAL=OFF` and explicitly enables the seven modules only. Version-bound source adapters reconcile KissFFT/loguru external target definitions, VTK PEGTL's external target name, JsonCpp CONFIG-mode discovery at 1.9.6, and the printf-style VTK logging API with the managed fmt-enabled loguru ABI. These adapters do not modify the independent library implementations.
+
+The consumer obtains the active VTK version from `adecc_package_current_root` and the complete transitive package roots from `adecc_package_dependency_roots`, then resolves exact Debug/Release `*_DIR` values. Its `find_package(VTK 9.7.2 EXACT CONFIG REQUIRED ...)` imports already installed modules. CMake must fail if an external package is missing rather than silently build an internal copy or search arbitrary SDK directories.
+
+**Runtime closure:** `adecc_test_install(... RUNTIME_CLOSURE)` uses CMake's recursive Windows PE dependency resolver, not a package-wide DLL copy. It stages the executable and exact dependency set in `runtime/vtk-visualization`, tracks managed names in `.buildengine-runtime-closure.txt` and prevents stale runtime copies from satisfying imports. A strict migration assertion rejects the six retired shared DLLs `libvtkjsoncpp-9.7.dll`, `libvtkverdict-9.7.dll`, `libvtkscn-9.7.dll`, `libvtkkissfft-9.7.dll`, `libvtkfmt-9.7.dll` and `libvtkloguru-9.7.dll`. PEGTL is header-only. This does not prohibit unrelated private VTK libraries such as `libvtkpng` or `libvtkfreetype`; those are outside this migration.
+
+**GPU separation:** the managed Mesa runtime is a separate explicit CMake configuration and must have its own install root. System OpenGL is the baseline in [build.md](build.md) using `-DVTK_ENABLE_MANAGED_MESA=OFF`; the source option currently defaults to ON, so omission changes the runtime. The managed alternative stages only declared OpenGL, Gallium, DXIL and Vulkan DLLs. `--gl-driver` and `--gl-adapter` influence selection before VTK creates an OpenGL context; actual vendor/renderer/version strings are the evidence. Zink currently uses automatic Vulkan-device selection. OpenGL rendering remains on the interactor thread, irrespective of parallel oneTBB CPU field generation.
+
+**Verified status:** in the 30 November 2026 native log, the externalized VTK producer configured, compiled, installed and published in both Debug and Release. The installed-package smoke checks failed because the external CMake target search paths were missing; those four smoke configurations were updated afterward. The corrected smoke executions, the complete showcase closure and interactive GPU acceptance remain **[not verified]**. The exact build/test procedure and acceptance criteria are documented in [build.md](build.md).
 
 ## Win32 fullscreen fix (29 November 2026)
 
@@ -499,12 +511,4 @@ The same performance analysis must account for three
 simultaneous renderers, scalar sampling, two FlyingEdges
 surfaces, a Runge-Kutta StreamTracer and a Cutter.
 
-The bundled `libvtkpng`, `libvtklz4`, `libvtklzma`,
-`libvtkpugixml`, `libvtkjsoncpp`, `libvtkkissfft`,
-and `libvtkloguru` DLLs originate in VTK's third-party
-modules. Several may ultimately be built against the
-existing BuildEngine-managed packages using upstream's
-`VTK_MODULE_USE_EXTERNAL_*` switches and compatible
-imported CMake targets, but none indicates software OpenGL.
-Externalizing them requires a separate pinned dependency
-migration and native ABI/consumer acceptance.
+Several VTK-private PNG, compression, XML and image DLLs remain intentionally bundled because they are **outside** the seven-module externalization scope. In contrast, the JsonCpp, Verdict, scn, KissFFT, fmt, PEGTL and loguru VTK third-party modules now use independently managed packages. The full package/ABI and DLL validation contract is described above; remaining native showcase execution is **[not verified]**.
