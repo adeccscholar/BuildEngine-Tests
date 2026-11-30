@@ -150,7 +150,7 @@ public:
       aWindowClass.lpfnWndProc=&WindowProc;
       aWindowClass.hInstance=hInstance;
       aWindowClass.lpszClassName=wszClass;
-      aWindowClass.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+      aWindowClass.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));
       aWindowClass.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);
       if(!RegisterClassW(&aWindowClass) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)
          throw std::runtime_error("Cannot register graphics selection window");
