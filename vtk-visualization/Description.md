@@ -9,7 +9,7 @@ distinct scientific-visualization methods on the same field:
 
 | Pipeline | Native VTK implementation | Scientific capability |
 | --- | --- | --- |
-| Implicit surface | `vtkFlyingEdges3D` + `vtkPolyDataNormals` | Real triangle extraction, geometry normals and wireframe |
+| Implicit surface | `vtkFlyingEdges3D` with native normals | Real triangle extraction, geometry normals and wireframe |
 | Direct volumetrics | `vtkGPUVolumeRayCastMapper` + transfer functions | Actual OpenGL2/GPU volume sampling |
 | Vector flow | `vtkStreamTracer` with fourth-order Runge-Kutta + `vtkTubeFilter` | Numerical integration of a true velocity field |
 | Interactive slice | `vtkCutter` + `vtkPlane` | A movable 2D cross-section of 3D data |
@@ -46,7 +46,7 @@ $$
 This clamping is implemented in `vtkstudio::Evaluate` and can discard
 information about amplitudes beyond the range. The phase `\tau` is a
 display parameter, **not calibrated physical time**. The GUI increments
-it by `0.24` per scheduled update (nominally at least `0.65` seconds
+it by `0.24` per scheduled update (nominally at least `0.033` seconds
 apart), rather than integrating a time-dependent physical system.
 
 The image data is sampled by `vtkstudio::MakeField` onto a Cartesian grid:
@@ -205,7 +205,7 @@ S_c(\tau)=\{\mathbf x:f_s(\mathbf x;\tau)=c\}.
 $$
 
 `vtkFlyingEdges3D` extracts actual polygonal isosurfaces from
-`vtkImageData`. `vtkPolyDataNormals` computes shading normals
+`vtkImageData`. `vtkFlyingEdges3D` computes shading normals
 for the primary cyan surface. The initial value is `c=0.52`;
 `[` and `]` adjust it in steps of `0.025`, restricted to
 `[0.36,0.68]`. A separate magenta wireframe is extracted at
@@ -514,3 +514,19 @@ simultaneous renderers, scalar sampling, two FlyingEdges
 surfaces, a Runge-Kutta StreamTracer and a Cutter.
 
 Several VTK-private PNG, compression, XML and image DLLs remain intentionally bundled because they are **outside** the seven-module externalization scope. In contrast, the JsonCpp, Verdict, scn, KissFFT, fmt, PEGTL and loguru VTK third-party modules now use independently managed packages. The full package/ABI and DLL validation contract is described above; remaining native showcase execution is **[not verified]**.
+
+## CPU execution strategies (30 November 2026)
+
+Select **Pipeline** in the main window, or pass `--pipeline sequential|procedures|optimized`. The selection is independent of the Graphics menu. A change waits for the current CPU task to finish, discards pending output and reconfigures VTK SMP before scheduling the next frame. The GPU context is unchanged.
+
+| Strategy | Execution |
+| --- | --- |
+| Sequential | Serial VTK SMP backend; the field, two contours and flow filters execute in order. |
+| Procedures | Serial VTK SMP inside each filter; oneTBB overlaps the two independent contours and the flow pipeline. |
+| Optimized | VTK SMP uses the selected TBB or OpenMP backend. Complete traced polylines are partitioned into up to 32 independent native TubeFilter jobs and merged with vtkAppendPolyData. TBB also overlaps the contour and flow branches; OpenMP executes branches in order to avoid nested competing schedulers. |
+
+All strategies retain the grid resolution, 220 seed points, RK4 integration parameters, tube radius and six sides. The tube stage omits unused integration attributes because the flow mapper uses a constant color. The optimized partition changes geometry ordering, not the intended mathematical trajectories. Numerical equivalence and timings of the new strategies require native acceptance. 
+
+The frame log includes mode, field, outer, inner, vector, trace, tube, merge, partition count and wall-clock pipeline duration. Overlapping branch times must not be summed as wall time. Compare identical scene, phase, resolution, iso threshold and graphics settings. The previous NVIDIA run (129 cubed, TBB, 32 estimated threads) measured 589–1037 ms pipeline wall time, with 247–490 ms tracing and 320–594 ms tube generation; these are **pre-partition** measurements, not claimed speedups. The render average is a host duration, not a GPU timestamp. 
+
+Use `--quiet` for interactive presentation without console logging. Headless checks retain diagnostics. UI and OpenGL rendering still share the VTK interactor thread.
