@@ -80,9 +80,13 @@ vtk_module_autoinit(TARGETS vtk-visualization MODULES
 # The alternative install tests whether VTK's WGL renderer can use the exact
 # managed Mesa/DXIL/Vulkan import closure. The validated system path remains
 # the default until this opt-in desktop acceptance passes.
+set(_vtk_retired_bundles
+   libvtkjsoncpp-9.7.dll libvtkverdict-9.7.dll libvtkscn-9.7.dll
+   libvtkkissfft-9.7.dll libvtkfmt-9.7.dll libvtkloguru-9.7.dll)
 if(VTK_ENABLE_MANAGED_MESA)
    adecc_test_install(vtk-visualization RUNTIME_CLOSURE
       PACKAGE_ROOTS "${VTK_PACKAGE}" ${VTK_DEPENDENCY_ROOTS}
+      FORBIDDEN_DLLS ${_vtk_retired_bundles}
          "${OPENGL_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}"
          "${DXIL_VALIDATOR_PACKAGE}" "${VULKAN_LOADER_PACKAGE}"
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
@@ -97,6 +101,7 @@ else()
    # do not silently overwrite an unrelated/local DLL or stage the SDK.
    adecc_test_install(vtk-visualization RUNTIME_CLOSURE
       PACKAGE_ROOTS "${VTK_PACKAGE}" ${VTK_DEPENDENCY_ROOTS}
+      FORBIDDEN_DLLS ${_vtk_retired_bundles}
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
    # Remove an optional retired Mesa copy from a prior installation.
    # The system mode must never ship its own replacement opengl32.dll.
