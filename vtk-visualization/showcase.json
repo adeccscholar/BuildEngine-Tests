@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "showcase",
   "title": "VTK Scientific Theater | Volumetrics, Topology and Flow",
-  "summary": "Four animated synthetic 3D scenes using installed VTK 9.7.2 with independently managed external JsonCpp, Verdict, scn, KissFFT, fmt, PEGTL and loguru, real VTK FlyingEdges/StreamTracer/volume rendering, and oneTBB CPU scene generation.",
+  "summary": "Four animated native VTK 9.7.2 scenes with external BuildEngine third-party libraries, an interactive Mesa graphics driver/Intel/NVIDIA adapter chooser, real OpenGL renderer evidence, and three scientific VTK views.",
   "dependencies": [
     {
       "library": "vtk",
@@ -73,8 +73,8 @@
   "applications": [
     {
       "name": "vtk-visualization",
-      "summary": "Cinematic three-panel native VTK theater, four analytic scenes, synchronized 3D camera, flow integration, slicing and measured VTK operations.",
-      "command": "..\\build\\Test\\vtk-visualization\\Release\\vtk-visualization.exe --resolution 129 --backend TBB",
+      "summary": "Cinematic three-panel native VTK theater, four analytic scenes, synchronized 3D camera, flow integration, slicing and measured VTK operations. Managed Mesa starts with native graphics backend/GPU selector; G changes it with a controlled restart.",
+      "command": "..\\build\\Test\\vtk-visualization\\Release-Mesa\\vtk-visualization.exe --resolution 129 --backend TBB",
       "interactive": true
     },
     {
