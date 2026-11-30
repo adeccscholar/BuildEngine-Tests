@@ -293,9 +293,15 @@ namespace {
    \throw std::exception On a VTK pipeline failure.
    */
    int Visualize(Options const& theOptions) {
+#if defined(VTK_MANAGED_MESA_RUNTIME)
       return vtkstudio::VisualizeTheater(
          theOptions.iResolution,theOptions.strScreenshot,
          theOptions.strGraphicsDriver,theOptions.strGraphicsAdapter);
+#else
+      return vtkstudio::VisualizeTheater(
+         theOptions.iResolution,theOptions.strScreenshot,
+         "windows-system-opengl","os-default");
+#endif
    }
 
 }
@@ -326,8 +332,12 @@ int main(int const argc, char const* const* const argv) {
       }
 #endif
       SelectGraphicsProvider(theOptions);
+#if defined(VTK_MANAGED_MESA_RUNTIME)
       std::println("VTK|GRAPHICS|requested_backend={}|requested_adapter={}",
          theOptions.strGraphicsDriver,theOptions.strGraphicsAdapter);
+#else
+      std::println("VTK|GRAPHICS|requested_backend=windows-system-opengl|requested_adapter=os-default");
+#endif
       if(!vtkSMPTools::SetBackend(theOptions.strBackend.c_str())) {
          std::println(stderr, "VTK|RESULT|FAIL|SMP backend {} unavailable", theOptions.strBackend);
          return 2;
