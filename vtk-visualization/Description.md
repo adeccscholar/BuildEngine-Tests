@@ -523,6 +523,8 @@ Several VTK-private PNG, compression, XML and image DLLs remain intentionally bu
 
 ![Three selectable CPU execution strategies](../Images/manuals/vtk-visualization/architecture/cpu-strategies.svg)
 
+![V2 native streamline seed partitioning](../Images/manuals/vtk-visualization/architecture/seed-partition-v2.svg)
+
 *Three selectable CPU execution strategies. Logical architecture illustration; not a timing diagram or application screenshot.*
 
 Select **Pipeline** in the main window, or pass `--pipeline sequential|procedures|optimized`. The selection is independent of the Graphics menu. A change waits for the current CPU task to finish, discards pending output and reconfigures VTK SMP before scheduling the next frame. The GPU context is unchanged.
@@ -531,14 +533,24 @@ Select **Pipeline** in the main window, or pass `--pipeline sequential|procedure
 | --- | --- |
 | Sequential | Serial VTK SMP backend; the field, two contours and flow filters execute in order. |
 | Procedures | Serial VTK SMP inside each filter; oneTBB overlaps the two independent contours and the flow pipeline. |
-| Optimized | VTK SMP uses the selected TBB or OpenMP backend. Complete traced polylines are partitioned into up to 32 independent native TubeFilter jobs and merged with vtkAppendPolyData. TBB also overlaps the contour and flow branches; OpenMP executes branches in order to avoid nested competing schedulers. |
+| Optimized | VTK SMP uses the selected TBB or OpenMP backend. V2 partitions the original seed set into up to 32 independent native StreamTracer and TubeFilter jobs; results are merged with vtkAppendPolyData. Unused vorticity calculation is disabled in all V2 modes. TBB also overlaps the contour and flow branches; OpenMP executes branches in order to avoid nested competing schedulers. |
 
-All strategies retain the grid resolution, 220 seed points, RK4 integration parameters, tube radius and six sides. The tube stage omits unused integration attributes because the flow mapper uses a constant color. The optimized partition changes geometry ordering, not the intended mathematical trajectories. Numerical equivalence and timings of the new strategies require native acceptance. 
+All strategies retain the grid resolution, 220 seed points, RK4 integration parameters, tube radius and six sides. The tube stage omits unused integration attributes because the flow mapper uses a constant color. The optimized partition changes geometry ordering, not the intended mathematical trajectories. V1 headless structural checks and V2 interactive matched triangle/tube counts passed; pointwise numerical equivalence and V2 headless comparison remain not verified. 
 
 ![Measured native CPU bottleneck before tube partitioning](../Images/manuals/vtk-visualization/architecture/measured-bottleneck.svg)
 
 *Measured baseline: Magnetic Storm, phase 7.200, 30 November 2026. Individual stage durations overlap; the illustrated data are from a single frame, not an average or a post-optimization benchmark.*
 
-The frame log includes mode, field, outer, inner, vector, trace, tube, merge, partition count and wall-clock pipeline duration. Overlapping branch times must not be summed as wall time. Compare identical scene, phase, resolution, iso threshold and graphics settings. The previous NVIDIA run (129 cubed, TBB, 32 estimated threads) measured 589–1037 ms pipeline wall time, with 247–490 ms tracing and 320–594 ms tube generation; these are **pre-partition** measurements, not claimed speedups. The render average is a host duration, not a GPU timestamp. 
+The frame log includes mode, field, outer, inner, vector, trace, tube, merge, trace/tube partition counts and wall-clock pipeline duration. Overlapping branch times must not be summed as wall time. Compare identical scene, phase, resolution, iso threshold and graphics settings. The previous NVIDIA run (129 cubed, TBB, 32 estimated threads) measured 589–1037 ms pipeline wall time, with 247–490 ms tracing and 320–594 ms tube generation; these are **pre-partition** measurements, not claimed speedups. The render average is a host duration, not a GPU timestamp. 
 
 Use `--quiet` for interactive presentation without console logging. Headless checks retain diagnostics. UI and OpenGL rendering still share the VTK interactor thread.
+
+## Measured performance evidence
+
+[Performance.md](Performance.md) contains the full V1 headless comparison and V2 matched interactive analysis. V1: all 16 scene checks passed. V2: 94 interactive frames, 81 matched scene/phase pairs with identical reported triangle and tube-cell counts. StreamTracer mean duration fell from 410.188 to 86.478 ms (4.743×); pipeline wall time fell from 554.989 to 242.115 ms (2.292×). These are matched interactive CPU measurements, not GPU FPS.
+
+![V1 CPU strategy benchmark](../Images/manuals/vtk-visualization/architecture/benchmark-strategies-v1.svg)
+
+![V2 matched CPU benchmark](../Images/manuals/vtk-visualization/architecture/benchmark-matched-v2.svg)
+
+The full [command-line reference](build.md#command-line-reference-current-v2-implementation) includes all supported switches, quiet presentation mode and reproducible headless comparisons.
