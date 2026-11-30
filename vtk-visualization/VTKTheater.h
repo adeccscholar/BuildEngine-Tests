@@ -247,6 +247,8 @@ struct Theater final {
    GraphicsSelection aRequestedGraphics;
    bool bGraphicsSelectionPending {};
    std::optional<GraphicsSelection> optGraphicsMenu;
+   std::optional<PipelineMode> optPipelineMode;
+   HMENU hPipelineMenu {};
 #if defined(_WIN32)
    HWND hMenuWindow {};
    HMENU hGraphicsMenu {};
@@ -283,6 +285,10 @@ struct Theater final {
          return DefWindowProcW(hWindow,uMessage,aWParam,aLParam);
       if(uMessage==WM_COMMAND && HIWORD(aWParam)==0 && aLParam==0) {
          unsigned const uId=LOWORD(aWParam);
+         if(uId>=47101 && uId<=47103) {
+            pState->optPipelineMode=static_cast<PipelineMode>(uId-47101);
+            return 0;
+            }
          if(uId>=47001 && uId<=47005) {
             // Defer process restart until the VTK event callback returns.
             pState->optGraphicsMenu.emplace(GraphicsSelection {
@@ -333,6 +339,13 @@ struct Theater final {
          aRequestedGraphics.strAdapter=="intel"?47002:
          aRequestedGraphics.strAdapter=="nvidia"?47003:47001;
       CheckMenuRadioItem(hPopup,47001,47005,uActive,MF_BYCOMMAND);
+      hPipelineMenu=CreatePopupMenu();
+      if(!hPipelineMenu || !AppendMenuW(hPipelineMenu,MF_STRING,47101,L"Sequential") ||
+         !AppendMenuW(hPipelineMenu,MF_STRING,47102,L"Procedure parallel") ||
+         !AppendMenuW(hPipelineMenu,MF_STRING,47103,L"Optimized / multithreaded") ||
+         !AppendMenuW(hGraphicsMenu,MF_POPUP,reinterpret_cast<UINT_PTR>(hPipelineMenu),L"Pipeline"))
+         throw std::runtime_error {"Cannot create VTK pipeline menu"};
+      CheckMenuRadioItem(hPipelineMenu,47101,47103,47101+static_cast<UINT>(thePipelineMode),MF_BYCOMMAND);
       if(!SetPropW(hMenuWindow,L"BuildEngineVTKTheater",this))
          throw std::runtime_error {"Cannot associate VTK graphics menu"};
       SetLastError(0);
@@ -428,13 +441,13 @@ struct Theater final {
       iTriangles=optFrame->iTriangles;
       iFlowCells=optFrame->iStreamCells;
       if(bInteractiveLogging) std::println(
-         "VTK|FRAME|scene={}|phase={:.3f}|voxels={}|triangles={}|"
-         "stream_cells={}|field_ms={:.3f}|pipeline_ms={:.3f}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}",
-         arrSceneSlugs[static_cast<std::size_t>(optFrame->aField.theScene)],optFrame->aField.flPhase,
+         "VTK|FRAME|mode={}|scene={}|phase={:.3f}|voxels={}|triangles={}|"
+         "stream_cells={}|field_ms={:.3f}|pipeline_ms={:.3f}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}|merge_ms={:.3f}|tube_partitions={}",
+         PipelineName(thePipelineMode),arrSceneSlugs[static_cast<std::size_t>(optFrame->aField.theScene)],optFrame->aField.flPhase,
          static_cast<long long>(iResolution)*iResolution*iResolution,
          iTriangles,iFlowCells,flGenerationMs,flPipelineMs,
          optFrame->flOuterMs,optFrame->flInnerMs,optFrame->flVectorMs,
-         optFrame->flTraceMs,optFrame->flTubeMs);
+         optFrame->flTraceMs,optFrame->flTubeMs,optFrame->flMergeMs,optFrame->iTubePartitions);
       return true;
    }
 
@@ -583,7 +596,7 @@ struct Theater final {
          "VTK 9.7.2 | {}\n"
          "Requested GL: {} / {}\n"
          "Active OpenGL: {}{}\n"
-         "SMP {} | {}^3 | triangles {}\n"
+         "Pipeline {} | SMP {} | {}^3 | triangles {}\n"
          "flow cells {} | CPU {:.1f}+{:.1f} ms\n"
          "Render avg({}) {:.1f} ms\n"
          "1-4 SPACE [ ] {:.2f} slice {:.2f}\n"
@@ -592,7 +605,7 @@ struct Theater final {
          aRequestedGraphics.strDriver,aRequestedGraphics.strAdapter,
          aGraphics.strRenderer.empty()?"initializing":aGraphics.strRenderer,
          aGraphics.bSoftwareCandidate?" [SOFTWARE]":"",
-         vtkSMPTools::GetBackend(),iResolution,
+         PipelineName(thePipelineMode),vtkSMPTools::GetBackend(),iResolution,
          iTriangles,iFlowCells,flGenerationMs,flPipelineMs,
          uSamples,flMean,flIsoValue,flSlicePosition);
       pHud->SetInput(strText.c_str());
@@ -1035,7 +1048,7 @@ public:
                (aSelected.strDriver!=aState.aRequestedGraphics.strDriver ||
                 aSelected.strAdapter!=aState.aRequestedGraphics.strAdapter)) {
                RestartWithGraphics(aSelected,
-                  vtkSMPTools::GetBackend(),aState.iResolution,bInteractiveLogging);
+                  strParallelBackend,aState.iResolution,bInteractiveLogging,PipelineName(thePipelineMode));
                aState.pInteractor->TerminateApp();
                return;
             }
@@ -1045,6 +1058,19 @@ public:
             aState.bFullscreenPending=false;
             aState.ToggleFullScreen();
          }
+         if(aState.optPipelineMode && !aState.bWorkerBusy.load(std::memory_order_acquire)) {
+            aState.theTasks.wait();
+            { std::lock_guard<std::mutex> aGuard {aState.theMutex}; aState.optCompleted.reset(); }
+            ConfigurePipeline(*aState.optPipelineMode);
+#if defined(_WIN32)
+            if(aState.hPipelineMenu) CheckMenuRadioItem(aState.hPipelineMenu,47101,47103,
+               47101+static_cast<UINT>(thePipelineMode),MF_BYCOMMAND);
+#endif
+            aState.optPipelineMode.reset();
+            ++aState.iRevision;
+            aState.bDirty=true;
+            aState.bRedrawRequested=true;
+            }
          bool const bUpdated=aState.Consume();
          auto const tpNow=Theater::Clock::now();
          bool const bDue=std::chrono::duration<double>(
