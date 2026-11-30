@@ -15,6 +15,8 @@
 #include <vtkPoints.h>
 #include <vector>
 #include <cstring>
+#include <exception>
+#include <string>
 #include <vtkStreamTracer.h>
 #include <vtkTubeFilter.h>
 #include <vtkNew.h>
@@ -236,6 +238,7 @@ struct SceneFrame final {
    double flTubeMs {};
    double flMergeMs {};
    int iTubePartitions {1};
+   int iTracePartitions {1};
    double flIsoValue {};
 };
 
@@ -288,17 +291,25 @@ struct SceneFrame final {
    pSeeds->SetRadius(0.65);
    pSeeds->SetNumberOfPoints(220);
    pSeeds->Update();
-   vtkNew<vtkStreamTracer> pTracer;
-   pTracer->SetInputData(pImage);
-   pTracer->SetSourceConnection(pSeeds->GetOutputPort());
-   pTracer->SetMaximumPropagation(8.0);
-   pTracer->SetInitialIntegrationStep(0.035);
-   pTracer->SetIntegrationDirectionToBoth();
-   pTracer->SetIntegratorTypeToRungeKutta4();
-   pTracer->Update();
-   aFrame.flTraceMs=std::chrono::duration<double,std::milli>(
-      std::chrono::steady_clock::now()-tpStart).count();
-   tpStart=std::chrono::steady_clock::now();
+   auto Trace=[&](vtkImageData* pInput,vtkPolyData* pSeedData,bool bSerial)
+      -> vtkSmartPointer<vtkPolyData> {
+      vtkNew<vtkStreamTracer> pTracer;
+      pTracer->SetInputData(pInput);
+      pTracer->SetSourceData(pSeedData);
+      pTracer->SetMaximumPropagation(8.0);
+      pTracer->SetInitialIntegrationStep(0.035);
+      pTracer->SetIntegrationDirectionToBoth();
+      pTracer->SetIntegratorTypeToRungeKutta4();
+      // The display consumes only streamline coordinates. Vorticity,
+      // angular velocity and transported normals are not used by the mapper.
+      pTracer->SetComputeVorticity(false);
+      pTracer->SetForceSerialExecution(bSerial);
+      pTracer->Update();
+      auto pResult=vtkSmartPointer<vtkPolyData>::New();
+      pResult->SetPoints(pTracer->GetOutput()->GetPoints());
+      pResult->SetLines(pTracer->GetOutput()->GetLines());
+      return pResult;
+      };
    auto MakeTubes=[](vtkPolyData* pInput) -> vtkSmartPointer<vtkPolyData> {
       vtkNew<vtkTubeFilter> pTubes;
       pTubes->SetInputData(pInput);
@@ -310,66 +321,78 @@ struct SceneFrame final {
       pResult->ShallowCopy(pTubes->GetOutput());
       return pResult;
       };
-   auto* pLines=pTracer->GetOutput();
-   // Only geometry and generated tube normals are consumed by the mapper.
-   // Preserve every complete streamline, but do not replicate unused
-   // integration attributes into millions of tube vertices.
-   vtkNew<vtkPolyData> pGeometry;
-   pGeometry->SetPoints(pLines->GetPoints());
-   pGeometry->SetLines(pLines->GetLines());
-   vtkSmartPointer<vtkPolyData> pResult;
-   if(thePipelineMode!=PipelineMode::Optimized || pLines->GetNumberOfLines()<2) {
-      pResult=MakeTubes(pGeometry);
+   if(thePipelineMode!=PipelineMode::Optimized) {
+      auto pLines=Trace(pImage,pSeeds->GetOutput(),true);
+      aFrame.flTraceMs=std::chrono::duration<double,std::milli>(
+         std::chrono::steady_clock::now()-tpStart).count();
+      tpStart=std::chrono::steady_clock::now();
+      auto pResult=MakeTubes(pLines);
       aFrame.flTubeMs=std::chrono::duration<double,std::milli>(
          std::chrono::steady_clock::now()-tpStart).count();
       return pResult;
       }
+
+   // Partition the original seed set once, not the completed polylines.
+   // Each tracer owns its image metadata and interpolation state; the
+   // velocity array is shared read-only. Disable internal tracer SMP
+   // to avoid nesting it inside the explicitly scheduled seed jobs.
+   auto* pAllSeeds=pSeeds->GetOutput();
    int const iPartitions=static_cast<int>(std::min<vtkIdType>(
-      pLines->GetNumberOfLines(),std::clamp(vtkSMPTools::GetEstimatedNumberOfThreads(),1,32)));
+      pAllSeeds->GetNumberOfPoints(),
+      std::clamp(vtkSMPTools::GetEstimatedNumberOfThreads(),1,32)));
+   if(iPartitions<1)
+      throw std::runtime_error {"No streamline seeds"};
    aFrame.iTubePartitions=iPartitions;
-   std::vector<vtkSmartPointer<vtkPolyData>> vecInputs(iPartitions),vecOutputs(iPartitions);
-   // Partition sequentially using the native cell iterator. Each partition
-   // owns compact points and cells, avoiding full-size per-task allocations.
-   for(auto& pInput:vecInputs) {
-      pInput=vtkSmartPointer<vtkPolyData>::New();
+   aFrame.iTracePartitions=iPartitions;
+   std::vector<vtkSmartPointer<vtkImageData>> vecImages(iPartitions);
+   std::vector<vtkSmartPointer<vtkPolyData>> vecSeeds(iPartitions),
+      vecLines(iPartitions),vecTubes(iPartitions);
+   for(int i=0;i<iPartitions;++i) {
+      vecImages[i]=vtkSmartPointer<vtkImageData>::New();
+      vecImages[i]->ShallowCopy(pImage);
+      vecSeeds[i]=vtkSmartPointer<vtkPolyData>::New();
       vtkNew<vtkPoints> pPoints;
-      pPoints->SetDataType(pLines->GetPoints()->GetDataType());
-      vtkNew<vtkCellArray> pCells;
-      pInput->SetPoints(pPoints);
-      pInput->SetLines(pCells);
-      }
-   vtkIdType iSize {},iLine {};
-   vtkIdType const* pIds {};
-   auto* pCells=pLines->GetLines();
-   pCells->InitTraversal();
-   while(pCells->GetNextCell(iSize,pIds)) {
-      auto& pInput=vecInputs[static_cast<std::size_t>(iLine++%iPartitions)];
-      auto* pPoints=pInput->GetPoints();
-      auto* pLocalCells=pInput->GetLines();
-      pLocalCells->InsertNextCell(iSize);
-      for(vtkIdType i=0;i<iSize;++i) {
+      pPoints->SetDataType(pAllSeeds->GetPoints()->GetDataType());
+      for(vtkIdType j=i;j<pAllSeeds->GetNumberOfPoints();j+=iPartitions) {
          double arrPoint[3];
-         pLines->GetPoint(pIds[i],arrPoint);
-         pLocalCells->InsertCellPoint(pPoints->InsertNextPoint(arrPoint));
+         pAllSeeds->GetPoint(j,arrPoint);
+         pPoints->InsertNextPoint(arrPoint);
          }
+      vecSeeds[i]->SetPoints(pPoints);
       }
-   auto Process=[&](int i) {
-      vecOutputs[i]=MakeTubes(vecInputs[i]);
-      };
-   if(strParallelBackend=="OpenMP") {
+   // Exceptions cannot escape an OpenMP structured block.
+   auto ForPartitions=[&](auto const& aOperation) {
+      std::vector<std::exception_ptr> vecErrors(iPartitions);
+      auto Execute=[&](int i) {
+         try { aOperation(i); }
+         catch(...) { vecErrors[i]=std::current_exception(); }
+         };
+      if(strParallelBackend=="OpenMP") {
 #pragma omp parallel for schedule(dynamic)
-      for(int i=0;i<iPartitions;++i) Process(i);
-      }
-   else {
-      tbb::parallel_for(0,iPartitions,Process);
-      }
+         for(int i=0;i<iPartitions;++i) Execute(i);
+         }
+      else {
+         tbb::parallel_for(0,iPartitions,Execute);
+         }
+      for(auto const& pError:vecErrors)
+         if(pError) std::rethrow_exception(pError);
+      };
+   ForPartitions([&](int i) {
+      vecLines[i]=Trace(vecImages[i],vecSeeds[i],true);
+      });
+   aFrame.flTraceMs=std::chrono::duration<double,std::milli>(
+      std::chrono::steady_clock::now()-tpStart).count();
+   tpStart=std::chrono::steady_clock::now();
+   ForPartitions([&](int i) {
+      vecTubes[i]=MakeTubes(vecLines[i]);
+      });
    aFrame.flTubeMs=std::chrono::duration<double,std::milli>(
       std::chrono::steady_clock::now()-tpStart).count();
    tpStart=std::chrono::steady_clock::now();
    vtkNew<vtkAppendPolyData> pAppend;
-   for(auto const& pOutput:vecOutputs) pAppend->AddInputData(pOutput);
+   for(auto const& pOutput:vecTubes) pAppend->AddInputData(pOutput);
    pAppend->Update();
-   pResult=vtkSmartPointer<vtkPolyData>::New();
+   auto pResult=vtkSmartPointer<vtkPolyData>::New();
    pResult->ShallowCopy(pAppend->GetOutput());
    aFrame.flMergeMs=std::chrono::duration<double,std::milli>(
       std::chrono::steady_clock::now()-tpStart).count();
@@ -471,13 +494,13 @@ struct SceneFrame final {
             iTriangles>100&&iFlowCells>20;
          std::println(
             "VTK|SCENE|{}|{}|range={:.4f}..{:.4f}|triangles={}|"
-            "stream_cells={}|field_ms={:.3f}|filters_ms={:.3f}|mode={}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}|merge_ms={:.3f}|tube_partitions={}",
+            "stream_cells={}|field_ms={:.3f}|filters_ms={:.3f}|mode={}|outer_ms={:.3f}|inner_ms={:.3f}|vector_ms={:.3f}|trace_ms={:.3f}|tube_ms={:.3f}|merge_ms={:.3f}|tube_partitions={}|trace_partitions={}",
             arrSceneSlugs[static_cast<std::size_t>(theScene)],
             bPassed?"PASS":"FAIL",arrRange[0],arrRange[1],
             iTriangles,iFlowCells,aFrame.aField.flGenerationMs,
             aFrame.flPipelineMs,PipelineName(thePipelineMode),aFrame.flOuterMs,
             aFrame.flInnerMs,aFrame.flVectorMs,aFrame.flTraceMs,aFrame.flTubeMs,
-            aFrame.flMergeMs,aFrame.iTubePartitions);
+            aFrame.flMergeMs,aFrame.iTubePartitions,aFrame.iTracePartitions);
          bValid=bValid&&bPassed;
       }
       catch(std::exception const& theError) {
