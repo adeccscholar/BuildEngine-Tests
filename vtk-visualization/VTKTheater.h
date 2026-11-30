@@ -151,8 +151,32 @@ struct GraphicsReport final {
       std::array<char,4096> arrPath {};
       DWORD const uLength=GetModuleFileNameA(hModule,arrPath.data(),
          static_cast<DWORD>(arrPath.size()));
-      if(uLength>0 && uLength<arrPath.size())
+      if(uLength>0 && uLength<arrPath.size()) {
          std::println("VTK|OPENGL|loaded_opengl32={}",arrPath.data());
+#if defined(VTK_MANAGED_MESA_RUNTIME)
+         // A selected Mesa backend is not sufficient evidence: reject the
+         // Windows System32 dispatcher when a managed WGL DLL was required.
+         std::array<char,4096> arrSystem {};
+         UINT const uSystem=GetSystemDirectoryA(arrSystem.data(),
+            static_cast<UINT>(arrSystem.size()));
+         if(uSystem && uSystem<arrSystem.size()) {
+            std::string strActual=arrPath.data();
+            std::string strSystem=arrSystem.data();
+            auto ToLower=[](std::string& strValue) {
+               std::transform(strValue.begin(),strValue.end(),
+                  strValue.begin(),[](unsigned char const uValue) {
+                     return static_cast<char>(std::tolower(uValue));
+                  });
+            };
+            ToLower(strActual);
+            ToLower(strSystem);
+            if(strActual==strSystem+"\\opengl32.dll")
+               throw std::runtime_error(
+                  "Managed Mesa requested, but Windows system opengl32.dll loaded. "
+                  "Reconfigure and install the VTK managed-Mesa runtime before starting.");
+         }
+#endif
+      }
    }
 #endif
    return aResult;
