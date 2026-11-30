@@ -30,7 +30,69 @@ Use Windows 11 with RAD Studio/C++Builder 13 `bcc64x`, Ninja, CMake and the alre
 
 The VTK producer must already have published the current 9.7.2 package and its external dependencies for the same build configuration. The shown path assumes the established BuildEngine workspace layout. No Visual Studio, MinGW, Python glue, download or manual DLL copying is required.
 
-## Release: copy one command at a time
+## Managed Mesa: accelerated desktop build (primary path)
+
+The updated VTK theater now offers a **native graphics backend and adapter picker**. Build and install a managed-Mesa variant to make that picker available. The picker is displayed before the first OpenGL context on interactive launch; press **G** later to change its backend and restart the process. The currently supported choices are D3D12 / Intel, D3D12 / NVIDIA, D3D12 / Automatic, Zink / Automatic and Softpipe / CPU. Backend selection is a requested preference, not proof of the selected GPU. The application reports the active `GL_VENDOR`, `GL_RENDERER`, `GL_VERSION` and loaded `opengl32.dll`; it rejects Windows System32 OpenGL when explicitly built for managed Mesa.
+
+Start with a current `main` checkout:
+
+```bat
+git pull --ff-only
+```
+
+Configure a separate managed-Mesa Release tree and installation directory. This explicitly sets `VTK_ENABLE_MANAGED_MESA=ON`, overriding a cached older OFF setting:
+
+```bat
+cmake -S vtk-visualization -B ../build/Test/vtk-visualization/Release-Mesa/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/vtk-visualization/Release-Mesa -DVTK_ENABLE_MANAGED_MESA=ON
+```
+
+Build the renderer and resolve its managed OpenGL, Gallium, Vulkan and DXIL PE import closure:
+
+```bat
+cmake --build ../build/Test/vtk-visualization/Release-Mesa/cmake --parallel 4
+```
+
+Run all available headless CTest checks:
+
+```bat
+ctest --test-dir ../build/Test/vtk-visualization/Release-Mesa/cmake --output-on-failure
+```
+
+Install the executable together with its exact staged DLL closure:
+
+```bat
+cmake --install ../build/Test/vtk-visualization/Release-Mesa/cmake
+```
+
+Launch the native graphics chooser, then open the scientific theater using the selected Mesa driver and D3D12 adapter:
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --resolution 129 --backend TBB
+```
+
+Diagnose the D3D12/NVIDIA selection without constructing the expensive scientific scene:
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver d3d12 --gl-adapter nvidia
+```
+
+Diagnose the D3D12/Intel selection independently:
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver d3d12 --gl-adapter intel
+```
+
+Compare with the Zink/Vulkan path (automatic Vulkan adapter selection):
+
+```bat
+..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver zink --gl-adapter auto
+```
+
+**[not verified]** A successful VTK render context, actual NVIDIA/Intel selection and frame rates must be confirmed on the native desktop. The diagnostic rejects a System32 OpenGL fallback, but it cannot guarantee that the requested GPU is the one selected by the driver.
+
+## Release: system OpenGL baseline (comparison, not primary acceleration)
+
+
 
 Update the showcase checkout on its existing `main` branch:
 
@@ -132,7 +194,7 @@ Install the Debug runtime:
 cmake --install ../build/Test/vtk-visualization/Debug/cmake
 ```
 
-## Managed Mesa: separate graphics acceptance
+## Managed Mesa: additional explicit graphics acceptance
 
 The source CMake option `VTK_ENABLE_MANAGED_MESA` defaults to `ON` in the current checkout; **the Release/Debug baseline commands above explicitly override it to OFF**. The managed alternative stages the exact `opengl32.dll`, `libgallium_wgl.dll`, `dxil.dll` and `vulkan-1.dll` dependencies from declared package roots. It must never be represented as successful D3D12 or Vulkan acceleration until the real GL vendor/renderer and runtime execution are verified.
 
