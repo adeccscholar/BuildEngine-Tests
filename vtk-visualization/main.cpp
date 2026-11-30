@@ -34,6 +34,7 @@
 #include <vtkType.h>
 #include "VTKScenes.h"
 #include "VTKTheater.h"
+#include "VTKGraphicsSelection.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -293,15 +294,40 @@ namespace {
    */
    int Visualize(Options const& theOptions) {
       return vtkstudio::VisualizeTheater(
-         theOptions.iResolution,theOptions.strScreenshot);
+         theOptions.iResolution,theOptions.strScreenshot,
+         theOptions.strGraphicsDriver,theOptions.strGraphicsAdapter);
    }
 
 }
 
 int main(int const argc, char const* const* const argv) {
    try {
-      Options const theOptions = ParseOptions(argc, argv);
+      Options theOptions = ParseOptions(argc, argv);
+#if defined(VTK_MANAGED_MESA_RUNTIME)
+      // The first interactive launch exposes native backend and adapter
+      // selectors before Mesa/WGL loads an OpenGL implementation.
+      if(!theOptions.bGraphicsDriverSelected &&
+         !theOptions.bGraphicsAdapterSelected &&
+         !theOptions.bDiagnoseGL && !theOptions.bVerifyScenes &&
+         !theOptions.bVerify && !theOptions.bStress &&
+         theOptions.strScreenshot.empty()) {
+         vtkstudio::GraphicsSelection const aRequested {
+            theOptions.strGraphicsDriver,theOptions.strGraphicsAdapter};
+         vtkstudio::GraphicsSelection const aSelected=
+            vtkstudio::GraphicsSelectionDialog::Show(aRequested);
+         if(!aSelected.bAccepted) {
+            std::println("VTK|RESULT|CANCELLED|graphics selection");
+            return 0;
+         }
+         theOptions.strGraphicsDriver=aSelected.strDriver;
+         theOptions.strGraphicsAdapter=aSelected.strAdapter;
+         theOptions.bGraphicsDriverSelected=true;
+         theOptions.bGraphicsAdapterSelected=true;
+      }
+#endif
       SelectGraphicsProvider(theOptions);
+      std::println("VTK|GRAPHICS|requested_backend={}|requested_adapter={}",
+         theOptions.strGraphicsDriver,theOptions.strGraphicsAdapter);
       if(!vtkSMPTools::SetBackend(theOptions.strBackend.c_str())) {
          std::println(stderr, "VTK|RESULT|FAIL|SMP backend {} unavailable", theOptions.strBackend);
          return 2;
