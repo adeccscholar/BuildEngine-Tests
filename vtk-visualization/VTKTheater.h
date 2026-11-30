@@ -245,6 +245,8 @@ struct Theater final {
    bool bGraphicsSelectionPending {};
    bool bRedrawRequested {};
    bool bFullscreenPending {};
+   bool bExitPending {};
+   bool bTimerActive {};
    bool bFullscreen {};
 #if defined(_WIN32)
    WINDOWPLACEMENT aNormalPlacement {sizeof(WINDOWPLACEMENT)};
@@ -554,10 +556,11 @@ struct Theater final {
          return true;
       }
       if(svKey=="F11"||svKey=="Escape"||svKey=="Esc") {
-         // F11 always toggles, Escape only leaves an active fullscreen.
-         // The timer applies this *after* the key callback returns.
+         // Escape restores windowed mode first, then exits the showcase.
          if(svKey=="F11" || bFullscreen)
             bFullscreenPending=true;
+         else
+            bExitPending=true;
          return true;
       }
       if(svKey=="F1") {
@@ -572,7 +575,7 @@ struct Theater final {
             L"V: show or hide GPU volume raycaster (timing resets)\n"
             L"G: select Mesa backend and graphics adapter (restart)\n"
             L"Mouse: VTK trackball rotation and zoom\n"
-            L"F11: fullscreen\n\n"
+            L"F11: fullscreen; Escape: leave fullscreen or exit\n\n"
             L"CPU field generation / VTK filters / full Render() "
             L"are separately measured. Render duration is not "
             L"a GPU timestamp.\n",
@@ -884,6 +887,7 @@ struct Theater final {
             return;
          std::string_view const svKey {pInteractor->GetKeySym()};
          if(aState.Key(svKey)) {
+            std::println("VTK|INPUT|key={}",svKey);
             aCallback.pFlow->SetVisibility(aState.bShowFlow);
             aCallback.pVolume->SetVisibility(aState.bShowVolume);
             // Never invoke native rendering inside KeyPressEvent. The
@@ -893,9 +897,18 @@ struct Theater final {
          }
          return;
       }
-      if(uEvent!=vtkCommand::TimerEvent)
+      if(uEvent!=vtkCommand::TimerEvent || aState.bTimerActive)
          return;
+      struct TimerGuard final {
+         bool& bActive;
+         explicit TimerGuard(bool& bValue):bActive(bValue) { bActive=true; }
+         ~TimerGuard() { bActive=false; }
+         } aTimerGuard {aState.bTimerActive};
       try {
+         if(aState.bExitPending) {
+            aState.pInteractor->TerminateApp();
+            return;
+            }
          // Apply window style changes outside the key callback and
          // before a new VTK render or a new heavy CPU frame is posted.
          if(aState.bGraphicsSelectionPending) {
@@ -942,9 +955,11 @@ struct Theater final {
          aState.pInteractor->TerminateApp();
       }
    });
-   pInteractor->AddObserver(vtkCommand::KeyPressEvent,pCallback);
+   pInteractor->AddObserver(vtkCommand::KeyPressEvent,pCallback,1.0f);
    pInteractor->AddObserver(vtkCommand::TimerEvent,pCallback);
-   (void)pInteractor->CreateRepeatingTimer(90);
+   int const iTimer=pInteractor->CreateRepeatingTimer(90);
+   if(iTimer<=0)
+      throw std::runtime_error {"Cannot create VTK interaction timer"};
    std::println("VTK|READY|theater|scenes=4|panels=3|"
       "backend={}|grid={}^3|streamlines=native",
       vtkSMPTools::GetBackend(),iResolution);
