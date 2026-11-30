@@ -3,6 +3,7 @@
 #pragma once
 
 #include "VTKScenes.h"
+#include "VTKGraphicsSelection.h"
 
 #include <vtkActor.h>
 #include <vtkAxesActor.h>
@@ -216,6 +217,8 @@ struct Theater final {
    bool bShowFlow {true};
    bool bShowVolume {true};
    GraphicsReport aGraphics;
+   GraphicsSelection aRequestedGraphics;
+   bool bGraphicsSelectionPending {};
    bool bRedrawRequested {};
    bool bFullscreenPending {};
    bool bFullscreen {};
@@ -339,7 +342,8 @@ struct Theater final {
          HWND const hWindow=pNative->GetWindowId();
          if(hWindow && IsWindow(hWindow)) {
             std::string const strTitle=std::format(
-               "BuildEngine | VTK 9.7.2 | {} | Render avg({}) {:.2f} ms",
+               "BuildEngine | VTK 9.7.2 | requested {}:{} | actual {} | Render avg({}) {:.2f} ms",
+               aRequestedGraphics.strDriver,aRequestedGraphics.strAdapter,
                aGraphics.strRenderer.empty()?"initializing":aGraphics.strRenderer,
                std::min(uRenderCount,arrRenderMs.size()),
                flRenderSum/static_cast<double>(
@@ -458,13 +462,15 @@ struct Theater final {
          flRenderSum/static_cast<double>(uSamples):0.0;
       std::string const strText=std::format(
          "VTK 9.7.2 | {}\n"
-         "OpenGL: {}{}\n"
+         "Requested GL: {} / {}\n"
+         "Active OpenGL: {}{}\n"
          "SMP {} | {}^3 | triangles {}\n"
          "flow cells {} | CPU {:.1f}+{:.1f} ms\n"
          "Render avg({}) {:.1f} ms\n"
          "1-4 SPACE [ ] {:.2f} slice {:.2f}\n"
-         "F flow | V volume | F1 | F11 / Esc",
+         "F flow | V volume | G graphics | F1 | F11 / Esc",
          arrSceneNames[static_cast<std::size_t>(theScene)],
+         aRequestedGraphics.strDriver,aRequestedGraphics.strAdapter,
          aGraphics.strRenderer.empty()?"initializing":aGraphics.strRenderer,
          aGraphics.bSoftwareCandidate?" [SOFTWARE]":"",
          vtkSMPTools::GetBackend(),iResolution,
@@ -517,6 +523,12 @@ struct Theater final {
          flRenderSum=0.0;
          return true;
       }
+      if(svKey=="g"||svKey=="G") {
+#if defined(VTK_MANAGED_MESA_RUNTIME)
+         bGraphicsSelectionPending=true;
+#endif
+         return true;
+      }
       if(svKey=="F11"||svKey=="Escape"||svKey=="Esc") {
          // F11 always toggles, Escape only leaves an active fullscreen.
          // The timer applies this *after* the key callback returns.
@@ -534,6 +546,7 @@ struct Theater final {
             L"Up/down: move analytical slice through the volume\n"
             L"F: show or hide streamline tubes\n"
             L"V: show or hide GPU volume raycaster (timing resets)\n"
+            L"G: select Mesa backend and graphics adapter (restart)\n"
             L"Mouse: VTK trackball rotation and zoom\n"
             L"F11: fullscreen\n\n"
             L"CPU field generation / VTK filters / full Render() "
@@ -578,14 +591,19 @@ struct Theater final {
    generation and filter extraction are completed by oneTBB workers.
 \param iResolution Voxel grid resolution.
 \param strScreenshot Optional PNG destination, otherwise interactive.
+ \param strDriver Requested graphics backend.
+ \param strAdapter Requested graphics adapter.
 \returns Zero when completed or closed normally.
 \throw std::exception On VTK or filesystem failure.
 */
 [[nodiscard]] inline int VisualizeTheater(int const iResolution,
-   std::string const& strScreenshot) {
+   std::string const& strScreenshot,std::string const& strDriver,
+   std::string const& strAdapter) {
    auto pTheater=std::make_unique<Theater>();
    Theater& aState=*pTheater;
    aState.iResolution=iResolution;
+   aState.aRequestedGraphics.strDriver=strDriver;
+   aState.aRequestedGraphics.strAdapter=strAdapter;
 
    // First render has a complete real VTK scene; interactive launch does
    // not open an empty window while the worker is still building a frame.
@@ -856,6 +874,21 @@ struct Theater final {
       try {
          // Apply window style changes outside the key callback and
          // before a new VTK render or a new heavy CPU frame is posted.
+         if(aState.bGraphicsSelectionPending) {
+            aState.bGraphicsSelectionPending=false;
+#if defined(VTK_MANAGED_MESA_RUNTIME)
+            GraphicsSelection const aSelected=
+               GraphicsSelectionDialog::Show(aState.aRequestedGraphics);
+            if(aSelected.bAccepted &&
+               (aSelected.strDriver!=aState.aRequestedGraphics.strDriver ||
+                aSelected.strAdapter!=aState.aRequestedGraphics.strAdapter)) {
+               RestartWithGraphics(aSelected,
+                  vtkSMPTools::GetBackend(),aState.iResolution);
+               aState.pInteractor->TerminateApp();
+               return;
+            }
+#endif
+         }
          if(aState.bFullscreenPending) {
             aState.bFullscreenPending=false;
             aState.ToggleFullScreen();
