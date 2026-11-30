@@ -69,6 +69,7 @@ namespace {
       bool bDiagnoseGL { false };
       bool bStress { false };
       bool bQuiet {};
+      vtkstudio::PipelineMode theMode {vtkstudio::PipelineMode::Optimized};
    };
 
    /**
@@ -83,7 +84,15 @@ namespace {
       Options theOptions;
       for(int i = 1; i < argc; ++i) {
          std::string_view const svArg { argv[i] };
-         if(svArg == "--quiet") theOptions.bQuiet=true;
+         if(svArg == "--pipeline") {
+            if(++i>=argc) throw std::invalid_argument("Missing pipeline strategy");
+            std::string_view const svMode {argv[i]};
+            if(svMode=="sequential") theOptions.theMode=vtkstudio::PipelineMode::Sequential;
+            else if(svMode=="procedures") theOptions.theMode=vtkstudio::PipelineMode::Procedures;
+            else if(svMode=="optimized") theOptions.theMode=vtkstudio::PipelineMode::Optimized;
+            else throw std::invalid_argument("Pipeline must be sequential, procedures or optimized");
+            }
+         else if(svArg == "--quiet") theOptions.bQuiet=true;
          else if(svArg == "--verify") theOptions.bVerify = true;
          else if(svArg=="--verify-scenes") theOptions.bVerifyScenes=true;
          else if(svArg=="--diagnose-gl") theOptions.bDiagnoseGL=true;
@@ -350,10 +359,13 @@ int main(int const argc, char const* const* const argv) {
 #else
       std::println("VTK|GRAPHICS|requested_backend=windows-system-opengl|requested_adapter=os-default");
 #endif
+      vtkstudio::strParallelBackend=theOptions.strBackend=="Sequential"?"TBB":theOptions.strBackend;
+      if(theOptions.strBackend=="Sequential") theOptions.theMode=vtkstudio::PipelineMode::Sequential;
       if(!vtkSMPTools::SetBackend(theOptions.strBackend.c_str())) {
          std::println(stderr, "VTK|RESULT|FAIL|SMP backend {} unavailable", theOptions.strBackend);
          return 2;
       }
+      vtkstudio::ConfigurePipeline(theOptions.theMode);
       if(vtkstudio::bInteractiveLogging) std::println("VTK|INFO|version={}|backend={}|resolution={}", vtkVersion::GetVTKVersion(),
          vtkSMPTools::GetBackend(), theOptions.iResolution);
       if(theOptions.bDiagnoseGL)
