@@ -293,6 +293,26 @@ endforeach()
 
 set(_selected ${_resolved} ${_seed})
 list(REMOVE_DUPLICATES _selected)
+# A migrated VTK consumer must not silently stage VTK's former bundled
+# versions of libraries supplied by the BuildEngine package catalog.
+if(DEFINED ADECC_RUNTIME_FORBIDDEN_DLLS_FILE AND EXISTS "${ADECC_RUNTIME_FORBIDDEN_DLLS_FILE}")
+   file(STRINGS "${ADECC_RUNTIME_FORBIDDEN_DLLS_FILE}" _forbidden ENCODING UTF-8)
+   foreach(_source IN LISTS _selected)
+      get_filename_component(_name "${_source}" NAME)
+      string(TOLOWER "${_name}" _name_lower)
+      foreach(_obsolete IN LISTS _forbidden)
+         string(TOLOWER "${_obsolete}" _obsolete_lower)
+         if(_name_lower STREQUAL _obsolete_lower)
+            _adecc_trace_pe_import("${_name}" _import_diagnostic)
+            message(FATAL_ERROR
+               "VTK external dependency contract violated: ${_name} selected from ${_source}.\n"
+               "${_import_diagnostic}\n"
+               "Rebuild and publish the VTK producer with its managed external packages; "
+               "do not remove or rename a DLL while it is still PE-imported.")
+         endif()
+      endforeach()
+   endforeach()
+endif()
 set(_copied)
 set(_keys)
 set(_sources)
