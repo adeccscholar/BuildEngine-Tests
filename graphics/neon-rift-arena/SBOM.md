@@ -40,3 +40,9 @@ synthesized effects; no licensed sound recordings or external
 audio assets are shipped. Actual output uses Windows system audio.
 The existing BuildEngine PE import closure remains the authority
 for staging all runtime dependencies.
+
+## Current architecture and staging contract (1 December 2026)
+
+This is a **native Direct3D 12/DXGI** showcase, not a Mesa/OpenGL rendering path. The current managed CMake contract resolves directx-headers, directxmath, dxc, dxil-validator, jolt-physics and miniaudio; the Jolt shared DLL is explicitly staged and miniaudio is compiled from its installed header. Windows d3d12.dll, dxgi.dll and system audio services are platform components, not BuildEngine-provided DLLs. DXC compilation success, device creation, and GPU presentation remain separate acceptance criteria.
+
+**Evidence boundary:** This document is a source/CMake dependency declaration. Actual loaded DLLs, transitive PE import closure, SHA-256 values, source provenance and GPU device/renderer must be confirmed from an installed BCC64X build and recorded runtime tests. No untested GPU path or license finding is represented as verified.
