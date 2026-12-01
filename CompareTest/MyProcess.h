@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Tool_Helper.h"
+#include "ConsoleCodePage.h"
 
 #include "MyData.h"
 #include <oneapi/tbb/parallel_sort.h>
@@ -97,7 +98,7 @@ inline void WritingPart(auto begin, auto end, fs::path const& strFile) {
       //std::for_each(begin, end, [&strBuffer](auto const& val) {
          std::string fill1(70 - val.first.City().length() - val.first.District().length(), ' ');
          std::string fill2(64 - val.first.Street().length() - val.first.StreetNumber().length(), ' ');
-         std::format_to(std::back_inserter(strBuffer), "{} {} - {}, {}{} {}{}={}m / {}°\n",
+         std::format_to(std::back_inserter(strBuffer), "{} {} - {}, {}{} {}{}={}m / {}\260\n",
             val.first.ZipCode(), val.first.City(), val.first.District(), fill1,
             val.first.Street(), val.first.StreetNumber(), fill2, my_Double_to_String_G(val.second.first, 3),
             my_Double_to_String_G(val.second.second, 3));
@@ -154,7 +155,7 @@ inline void Writing(data_vector<ty> const& vData, fs::path const& strFile) {
 
             std::for_each(first, last, [&strBuffer](auto const& val) {
                std::format_to(std::back_inserter(strBuffer),
-                  "{0:s} {1:s} - {2:s}{3:<{4}s} {5:s} {6:<{7}s}={8:s}m / {9:s}°\n",
+                  "{0:s} {1:s} - {2:s}{3:<{4}s} {5:s} {6:<{7}s}={8:s}m / {9:s}\260\n",
                   val.first.ZipCode(), val.first.City(), val.first.District(),
                   ","s, 71 - val.first.City().size() - val.first.District().size(),
                   val.first.Street(), val.first.StreetNumber(),
@@ -175,12 +176,16 @@ inline void Writing(data_vector<ty> const& vData, fs::path const& strFile) {
 template <typename ty>
    requires std::floating_point<ty>
 inline void Sorting(data_vector<ty>& vData) {
-   static const std::string special_chars = "ßüöäÄÖÜáèéçñ"s;
+   static constexpr std::string_view special_chars = "\337\374\366\344\304\326\334\341\350\351\347\361";
+
+   static_assert(special_chars.size() == 12u);
+   static_assert(static_cast<unsigned char>(special_chars[0]) == 0xDFu);
+   static_assert(static_cast<unsigned char>(special_chars[5]) == 0xD6u);
 
    static const std::map<char, std::string> special_values = {
-      { 'Ö', "Oe"s }, { 'ä', "ae"s }, { 'Ä', "Ae"s }, { 'ñ', "n"s  },
-      { 'ü', "ue"s }, { 'ç', "c"s  }, { 'Ü', "Ue"s }, { 'è', "e"s  },
-      { 'ß', "ss"s }, { 'ö', "oe"s }, { 'á', "a"s  }, { 'é', "e"s  }
+      { '\326', "Oe"s }, { '\344', "ae"s }, { '\304', "Ae"s }, { '\361', "n"s  },
+      { '\374', "ue"s }, { '\347', "c"s  }, { '\334', "Ue"s }, { '\350', "e"s  },
+      { '\337', "ss"s }, { '\366', "oe"s }, { '\341', "a"s  }, { '\351', "e"s  }
       };
 
    static const auto normalize = [](std::string const& param, std::size_t pos) {
@@ -531,7 +536,7 @@ inline void WriteToDirectory(
 
             if (!output) {
                throw std::runtime_error(
-                  std::format("Die Datei \"{}\" konnte nicht geöffnet werden.",
+                  std::format("Die Datei \"{}\" konnte nicht ge\366ffnet werden.",
                      value->file.string()));
                }
 
@@ -542,7 +547,7 @@ inline void WriteToDirectory(
             if (!output) {
                throw std::runtime_error(
                   std::format(
-                     "Die Datei \"{}\" konnte nicht vollständig geschrieben werden.",
+                     "Die Datei \"{}\" konnte nicht vollst\344ndig geschrieben werden.",
                      value->file.string()));
                }
             }

@@ -48,3 +48,7 @@ This independent BuildEngine-Tests project exercises **fast_float 8.2.3, oneTBB 
 **Programs:** compare-test, optional compare-tune.
 
 See [build.md](build.md), [LICENSE.md](LICENSE.md), [SBOM.md](SBOM.md) and the generated machine-readable CycloneDX declaration for each program. This page is test documentation, not a statement of verified production suitability.
+
+## Character encoding contract
+
+CompareTest deliberately processes Windows-1252 (ANSI) data as eight-bit bytes. Input, sorting keys, output and historical reference files must remain CP1252. Source files may be UTF-8; non-ASCII runtime literals use fixed-width octal byte escapes to avoid compiler execution-charset dependencies. Compile-time assertions guard the byte contract. Console output uses code page 1252. Do not transcode the reference data or change global compiler settings to accommodate this project.

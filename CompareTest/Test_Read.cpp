@@ -151,7 +151,7 @@ inline void Write(typename data_vector<ty>::const_iterator begin, typename data_
          << " -> (" << std::setprecision(6) << val.first.Latitude() << ", "
          << std::setprecision(6) << val.first.Longitude() << ") -> "
          << std::setprecision(3) << val.second.first << "m in "
-         << std::setprecision(1) << val.second.second << "°\n";
+         << std::setprecision(1) << val.second.second << "\260\n";
    */
 
    /*
@@ -161,7 +161,7 @@ inline void Write(typename data_vector<ty>::const_iterator begin, typename data_
          << " -> (" << my_Double_to_String_G(val.first.Latitude(), 6) << ", "
          << my_Double_to_String_G(val.first.Longitude(), 6) << ") -> "
          << my_Double_to_String_G(val.second.first, 3) << "m in "
-         << my_Double_to_String_G(val.second.second, 1) << "°\n";
+         << my_Double_to_String_G(val.second.second, 1) << "\260\n";
       });
    */
    ///*
