@@ -14,8 +14,10 @@ adecc_test_use_boost(buildengine_tests_docu_server "${BOOST_PACKAGE}")
 target_compile_definitions(buildengine_tests_docu_server PRIVATE
  BOOST_ALL_NO_LIB BOOST_ERROR_CODE_HEADER_ONLY _WIN32_WINNT=0x0A00)
 target_link_libraries(buildengine_tests_docu_server PRIVATE ws2_32 mswsock)
-adecc_test_install(buildengine_tests_docu_server PACKAGE_ROOTS
- "${BOOST_PACKAGE}" "${CMARK_PACKAGE}"
+adecc_package_dependency_roots(_boost_dependencies boost)
+adecc_package_dependency_roots(_cmark_dependencies cmark-gfm)
+adecc_test_install(buildengine_tests_docu_server RUNTIME_CLOSURE PACKAGE_ROOTS
+ "${BOOST_PACKAGE}" "${CMARK_PACKAGE}" ${_boost_dependencies} ${_cmark_dependencies}
  TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 include(CTest)
 if(BUILD_TESTING)

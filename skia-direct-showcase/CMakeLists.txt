@@ -20,15 +20,10 @@ target_link_libraries(SkiaDirectShowcase PRIVATE
 # Native BCC64X Windows GUI entry point, no console subsystem.
 target_link_options(SkiaDirectShowcase PRIVATE "-Wl,--subsystem,windows")
 
-# Skia native dynamic dependencies from the BuildEngine XML contract.
-# FreeType also imports bzip2; stage the full transitive DLL closure.
-foreach(_id IN ITEMS zlib bzip2 brotli libjpeg-turbo libpng harfbuzz freetype)
-   string(REPLACE "-" "_" _variable "${_id}")
-   adecc_package_current_root(_package "${_id}")
-   list(APPEND SKIA_RUNTIME_ROOTS "${_package}")
-endforeach()
-list(PREPEND SKIA_RUNTIME_ROOTS "${SKIA_PACKAGE}")
-adecc_test_install(SkiaDirectShowcase
+# Resolve all active Skia dependencies from the catalog.
+adecc_package_dependency_roots(_skia_dependencies skia)
+set(SKIA_RUNTIME_ROOTS "${SKIA_PACKAGE}" ${_skia_dependencies})
+adecc_test_install(SkiaDirectShowcase RUNTIME_CLOSURE
    PACKAGE_ROOTS ${SKIA_RUNTIME_ROOTS}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 

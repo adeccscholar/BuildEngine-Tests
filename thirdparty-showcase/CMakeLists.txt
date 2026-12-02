@@ -124,11 +124,14 @@ target_link_libraries(ThirdPartyShowcase PRIVATE
    AdeccLibzip
    Crypt32)
 
-# Complete runtime closure from the BuildEngine XML dependency declarations.
-# Runtime staging retains PE/COFF, SHA256 and collision checks.
-adecc_test_install(ThirdPartyShowcase
-   PACKAGE_ROOTS
-      "${BOOST_PACKAGE}" "${OPENSSL_PACKAGE}" "${CURL_PACKAGE}"
-      "${ZLIB_PACKAGE}" "${LIBZIP_PACKAGE}" "${BROTLI_PACKAGE}"
-      "${ZSTD_PACKAGE}" "${XZ_PACKAGE}"
+# Exact managed runtime closure, including all active transitive roots.
+set(_runtime_roots "${BOOST_PACKAGE}" "${OPENSSL_PACKAGE}" "${CURL_PACKAGE}"
+   "${ZLIB_PACKAGE}" "${LIBZIP_PACKAGE}" "${NLOHMANN_JSON_PACKAGE}")
+foreach(_id IN ITEMS boost openssl curl zlib libzip nlohmann-json)
+   adecc_package_dependency_roots(_dependencies "${_id}")
+   list(APPEND _runtime_roots ${_dependencies})
+endforeach()
+list(REMOVE_DUPLICATES _runtime_roots)
+adecc_test_install(ThirdPartyShowcase RUNTIME_CLOSURE
+   PACKAGE_ROOTS ${_runtime_roots}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)

@@ -7,4 +7,5 @@ set_property(TARGET pdfium-pagescroll-test PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(pdfium-pagescroll-test PRIVATE cxx_std_23)
 enable_testing()
 add_test(NAME pdfium-pagescroll COMMAND pdfium-pagescroll-test)
-adecc_test_install(pdfium-pagescroll-test)
+adecc_test_install(pdfium-pagescroll-test RUNTIME_CLOSURE
+   TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll libwinpthread-1-370.dll)
