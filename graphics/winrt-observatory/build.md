@@ -4,10 +4,35 @@ Run all commands from `D:/local/embarcadero/test_v3/tests`:
 
 ```bat
 cmake -S graphics/winrt-observatory -B ../build/Test/winrt-observatory/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/winrt-observatory/Release
+```
+
+Build the configured targets.
+
+```bat
 cmake --build ../build/Test/winrt-observatory/Release/cmake --parallel 4
+```
+
+Run the selected CTest checks and report failures.
+
+```bat
 ctest --test-dir ../build/Test/winrt-observatory/Release/cmake --output-on-failure
+```
+
+Install the executables and their managed runtime dependencies.
+
+```bat
 cmake --install ../build/Test/winrt-observatory/Release/cmake
+```
+
+Start the application.
+
+```bat
 ..\build\Test\winrt-observatory\Release\winrt-observatory.exe
+```
+
+Run the command-line verification.
+
+```bat
 ..\build\Test\winrt-observatory\Release\winrt-observatory-cli.exe --verify
 ```
 

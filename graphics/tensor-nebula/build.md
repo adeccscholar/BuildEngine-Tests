@@ -163,8 +163,23 @@ After synchronizing `main`, rebuild the existing Release tree:
 
 ~~~bat
 cmake --build ../build/Test/tensor-nebula/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/tensor-nebula/Release/cmake --output-on-failure
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/tensor-nebula/Release/cmake
+~~~
+
+Start the application using the softpipe backend.
+
+~~~bat
 ..\build\Test\tensor-nebula\Release\tensor-nebula.exe --mesa-backend=softpipe
 ~~~
 

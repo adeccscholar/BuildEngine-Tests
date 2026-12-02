@@ -11,8 +11,23 @@ From the BuildEngine-Tests root
 
 ~~~bat
 cmake -S openmp-galaxy -B ../build/Test/openmp-galaxy/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/openmp-galaxy/Release
+~~~
+
+Build the configured targets.
+
+~~~bat
 cmake --build ../build/Test/openmp-galaxy/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/openmp-galaxy/Release/cmake --output-on-failure
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/openmp-galaxy/Release/cmake
 ~~~
 
@@ -35,8 +50,23 @@ acceptance, and CTest does not inspect real GL output.
 
 ~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_viewer.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
+~~~
+
+Start the application using the d3d12 backend and intel adapter.
+
+~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_viewer.exe --mesa-backend=d3d12 --mesa-adapter=intel
+~~~
+
+Start the application using the zink backend.
+
+~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_viewer.exe --mesa-backend=zink
+~~~
+
+Start the application using the softpipe backend.
+
+~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_viewer.exe --mesa-backend=softpipe
 ~~~
 
@@ -73,8 +103,23 @@ GPU output.
 
 ~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_benchmark.exe 2048 12 4
+~~~
+
+Run the OpenMP galaxy benchmark with the specified simulation parameters.
+
+~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_benchmark.exe 2048 12 4 6 1.35 0.32 0.45 0.09
+~~~
+
+Run the OpenMP galaxy benchmark with the specified simulation parameters.
+
+~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_benchmark.exe 2048 12 4 5 1.12 0.62 1.40 0.36
+~~~
+
+Verify the asynchronous snapshot producer.
+
+~~~bat
 ..\build\Test\openmp-galaxy\Release\galaxy_async_test.exe
 ~~~
 

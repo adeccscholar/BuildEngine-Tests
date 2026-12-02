@@ -4,10 +4,35 @@ From `D:/local/embarcadero/test_v3/tests`:
 
 ```bat
 cmake -S graphics/neon-rift-arena -B ../build/Test/neon-rift-arena/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/neon-rift-arena/Release
+```
+
+Build the configured targets.
+
+```bat
 cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+```
+
+Run the selected CTest checks and report failures.
+
+```bat
 ctest --test-dir ../build/Test/neon-rift-arena/Release/cmake --output-on-failure
+```
+
+Install the executables and their managed runtime dependencies.
+
+```bat
 cmake --install ../build/Test/neon-rift-arena/Release/cmake
+```
+
+Start the application.
+
+```bat
 ..\build\Test\neon-rift-arena\Release\neon-rift-arena.exe
+```
+
+Run the command-line verification.
+
+```bat
 ..\build\Test\neon-rift-arena\Release\neon-rift-arena-cli.exe --verify
 ```
 
@@ -32,7 +57,17 @@ from the NVIDIA and Intel desktops before accepting the presentation.
 
 ```bat
 cmake -S graphics/neon-rift-arena -B ../build/Test/neon-rift-arena/Release/cmake -DNEON_RIFT_ENABLE_D3D12_CTEST=ON
+```
+
+Build the configured targets.
+
+```bat
 cmake --build ../build/Test/neon-rift-arena/Release/cmake --parallel 4
+```
+
+Run the selected CTest checks and report failures.
+
+```bat
 ctest --test-dir ../build/Test/neon-rift-arena/Release/cmake -R NeonRiftD3D12Present --output-on-failure -V
 ```
 

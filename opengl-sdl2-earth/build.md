@@ -67,9 +67,29 @@ After synchronizing `main`, from the tests repository root:
 
 ~~~bat
 cmake -S opengl-sdl2-earth -B ../build/Test/opengl-sdl2-earth/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/opengl-sdl2-earth/Release
+~~~
+
+Build the configured targets.
+
+~~~bat
 cmake --build ../build/Test/opengl-sdl2-earth/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/opengl-sdl2-earth/Release/cmake --output-on-failure
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/opengl-sdl2-earth/Release/cmake
+~~~
+
+Start the application using the d3d12 backend and nvidia adapter.
+
+~~~bat
 ..\build\Test\opengl-sdl2-earth\Release\OpenGLSDL2EarthDemo.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
 ~~~
 
@@ -125,7 +145,17 @@ Rebuild from the tests root after synchronizing `main`:
 
 ~~~bat
 cmake --build ../build/Test/opengl-sdl2-earth/Release/cmake --parallel 4
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/opengl-sdl2-earth/Release/cmake
+~~~
+
+Start the application using the d3d12 backend and nvidia adapter.
+
+~~~bat
 ..\build\Test\opengl-sdl2-earth\Release\OpenGLSDL2EarthDemo.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
 ~~~
 
