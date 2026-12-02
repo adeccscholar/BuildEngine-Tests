@@ -44,6 +44,35 @@ struct Result {
 };
 
 /**
+\brief Separate geometric detections from successfully decoded payloads.
+\details OpenCV can return an empty text entry for an undecodable region.
+   Keep the payload, type and corners associated by their original index.
+   A result without an unambiguous decoded region cannot acquire a lock.
+\param aResult Native detector result.
+\returns Nothing.
+\throw std::bad_alloc If a filtered result cannot be allocated.
+*/
+void NormalizeDecodedRegions(Result& aResult) {
+   bool const boAligned=aResult.vecText.size()==aResult.vecDetectedCorners.size();
+   std::vector<std::string> vecText,vecTypes;
+   std::vector<std::array<cv::Point2f,4>> vecCorners;
+   for(std::size_t uIndex=0;uIndex<aResult.vecText.size();++uIndex) {
+      if(aResult.vecText[uIndex].empty())continue;
+      vecText.push_back(std::move(aResult.vecText[uIndex]));
+      vecTypes.push_back(uIndex<aResult.vecTypes.size()?
+         std::move(aResult.vecTypes[uIndex]):std::string{"code"});
+      if(boAligned)vecCorners.push_back(aResult.vecDetectedCorners[uIndex]);
+   }
+   aResult.vecText=std::move(vecText);
+   aResult.vecTypes=std::move(vecTypes);
+   // Preserve geometrical evidence when no region was decoded. Otherwise
+   // expose only the corners belonging to the decoded payloads.
+   if(!aResult.vecText.empty())aResult.vecDetectedCorners=std::move(vecCorners);
+   aResult.bDetected=aResult.bDetected || !aResult.vecDetectedCorners.empty() ||
+      !aResult.vecText.empty();
+}
+
+/**
 \brief Converts a true ZXing/Zint generated symbol into an OpenCV image.
 \details No barcode rendering is reimplemented; every source pixel comes from
    ZXing::WriteBarcodeToImage and the managed external Zint writer backend.
@@ -110,11 +139,6 @@ Result Analyze(cv::Mat const& theImage,bool const bQR,
    }
    theResult.flMilliseconds=std::chrono::duration<double,std::milli>(
       std::chrono::steady_clock::now()-theStart).count();
-   theResult.bDetected=theResult.bDetected || !theResult.vecText.empty();
-   theResult.bVerified=std::ranges::any_of(theResult.vecText,
-      [svExpected](std::string const& strValue) {
-         return !svExpected.empty() && strValue == svExpected;
-      });
    if(theCorners.total() >= 4) {
       cv::Mat thePoints;
       theCorners.convertTo(thePoints,CV_32F);
@@ -124,12 +148,19 @@ Result Analyze(cv::Mat const& theImage,bool const bQR,
          for(int j=0;j<4;++j)
             arrCorners[static_cast<std::size_t>(j)]=theFlat.at<cv::Point2f>(i+j);
          theResult.vecDetectedCorners.push_back(arrCorners);
-         for(int j=0;j<4;++j)
-            cv::line(theResult.theAnnotated,arrCorners[static_cast<std::size_t>(j)],
-               arrCorners[static_cast<std::size_t>((j+1)%4)],
-               cv::Scalar(27,215,68),3,cv::LINE_AA);
       }
    }
+   NormalizeDecodedRegions(theResult);
+   theResult.bVerified=std::ranges::any_of(theResult.vecText,
+      [svExpected](std::string const& strValue) {
+         return !svExpected.empty() && strValue == svExpected;
+      });
+   for(auto const& arrCorners:theResult.vecDetectedCorners)
+      for(int j=0;j<4;++j)
+         cv::line(theResult.theAnnotated,arrCorners[static_cast<std::size_t>(j)],
+            arrCorners[static_cast<std::size_t>((j+1)%4)],
+            theResult.vecText.empty()?cv::Scalar(0,180,255):cv::Scalar(27,215,68),
+            3,cv::LINE_AA);
    return theResult;
 }
 
@@ -147,6 +178,7 @@ Result Analyze(cv::Mat const& theImage,bool const bQR,
 */
 Result AnalyzeSelected(cv::Mat const& theImage,int const iSelection,
    BarcodeSelection const& theSelection) {
+   Result aGeometry;
    if(iSelection==0) {
       Result theQR=Analyze(theImage,true);
       if(theQR.bDetected && !theQR.vecText.empty())
@@ -160,6 +192,8 @@ Result AnalyzeSelected(cv::Mat const& theImage,int const iSelection,
          }
          return theLinear;
       }
+      aGeometry=!theLinear.vecDetectedCorners.empty()?
+         std::move(theLinear):std::move(theQR);
    }
    auto const theStart=std::chrono::steady_clock::now();
    ZXing::Barcodes const vecCodes=DecodeZXing(theImage,
@@ -189,7 +223,10 @@ Result AnalyzeSelected(cv::Mat const& theImage,int const iSelection,
             arrCorners[static_cast<std::size_t>((i+1)%4)],
             cv::Scalar{27,215,68},3,cv::LINE_AA);
    }
-   theResult.bDetected=!theResult.vecText.empty();
+   if(theResult.vecText.empty() && !aGeometry.vecDetectedCorners.empty())
+      theResult=std::move(aGeometry);
+   theResult.bDetected=!theResult.vecText.empty() ||
+      !theResult.vecDetectedCorners.empty();
    theResult.flMilliseconds=std::chrono::duration<double,std::milli>(
       std::chrono::steady_clock::now()-theStart).count();
    return theResult;
@@ -332,6 +369,28 @@ bool Verify() {
       {"QR Code","BUILDENGINE-OPENCV-5.1",true}
    }};
    bool bPass=true;
+   // Reproduce OpenCV's empty payload placeholder for a detected symbol.
+   Result aUndecoded;
+   aUndecoded.bDetected=true;
+   aUndecoded.vecText={""};
+   aUndecoded.vecTypes={"EAN_13"};
+   aUndecoded.vecDetectedCorners.resize(1);
+   NormalizeDecodedRegions(aUndecoded);
+   bool const boPending=aUndecoded.bDetected && aUndecoded.vecText.empty() &&
+      aUndecoded.vecDetectedCorners.size()==1;
+   Result aMixed;
+   aMixed.vecText={"","5901234123457"};
+   aMixed.vecTypes={"","EAN_13"};
+   aMixed.vecDetectedCorners.resize(2);
+   aMixed.vecDetectedCorners[1][0]={42.F,17.F};
+   NormalizeDecodedRegions(aMixed);
+   bool const boAligned=aMixed.vecText.size()==1 &&
+      aMixed.vecText.front()=="5901234123457" &&
+      aMixed.vecTypes.size()==1 && aMixed.vecDetectedCorners.size()==1 &&
+      aMixed.vecDetectedCorners.front()[0]==cv::Point2f(42.F,17.F);
+   std::println("SHOWCASE|CHECK|decode-before-lock|{}|pending={} aligned={}",
+      boPending&&boAligned?"PASS":"FAIL",boPending,boAligned);
+   bPass=bPass&&boPending&&boAligned;
    for(Case const& theCase:arrCases) {
       cv::Mat const theImage=MakeSymbol(theCase.szPayload,theCase.bQR);
       Result const theResult=Analyze(theImage,theCase.bQR,theCase.szPayload);
@@ -717,23 +776,29 @@ void Interactive() {
                   if(bScan && !theTracker.Active() && uNow-uLastScan>=180) {
                      uLastScan=uNow;
                      Result theScan=AnalyzeSelected(theFrame,iSelectedFormat,theSelection);
-                     if(theScan.bDetected && !theScan.vecText.empty() &&
-                        !theScan.vecDetectedCorners.empty() &&
-                        theTracker.Acquire(theFrame,theScan.vecDetectedCorners.front())) {
-                        theResult=std::move(theScan);
+                     theResult=std::move(theScan);
+                     if(!theResult.vecText.empty()) {
+                        // Recognition is independent of tracker acquisition.
+                        // A geometry-only result must never inhibit retries.
+                        if(!theResult.vecDetectedCorners.empty())
+                           theTracker.Acquire(theFrame,theResult.vecDetectedCorners.front());
                         theLastConfirmed=theResult;
                         for(std::string const& strDecoded:theResult.vecText)
                            SetLookupISBN(strDecoded);
                         ++uDecodeCount;
-                     }
-                     else {
-                        theResult={};
                      }
                   }
                   cv::Mat theLive=theFrame.clone();
                   if(theTracker.Active()) {
                      cv::Rect const aBox=theTracker.Box();
                      cv::rectangle(theLive,aBox,cv::Scalar{28,220,65},3,cv::LINE_AA);
+                  }
+                  else if(theResult.vecText.empty()) {
+                     for(auto const& arrCorners:theResult.vecDetectedCorners)
+                        for(std::size_t uIndex=0;uIndex<4;++uIndex)
+                           cv::line(theLive,arrCorners[uIndex],
+                              arrCorners[(uIndex+1)%4],cv::Scalar{0,180,255},
+                              2,cv::LINE_AA);
                   }
                   theViewport.SetImage(theLive);
                   strCaptureError.clear();
@@ -764,7 +829,10 @@ void Interactive() {
             static_cast<int>(theResult.vecText.size()),theResult.flMilliseconds);
          if(bLive && theTracker.Active())
             ImGui::TextColored({.35F,.95F,.70F,1},
-               "LOCKED: symbol still present - no repeat decoding");
+               "LOCKED: decoded symbol still present - no repeat decoding");
+         else if(bLive && theResult.bDetected && theResult.vecText.empty())
+            ImGui::TextColored({1,.72F,.25F,1},
+               "DETECTED: payload not decoded - retrying");
          ImGui::Text("Confirmed live decodes: %llu",
             static_cast<unsigned long long>(uDecodeCount));
          if(!bLive && theResult.bVerified)
