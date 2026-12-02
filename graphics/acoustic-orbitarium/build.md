@@ -37,3 +37,18 @@ cmake --install ../build/Test/acoustic-orbitarium/Release/cmake
 ```
 Headless CTest never requires speakers. Click to enable actual audio after GUI launch. Use distinct Debug paths and matching native packages.
 **[not verified]** The application and its sound playback are not yet accepted under BCC64X.
+
+## Explicit physical-device regression
+
+Run separately from the headless CTest, after installation. Use one process per backend because OpenAL initializes backend selection once per process. The diagnostic log is appended in the working directory.
+
+```bat
+set ALSOFT_DRIVERS=wasapi
+start "" /wait ..\build\Test\acoustic-orbitarium\Release\acoustic-orbitarium.exe --verify-audio
+set ALSOFT_DRIVERS=dsound
+start "" /wait ..\build\Test\acoustic-orbitarium\Release\acoustic-orbitarium.exe --verify-audio
+set ALSOFT_DRIVERS=winmm
+start "" /wait ..\build\Test\acoustic-orbitarium\Release\acoustic-orbitarium.exe --verify-audio
+set ALSOFT_DRIVERS=
+type acoustic-orbitarium-diagnostic.log
+```

@@ -42,4 +42,6 @@ flowchart LR
 
 *Concept, not a screenshot. Replace only after a native application capture.*
 
-**[not verified]** Native BCC64X compilation, Windows device playback and CTest execution remain pending.
+The original build played audio successfully on the development host using DirectSound and WinMM. WASAPI exposed a wave-format ABI mismatch. The revised package and this updated diagnostic path require native verification.
+
+The device selector lists playback endpoints for the selected OpenAL backend. `--verify-audio` explicitly opens the default endpoint, starts a 220 Hz tone, and checks its playback state. It writes `acoustic-orbitarium-diagnostic.log` in the working directory. This is separate from the device-free CTest. Backend selection uses `ALSOFT_DRIVERS` before process startup; the GUI displays the requested backend rather than claiming that it can switch an initialized OpenAL library.
