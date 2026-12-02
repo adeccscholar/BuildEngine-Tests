@@ -5,13 +5,17 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../bootstrap/PrepareToolchain.cmake")
 project(BuildEngineWeatherClient LANGUAGES CXX)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/BuildEngineTests.cmake")
 
-foreach(_id IN ITEMS skia sdl2 curl openssl boost nlohmann-json zlib
-   brotli zstd xz bzip2 libjpeg-turbo libpng harfbuzz freetype)
+# Direct consumer packages only. The active catalog is the single source
+# of truth for their exact version-locked transitive runtime search roots.
+foreach(_id IN ITEMS skia sdl2 curl openssl boost nlohmann-json)
    string(REPLACE "-" "_" _name "${_id}")
    string(TOUPPER "${_name}" _name)
    adecc_package_current_root("${_name}_PACKAGE" "${_id}")
    list(APPEND WEATHER_PACKAGE_ROOTS "${${_name}_PACKAGE}")
+   adecc_package_dependency_roots(_dependency_roots "${_id}")
+   list(APPEND WEATHER_PACKAGE_ROOTS ${_dependency_roots})
 endforeach()
+list(REMOVE_DUPLICATES WEATHER_PACKAGE_ROOTS)
 
 list(PREPEND CMAKE_PREFIX_PATH "${SKIA_PACKAGE}" "${SDL2_PACKAGE}")
 find_package(Skia CONFIG REQUIRED PATHS "${SKIA_PACKAGE}" NO_DEFAULT_PATH)
