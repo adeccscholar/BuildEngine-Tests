@@ -99,13 +99,25 @@ target_compile_definitions(neon-physics-duel PRIVATE
    JPH_USE_FMADD
    "$<$<CONFIG:Debug>:JPH_DEBUG>")
 target_link_libraries(neon-physics-duel PRIVATE box2d::box2d "${_jolt_lib}")
+# Resolve the exact active transitive package roots once per direct dependency.
+adecc_package_dependency_roots(_jolt_dependencies jolt-physics)
+adecc_package_dependency_roots(_box2d_dependencies box2d)
+adecc_package_dependency_roots(_sdl3_dependencies sdl3)
+set(_duel_roots "${JOLT_PACKAGE}" "${BOX2D_PACKAGE}"
+   ${_jolt_dependencies} ${_box2d_dependencies})
+set(_arena_roots "${SDL3_PACKAGE}" "${BOX2D_PACKAGE}"
+   ${_sdl3_dependencies} ${_box2d_dependencies})
+list(REMOVE_DUPLICATES _duel_roots)
+list(REMOVE_DUPLICATES _arena_roots)
+
 adecc_test_install(neon-physics-duel RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${JOLT_PACKAGE}" "${BOX2D_PACKAGE}"
+   PACKAGE_ROOTS ${_duel_roots}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll libwinpthread-1-370.dll)
 
+# Isolate each executable's runtime directory and stage only its PE imports.
 foreach(_target IN ITEMS neon-physics-arena neon-physics-verify)
-   adecc_test_install(${_target}
-      PACKAGE_ROOTS "${SDL3_PACKAGE}" "${BOX2D_PACKAGE}"
+   adecc_test_install(${_target} RUNTIME_CLOSURE
+      PACKAGE_ROOTS ${_arena_roots}
       TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll libwinpthread-1-370.dll)
 endforeach()
 
