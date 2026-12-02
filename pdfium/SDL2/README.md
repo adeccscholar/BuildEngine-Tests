@@ -77,11 +77,11 @@ identity, not a substituted PE-import verification.
 
 ## PDFium 2025.11.19 / Skia 153 runtime contract
 
-The PDFium consumer uses **Skia 153**, not Skia 144. The exact dependency
-closure is declared in [CMakeLists.txt](CMakeLists.txt), with Abseil
-20260817.0, fast_float 8.3.3, zlib 1.4, libjpeg-turbo 3.2.0,
-libpng 1.6.59, FreeType 2.15.0, ICU 78.3, LCMS2 2.20, OpenJPEG 2.5.4,
-OpenGL 26.2.1, bzip2 1.0.8, Brotli 1.2.1, and HarfBuzz 15.1.0.
+The active PDFium 2025.11.19 contract uses **Skia 153**. All transitive
+package versions are resolved from the BuildEngine-Admin XML catalog,
+including Skia's DNG SDK, AVIF, JPEG XL and WebP dependencies. The catalog
+currently selects ICU 79.1 and libjpeg-turbo 3.2.1. No secondary manually
+maintained dependency list is used.
 
 Every runtime library is taken from its exact BuildEngine package root.
 The recursive PE import closure is staged separately for each consumer.
@@ -109,28 +109,70 @@ Run `cmake -P bootstrap/Bootstrap.cmake` when preparing a fresh checkout.
 
 ### Release
 
+Configure the Release build using the managed BCC64X toolchain.
+
 ```bat
 cmake -S pdfium/SDL2 -B ../build/Test/pdfium-SDL2/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/pdfium-SDL2/Release
-cmake --build ../build/Test/pdfium-SDL2/Release/cmake --target buildengine-stage-data-pdfium-sdl2-viewer
-..\build\Test\pdfium-SDL2\Release\cmake\runtime\pdfium-sdl2-viewer\pdfium-sdl2-viewer.exe
+```
+
+Build all three executables and stage their exact runtime closures and required data.
+
+```bat
+cmake --build ../build/Test/pdfium-SDL2/Release/cmake --parallel 4
+```
+
+Run the headless regression tests.
+
+```bat
+ctest --test-dir ../build/Test/pdfium-SDL2/Release/cmake --output-on-failure
+```
+
+Install all executables, their managed runtime DLLs and the matching Skia ICU data.
+
+```bat
+cmake --install ../build/Test/pdfium-SDL2/Release/cmake
+```
+
+Launch the installed graphical viewer.
+
+```bat
+..\build\Test\pdfium-SDL2\Release\pdfium-sdl2-viewer.exe
 ```
 
 ### Debug
 
+Configure the Debug build using the managed BCC64X toolchain.
+
 ```bat
 cmake -S pdfium/SDL2 -B ../build/Test/pdfium-SDL2/Debug/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Debug -DBUILDENGINE_CONFIGURATION=Debug -DCMAKE_INSTALL_PREFIX=../build/Test/pdfium-SDL2/Debug
-cmake --build ../build/Test/pdfium-SDL2/Debug/cmake --target buildengine-stage-data-pdfium-sdl2-viewer
-..\build\Test\pdfium-SDL2\Debug\cmake\runtime\pdfium-sdl2-viewer\pdfium-sdl2-viewer.exe
 ```
 
-The dedicated target builds only the SDL2 viewer and stages its recursive
-PDFium/SDL2 DLL closure plus the matching Skia 153 `icudtl.dat`. The two
-headless test programs do not need to be built to launch the viewer.
+Build all three executables and stage their exact runtime closures and required data.
 
-For the complete Debug/Release build, install and CTest commands, see
-[build.md](build.md). `ctest` executes `pdfium-c-api-render` and
-`pdfium-page-scroll`, not the interactive GUI.
+```bat
+cmake --build ../build/Test/pdfium-SDL2/Debug/cmake --parallel 4
+```
+
+Run the headless regression tests.
+
+```bat
+ctest --test-dir ../build/Test/pdfium-SDL2/Debug/cmake --output-on-failure
+```
+
+Install all executables, their managed runtime DLLs and the matching Skia ICU data.
+
+```bat
+cmake --install ../build/Test/pdfium-SDL2/Debug/cmake
+```
+
+Launch the installed graphical viewer.
+
+```bat
+..\build\Test\pdfium-SDL2\Debug\pdfium-sdl2-viewer.exe
+```
+
+The optional viewer-only build and runtime details are documented in [build.md](build.md). CTest runs the two headless regression programs, not the interactive GUI.
 
 **Evidence status:** Build definitions and declared dependencies have
 been reviewed. Native Windows BCC64X build, executable loading, pixel tests
-and interactive rendering remain **[nicht verifiziert]**.
+and interactive rendering remain **[not verified]**.
