@@ -54,8 +54,23 @@ Run after the pinned Vulkan Loader, Mesa Zink and showcase DLL closure are stage
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan
+~~~
+
+Benchmark OpenGL using the softpipe backend.
+
+~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=softpipe
+~~~
+
+Benchmark OpenGL using the d3d12 backend and nvidia adapter.
+
+~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=d3d12 --mesa-adapter=nvidia
+~~~
+
+Benchmark OpenGL using the zink backend and auto adapter.
+
+~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
 ~~~
 
@@ -83,6 +98,11 @@ before the install step has completed:
 
 ~~~bat
 cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/directx-prism/Release/cmake
 ~~~
 
@@ -90,6 +110,11 @@ Verify that the installed application and its managed loader are side by side:
 
 ~~~bat
 dir ..\build\Test\directx-prism\Release\directx-prism.exe
+~~~
+
+Check that vulkan-1.dll exists in the installation directory.
+
+~~~bat
 dir ..\build\Test\directx-prism\Release\vulkan-1.dll
 ~~~
 
@@ -129,6 +154,11 @@ their exact DLL closures (do not merely copy an older executable):
 
 ~~~bat
 cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/directx-prism/Release/cmake
 ~~~
 
@@ -137,7 +167,17 @@ exit code to the same command prompt:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --verify-gl --mesa-backend=zink --mesa-adapter=auto
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -145,7 +185,17 @@ For the matched Vulkan benchmark:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -185,9 +235,29 @@ new CLI executable:
 
 ~~~bat
 cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/directx-prism/Release/cmake
+~~~
+
+Probe the GPU with the specified backend and adapter.
+
+~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-gpu --mesa-backend=zink --mesa-adapter=auto
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -223,7 +293,17 @@ After syncing and building/installing the new CLI, run:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-gpu --mesa-backend=zink --mesa-adapter=auto
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -256,7 +336,17 @@ After updating the repository and rebuilding/installing DirectX Prism:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-wgl-native --mesa-backend=zink --mesa-adapter=auto
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -283,13 +373,33 @@ supervised process.
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan-device=intel
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan-device=nvidia
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -325,13 +435,33 @@ untouched. Test the two paths separately:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-wgl-native --mesa-backend=zink --mesa-adapter=auto --zink-icd=intel
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-wgl-native --mesa-backend=zink --mesa-adapter=auto --zink-icd=nvidia
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -362,6 +492,11 @@ Synchronize and rebuild/install first:
 
 ~~~bat
 cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/directx-prism/Release/cmake
 ~~~
 
@@ -369,7 +504,17 @@ Run the independent 16 x 16 shader/readback test:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-gpu --mesa-backend=zink --mesa-adapter=auto --zink-icd=nvidia
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -377,7 +522,17 @@ If that GPU test succeeds, continue with fixed 640 x 360 workload:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-gl --mesa-backend=zink --mesa-adapter=auto --zink-icd=nvidia
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
+~~~
+
+Read the diagnostic log.
+
+~~~bat
 type directx-prism-diagnostic.log
 ~~~
 
@@ -426,6 +581,11 @@ Start one exploratory trial per variant from the BuildEngine-Tests directory:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=1
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
 ~~~
 
@@ -433,6 +593,11 @@ For a more stable comparison, use three repetitions per variant:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=3
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
 ~~~
 
@@ -486,6 +651,11 @@ Configure/build/install from the existing native BCC64X Release build tree:
 
 ~~~bat
 cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/directx-prism/Release/cmake
 ~~~
 
@@ -493,6 +663,11 @@ Start with one measured trial per variant:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=1
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
 ~~~
 
@@ -500,6 +675,11 @@ Then run three sequential repetitions for a more stable comparison:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-trials=3
+~~~
+
+Check the exit code of the preceding command before running anything else.
+
+~~~bat
 echo ExitCode=%ERRORLEVEL%
 ~~~
 
@@ -543,7 +723,17 @@ Run one quick trial after synchronizing and rebuilding:
 
 ~~~bat
 cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/directx-prism/Release/cmake
+~~~
+
+Run the benchmark suite with the quick profile using 1 trial(s).
+
+~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=quick --benchmark-trials=1
 ~~~
 
@@ -665,6 +855,11 @@ After rebuilding the development workstation CLI, run independently:
 
 ~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-zink-capabilities=intel
+~~~
+
+Probe Zink capabilities on the nvidia adapter.
+
+~~~bat
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-zink-capabilities=nvidia
 ~~~
 
@@ -693,9 +888,29 @@ dependencies:
 
 ~~~bat
 cmake -S graphics/directx-prism -B ../build/Test/directx-prism/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/directx-prism/Release
+~~~
+
+Build the configured targets.
+
+~~~bat
 cmake --build ../build/Test/directx-prism/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/directx-prism/Release/cmake --output-on-failure
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/directx-prism/Release/cmake
+~~~
+
+Start the application using the softpipe backend.
+
+~~~bat
 ..\build\Test\directx-prism\Release\directx-prism.exe --mesa-backend=softpipe
 ~~~
 

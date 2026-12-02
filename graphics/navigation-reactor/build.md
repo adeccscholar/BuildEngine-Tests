@@ -68,9 +68,29 @@ From the tests repository root after synchronizing `main`:
 
 ~~~bat
 cmake -S graphics/navigation-reactor -B ../build/Test/navigation-reactor/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/navigation-reactor/Release
+~~~
+
+Build the configured targets.
+
+~~~bat
 cmake --build ../build/Test/navigation-reactor/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/navigation-reactor/Release/cmake --output-on-failure
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/navigation-reactor/Release/cmake
+~~~
+
+Start the application using the softpipe backend.
+
+~~~bat
 ..\build\Test\navigation-reactor\Release\navigation-reactor.exe --mesa-backend=softpipe
 ~~~
 
@@ -80,7 +100,17 @@ desktop. Enable it only on the workstation:
 
 ~~~bat
 cmake -S graphics/navigation-reactor -B ../build/Test/navigation-reactor/Release/cmake -DNAVIGATION_REACTOR_ENABLE_GL_CTEST=ON
+~~~
+
+Build the configured targets.
+
+~~~bat
 cmake --build ../build/Test/navigation-reactor/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/navigation-reactor/Release/cmake -R NavigationReactorMesaOpenGL --output-on-failure
 ~~~
 
@@ -143,6 +173,11 @@ resolution. Do not assume faster or slower performance without measuring.
 
 ~~~bat
 ..\build\Test\navigation-reactor\Release\navigation-reactor.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
+~~~
+
+Start the application using the softpipe backend.
+
+~~~bat
 ..\build\Test\navigation-reactor\Release\navigation-reactor.exe --mesa-backend=softpipe
 ~~~
 

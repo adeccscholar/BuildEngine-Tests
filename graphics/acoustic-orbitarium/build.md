@@ -44,11 +44,46 @@ Run separately from the headless CTest, after installation. Use one process per 
 
 ```bat
 set ALSOFT_DRIVERS=wasapi
+```
+
+Run the audio playback verification and wait for it to finish.
+
+```bat
 start "" /wait ..\build\Test\acoustic-orbitarium\Release\acoustic-orbitarium.exe --verify-audio
+```
+
+Select the OpenAL Soft DSOUND backend for the next process.
+
+```bat
 set ALSOFT_DRIVERS=dsound
+```
+
+Run the audio playback verification and wait for it to finish.
+
+```bat
 start "" /wait ..\build\Test\acoustic-orbitarium\Release\acoustic-orbitarium.exe --verify-audio
+```
+
+Select the OpenAL Soft WINMM backend for the next process.
+
+```bat
 set ALSOFT_DRIVERS=winmm
+```
+
+Run the audio playback verification and wait for it to finish.
+
+```bat
 start "" /wait ..\build\Test\acoustic-orbitarium\Release\acoustic-orbitarium.exe --verify-audio
+```
+
+Clear the explicit OpenAL Soft backend selection.
+
+```bat
 set ALSOFT_DRIVERS=
+```
+
+Read the diagnostic log.
+
+```bat
 type acoustic-orbitarium-diagnostic.log
 ```

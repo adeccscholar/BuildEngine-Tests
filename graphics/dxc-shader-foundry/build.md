@@ -56,9 +56,29 @@ root, build and install after synchronizing `main`:
 
 ~~~bat
 cmake -S graphics/dxc-shader-foundry -B ../build/Test/dxc-shader-foundry/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/dxc-shader-foundry/Release
+~~~
+
+Build the configured targets.
+
+~~~bat
 cmake --build ../build/Test/dxc-shader-foundry/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/dxc-shader-foundry/Release/cmake --output-on-failure
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/dxc-shader-foundry/Release/cmake
+~~~
+
+Start the application using the softpipe backend.
+
+~~~bat
 ..\build\Test\dxc-shader-foundry\Release\dxc-shader-foundry.exe --mesa-backend=softpipe
 ~~~
 

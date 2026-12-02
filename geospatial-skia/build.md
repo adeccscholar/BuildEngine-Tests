@@ -51,8 +51,23 @@ From `D:\local\embarcadero\test_v3\tests`:
 
 ~~~bat
 cmake -S geospatial-skia -B ../build/Test/geospatial-skia/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/geospatial-skia/Release
+~~~
+
+Build the configured targets.
+
+~~~bat
 cmake --build ../build/Test/geospatial-skia/Release/cmake --parallel 4
+~~~
+
+Run the selected CTest checks and report failures.
+
+~~~bat
 ctest --test-dir ../build/Test/geospatial-skia/Release/cmake --output-on-failure
+~~~
+
+Install the executables and their managed runtime dependencies.
+
+~~~bat
 cmake --install ../build/Test/geospatial-skia/Release/cmake
 ~~~
 
@@ -80,8 +95,23 @@ Running `ctest -N` shows which tests were registered.
 
 ~~~bat
 ..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
+~~~
+
+Start the application using the d3d12 backend and intel adapter.
+
+~~~bat
 ..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=d3d12 --mesa-adapter=intel
+~~~
+
+Start the application using the zink backend.
+
+~~~bat
 ..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=zink
+~~~
+
+Start the application using the softpipe backend.
+
+~~~bat
 ..\build\Test\geospatial-skia\Release\geospatial_terrain.exe --mesa-backend=softpipe
 ~~~
 
