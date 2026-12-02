@@ -118,8 +118,30 @@ function(adecc_test_install target)
     endif()
  endif()
  install(TARGETS ${target} RUNTIME DESTINATION ".")
- install(DIRECTORY "$<TARGET_FILE_DIR:${target}>/"
-    DESTINATION "." FILES_MATCHING PATTERN "*.dll" PATTERN "*.DLL")
+ if(ARG_RUNTIME_CLOSURE)
+    # Refresh the exact managed closure even for a standalone cmake --install.
+    # CMake's normal file installation is timestamp-based, not content-based.
+    install(CODE "
+       execute_process(COMMAND \"${CMAKE_COMMAND}\"
+          \"-DADECC_RUNTIME_EXECUTABLE:FILEPATH=$<TARGET_FILE:${target}>\"
+          \"-DADECC_RUNTIME_OUTPUT_DIR:PATH=$<TARGET_FILE_DIR:${target}>\"
+          \"-DADECC_RUNTIME_ROOTS_FILE:FILEPATH=${_roots_file}\"
+          \"-DADECC_RUNTIME_TOOLCHAIN_DLLS_FILE:FILEPATH=${_toolchain_file}\"
+          \"-DADECC_RUNTIME_DYNAMIC_DLLS_FILE:FILEPATH=${_dynamic_file}\"
+          \"-DADECC_RUNTIME_FORBIDDEN_DLLS_FILE:FILEPATH=${_forbidden_file}\"
+          \"-DADECC_RUNTIME_TOOLCHAIN_BIN:PATH=${_toolbin}\"
+          \"-DADECC_RUNTIME_CONFIGURATION=${BUILDENGINE_CONFIGURATION}\"
+          -P \"${BUILDENGINE_TESTS_ROOT}/cmake/StageRuntimeClosure.cmake\"
+          COMMAND_ERROR_IS_FATAL ANY)
+       set(ADECC_RUNTIME_INSTALL_SOURCE \"$<TARGET_FILE_DIR:${target}>\")
+       set(ADECC_RUNTIME_INSTALL_DESTINATION \"\\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
+       set(ADECC_RUNTIME_INSTALL_TARGET \"${target}\")
+       include(\"${BUILDENGINE_TESTS_ROOT}/cmake/InstallRuntimeClosure.cmake\")
+    ")
+ else()
+    install(DIRECTORY "$<TARGET_FILE_DIR:${target}>/"
+       DESTINATION "." FILES_MATCHING PATTERN "*.dll" PATTERN "*.DLL")
+ endif()
 endfunction()
 
 function(adecc_package_root output id version)
