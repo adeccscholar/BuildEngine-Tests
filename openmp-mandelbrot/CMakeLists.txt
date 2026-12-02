@@ -33,11 +33,17 @@ set_property(TARGET openmp_mandelbrot_viewer PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_definitions(openmp_mandelbrot_viewer PRIVATE SDL_MAIN_HANDLED)
 target_link_options(openmp_mandelbrot_viewer PRIVATE "-Wl,--subsystem,windows")
 target_link_libraries(openmp_mandelbrot_viewer PRIVATE mandelbrot_core SDL2::SDL2)
-adecc_test_install(openmp_mandelbrot_benchmark
-   PACKAGE_ROOTS "${OPENMP_PACKAGE}"
+adecc_package_dependency_roots(_omp_dependencies llvm-openmp)
+adecc_package_dependency_roots(_sdl_dependencies sdl2)
+set(_benchmark_roots "${OPENMP_PACKAGE}" ${_omp_dependencies})
+set(_viewer_roots ${_benchmark_roots} "${SDL2_PACKAGE}" ${_sdl_dependencies})
+list(REMOVE_DUPLICATES _benchmark_roots)
+list(REMOVE_DUPLICATES _viewer_roots)
+adecc_test_install(openmp_mandelbrot_benchmark RUNTIME_CLOSURE
+   PACKAGE_ROOTS ${_benchmark_roots}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
-adecc_test_install(openmp_mandelbrot_viewer
-   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${SDL2_PACKAGE}"
+adecc_test_install(openmp_mandelbrot_viewer RUNTIME_CLOSURE
+   PACKAGE_ROOTS ${_viewer_roots}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 if(BUILD_TESTING)
    add_test(NAME MandelbrotDeterminism COMMAND openmp_mandelbrot_benchmark 320 240 128 4)
