@@ -134,7 +134,7 @@ function(adecc_test_install target)
           -P \"${BUILDENGINE_TESTS_ROOT}/cmake/StageRuntimeClosure.cmake\"
           COMMAND_ERROR_IS_FATAL ANY)
        set(ADECC_RUNTIME_INSTALL_SOURCE \"$<TARGET_FILE_DIR:${target}>\")
-       set(ADECC_RUNTIME_INSTALL_DESTINATION \"\\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
+       set(ADECC_RUNTIME_INSTALL_DESTINATION \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
        set(ADECC_RUNTIME_INSTALL_TARGET \"${target}\")
        include(\"${BUILDENGINE_TESTS_ROOT}/cmake/InstallRuntimeClosure.cmake\")
     ")

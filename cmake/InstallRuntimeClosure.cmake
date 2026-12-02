@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 adecc Systemhaus GmbH
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Install only the freshly staged closure. Verify bytes, not timestamps.
+cmake_policy(PUSH)
+cmake_policy(SET CMP0057 NEW)
 foreach(_required IN ITEMS ADECC_RUNTIME_INSTALL_SOURCE ADECC_RUNTIME_INSTALL_DESTINATION ADECC_RUNTIME_INSTALL_TARGET)
    if(NOT DEFINED ${_required} OR "${${_required}}" STREQUAL "")
       message(FATAL_ERROR "Missing runtime install argument: ${_required}")
@@ -62,3 +64,5 @@ endif()
 file(COPY_FILE "${_manifest}" "${_installed}" ONLY_IF_DIFFERENT)
 list(LENGTH _names _count)
 message(STATUS "[RUNTIME] Verified ${_count} installed DLLs by SHA256 for ${ADECC_RUNTIME_INSTALL_TARGET}")
+
+cmake_policy(POP)
