@@ -215,3 +215,8 @@ cmake --build ../build/Test/opencv-barcode-vision/Release/cmake --parallel 4
 ```
 
 If the Google Books service continues to return 429 after its requested cooldown, check the provider's quota and access policy rather than disabling TLS or retrying repeatedly. An unsuccessful public REST lookup must never overwrite or contradict an independently verified publisher record. **[not verified]** The revised policy requires local Windows execution.
+
+
+## Retail product lookup
+
+After launching the showcase, enable **Auto lookup retail products (Open Food Facts)** and scan a retail barcode with a valid GTIN. A separate product information window opens. Disable the checkbox to keep arbitrary barcode scanning local. The **PRODUCT INFORMATION** button reopens the most recent result, and **RETRY PRODUCT LOOKUP** allows an explicit retry. The existing offline CTest verification includes the `product-gtin-metadata` check; a live catalog response and product image are not required for this test.

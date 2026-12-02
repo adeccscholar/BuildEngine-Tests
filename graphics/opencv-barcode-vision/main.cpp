@@ -4,6 +4,7 @@
 #include "LiveBarcodeTracker.h"
 #include "BarcodeSelection.h"
 #include "BookLookup.h"
+#include "ProductLookup.h"
 
 #include <ZXing/CreateBarcode.h>
 #include <ZXing/WriteBarcode.h>
@@ -369,6 +370,20 @@ bool Verify() {
       {"QR Code","BUILDENGINE-OPENCV-5.1",true}
    }};
    bool bPass=true;
+   nlohmann::json const aProductFixture={
+      {"product",{{"code","03017624010701"},{"product_name","Offline fixture"},
+         {"brands","Fixture brand"},{"nutriments",{{"fat_100g",0},{"salt_100g",0.5}}}}}};
+   ProductMetadata const aProduct=ProductLookup::Parse(aProductFixture,"3017624010701");
+   bool const boProduct=IsRetailProduct("3017624010701","EAN_13") &&
+      IsRetailProduct("036000291452","UPC-A") &&
+      !IsRetailProduct("3017624010702","EAN_13") &&
+      !IsRetailProduct("3017624010701","QR Code") &&
+      !IsRetailProduct("9780306406157","EAN-13") &&
+      aProduct.boFound && aProduct.strName=="Offline fixture" &&
+      aProduct.vecNutrients.size()==2 && aProduct.strIngredients.empty() &&
+      !ProductLookup::Parse(nlohmann::json::object(),"3017624010701").boFound;
+   std::println("SHOWCASE|CHECK|product-gtin-metadata|{}",boProduct?"PASS":"FAIL");
+   bPass=bPass&&boProduct;
    // Reproduce OpenCV's empty payload placeholder for a detected symbol.
    Result aUndecoded;
    aUndecoded.bDetected=true;
@@ -470,6 +485,12 @@ void Interactive() {
    NativeShowcase aApp{"BuildEngine | OPENCV BARCODE VISION",1460,880};
    CameraViewport theViewport{aApp.Window()};
    CameraViewport theBookCover{aApp.Window()};
+   CameraViewport aProductImage{aApp.Window()};
+   ProductMetadata aProduct;
+   std::future<ProductMetadata> aProductRequest;
+   bool boProductPending=false,boAutoProductLookup=false,boProductPage=false;
+   bool boOpenProductPage=false;
+   std::string strRequestedProduct;
    CameraCapture theCapture;
    LiveBarcodeTracker theTracker;
    BarcodeSelection const theSelection;
@@ -554,7 +575,39 @@ void Interactive() {
       if(bAutoBookLookup)
          BeginBookLookup(strDigits);
    };
+   auto const BeginProductLookup=[&](std::string const& strCode) {
+      if(boProductPending || !IsProductGTIN(strCode))return;
+      strRequestedProduct=strCode;
+      aProduct={};
+      aProduct.strCode=strCode;
+      aProduct.strStatus="Searching Open Food Facts...";
+      boProductPending=true;
+      boOpenProductPage=true;
+      aProductRequest=std::async(std::launch::async,
+         [strCode]() { return ProductLookup::Lookup(strCode); });
+      };
+   auto const ProcessDecoded=[&](Result const& aResult) {
+      for(std::size_t uIndex=0;uIndex<aResult.vecText.size();++uIndex) {
+         std::string const& strCode=aResult.vecText[uIndex];
+         SetLookupISBN(strCode);
+         if(boAutoProductLookup && uIndex<aResult.vecTypes.size() &&
+            IsRetailProduct(strCode,aResult.vecTypes[uIndex]) &&
+            strRequestedProduct!=strCode && !boProductPending)
+            BeginProductLookup(strCode);
+      }
+      };
    while(aApp.Running()) {
+      if(boProductPending && aProductRequest.wait_for(std::chrono::milliseconds{0})==
+         std::future_status::ready) {
+         try {
+            aProduct=aProductRequest.get();
+            if(!aProduct.aImage.empty())aProductImage.SetImage(aProduct.aImage);
+         }
+         catch(std::exception const& aError) {
+            aProduct.strStatus=aError.what();
+         }
+         boProductPending=false;
+      }
       if(bBookPending && theBookRequest.wait_for(std::chrono::milliseconds{0})==
          std::future_status::ready) {
          try {
@@ -746,8 +799,7 @@ void Interactive() {
       ImGui::InputText("Payload",arrPayload.data(),arrPayload.size());
       if(ImGui::Button("GENERATE + DETECT")) {
          Run(false);
-         for(std::string const& strDecoded:theResult.vecText)
-            SetLookupISBN(strDecoded);
+         ProcessDecoded(theResult);
       }
       ImGui::SameLine();
       ImGui::SetNextItemWidth(570);
@@ -755,8 +807,7 @@ void Interactive() {
       ImGui::SameLine();
       if(ImGui::Button("DETECT FILE")) {
          Run(true);
-         for(std::string const& strDecoded:theResult.vecText)
-            SetLookupISBN(strDecoded);
+         ProcessDecoded(theResult);
       }
 
       if(bLive) {
@@ -783,8 +834,7 @@ void Interactive() {
                         if(!theResult.vecDetectedCorners.empty())
                            theTracker.Acquire(theFrame,theResult.vecDetectedCorners.front());
                         theLastConfirmed=theResult;
-                        for(std::string const& strDecoded:theResult.vecText)
-                           SetLookupISBN(strDecoded);
+                        ProcessDecoded(theResult);
                         ++uDecodeCount;
                      }
                   }
@@ -850,6 +900,15 @@ void Interactive() {
          "Open Library is queried first; Google Books supplies a fallback. "
          "The detected ISBN remains visible independently of catalog availability.");
       ImGui::Checkbox("Auto lookup after confirmed ISBN", &bAutoBookLookup);
+      ImGui::Checkbox("Auto lookup retail products (Open Food Facts)", &boAutoProductLookup);
+      ImGui::TextDisabled("Only validated retail GTINs are submitted; numeric QR codes are ignored.");
+      if(!aProduct.strCode.empty()) {
+         if(ImGui::Button("PRODUCT INFORMATION"))boOpenProductPage=true;
+         if(!boProductPending) {
+            ImGui::SameLine();
+            if(ImGui::Button("RETRY PRODUCT LOOKUP"))BeginProductLookup(aProduct.strCode);
+         }
+      }
       ImGui::SetNextItemWidth(290);
       ImGui::InputText("ISBN-13 (hyphens accepted)",arrLookupISBN.data(),
          arrLookupISBN.size());
@@ -914,6 +973,59 @@ void Interactive() {
       theViewport.Draw(std::max(300.0F,ImGui::GetContentRegionAvail().x),
          std::max(180.0F,ImGui::GetContentRegionAvail().y-12));
       ImGui::End();
+      if(boOpenProductPage) {
+         boProductPage=true;
+         boOpenProductPage=false;
+         ImGui::SetNextWindowFocus();
+         ImGui::SetNextWindowSize({860,680},ImGuiCond_FirstUseEver);
+      }
+      if(boProductPage) {
+         if(ImGui::Begin("Product information | Open Food Facts",&boProductPage)) {
+            ImGui::Text("GTIN: %s",aProduct.strCode.c_str());
+            ImGui::TextWrapped("%s",aProduct.strStatus.c_str());
+            if(aProduct.boFound) {
+               ImGui::SeparatorText("Product");
+               if(!aProduct.aImage.empty()) {
+                  float const flHeight=std::clamp(240.F*aProduct.aImage.rows/
+                     std::max(1,aProduct.aImage.cols),100.F,300.F);
+                  aProductImage.Draw(240.F,flHeight);
+               }
+               else
+                  ImGui::TextDisabled("No product image available");
+               if(!aProduct.strImageStatus.empty())
+                  ImGui::TextWrapped("%s",aProduct.strImageStatus.c_str());
+               auto const ShowField=[](char const* szLabel,std::string const& strValue) {
+                  if(!strValue.empty())ImGui::TextWrapped("%s: %s",szLabel,strValue.c_str());
+                  };
+               ShowField("Name",aProduct.strName);
+               ShowField("Brand",aProduct.strBrands);
+               ShowField("Quantity",aProduct.strQuantity);
+               ShowField("Category",aProduct.strCategories);
+               ShowField("Nutri-Score",aProduct.strNutriScore);
+               ShowField("NOVA group",aProduct.strNova);
+               ImGui::SeparatorText("Ingredients and allergens");
+               ShowField("Ingredients",aProduct.strIngredients);
+               ShowField("Allergens",aProduct.strAllergens);
+               if(aProduct.strAllergens.empty())
+                  ImGui::TextDisabled("Allergen information unavailable; check the package.");
+               ImGui::SeparatorText("Nutritional values per 100 g / 100 ml");
+               for(auto const& [strLabel,strValue]:aProduct.vecNutrients)
+                  ShowField(strLabel.c_str(),strValue);
+               if(aProduct.vecNutrients.empty())
+                  ImGui::TextDisabled("No nutritional values supplied.");
+               ImGui::TextWrapped("Community-maintained data. Check the original packaging for current ingredients and allergens.");
+            }
+            if(!aProduct.strSourceURL.empty()) {
+               ImGui::SeparatorText("Source");
+               ImGui::TextWrapped("%s",aProduct.strSourceURL.c_str());
+               if(ImGui::Button("COPY PRODUCT LINK"))
+                  ImGui::SetClipboardText(aProduct.strSourceURL.c_str());
+               ImGui::TextDisabled("Open Food Facts - ODbL data; product images CC BY-SA.");
+            }
+            if(ImGui::Button("CLOSE PRODUCT PAGE"))boProductPage=false;
+         }
+         ImGui::End();
+      }
       aApp.EndFrame();
    }
    theCapture.Disconnect();

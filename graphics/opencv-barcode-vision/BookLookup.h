@@ -114,8 +114,10 @@ public:
       bool const bAllowed=strURL.starts_with("https://openlibrary.org/") ||
          strURL.starts_with("https://covers.openlibrary.org/") ||
          strURL.starts_with("https://www.googleapis.com/") ||
-         strURL.starts_with("https://books.google.com/");
-      if(!bAllowed) throw std::runtime_error("Unapproved ISBN metadata URL");
+         strURL.starts_with("https://books.google.com/") ||
+         strURL.starts_with("https://world.openfoodfacts.org/api/v3/product/") ||
+         strURL.starts_with("https://images.openfoodfacts.org/");
+      if(!bAllowed) throw std::runtime_error("Unapproved metadata URL");
       static bool const bCurlInitialized=[]() {
          if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK)
             throw std::runtime_error("libcurl initialization failed");
@@ -146,7 +148,7 @@ public:
       if(eNativeCA!=CURLE_OK)
          throw std::runtime_error("Managed libcurl does not support native Windows CA verification");
       curl_easy_setopt(pCurl.get(),CURLOPT_USERAGENT,
-         "BuildEngine-Tests ISBN Showcase/1.0 (OpenLibrary/GoogleBooks)");
+         "BuildEngine-Tests Barcode Vision/1.1 (https://github.com/adeccscholar/BuildEngine-Tests)");
       CURLcode const eResult=curl_easy_perform(pCurl.get());
       if(eResult!=CURLE_OK) {
          std::string strDetails=arrCurlError.data();
@@ -167,7 +169,7 @@ public:
          throw RateLimited{theHeaders.iRetryAfterSeconds>0
             ? theHeaders.iRetryAfterSeconds:300L};
       if(iStatus!=200)
-         throw std::runtime_error("ISBN REST HTTP "+std::to_string(iStatus));
+         throw std::runtime_error("Metadata REST HTTP "+std::to_string(iStatus));
       return strData;
    }
 };

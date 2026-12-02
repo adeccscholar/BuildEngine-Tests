@@ -136,3 +136,10 @@ After an Open Library timeout, new requests skip that provider for 60 seconds ra
 The cache and throttling state are **per process**. Restarting the executable resets both; an API key, persistent library database or external cache service is not silently introduced. Rate limits imposed by a remote provider cannot be bypassed by code. A permanent quota restriction or denied unauthenticated access requires a supported provider access arrangement rather than faster repeated calls. Strict TLS verification and the existing managed libcurl/OpenSSL package boundaries remain in force.
 
 **[not verified]** Native BCC64X runtime behavior and live provider responses still require testing on the Windows host.
+
+
+## Optional retail product lookup
+
+The **Auto lookup retail products (Open Food Facts)** checkbox is disabled by default. When enabled, confirmed EAN-8, EAN-13, UPC-A and explicitly identified GTIN-14/ITF-14 payloads with valid check digits may trigger a read-only Open Food Facts API v3 request. ISBN lookup remains independent; arbitrary numeric QR and Code 128 payloads do not trigger product requests. The scanner transmits only the eligible GTIN, never camera images. The separate product information window shows available product image, name, brand, quantity, ingredients, allergens, Nutri-Score, NOVA group, nutritional values and the original source link. Data is community-maintained, not a substitute for checking the package. Missing fields are not inferred. Requests run asynchronously, with bounded HTTPS responses, native CA validation, a five-second minimum request interval, HTTP 429 backoff and an in-memory cache. The existing offline verification checks GTIN validation, symbology filtering and JSON parsing without contacting the provider.
+
+Source: [Open Food Facts API](https://openfoodfacts.github.io/documentation/docs/Product-Opener/v3/products/get-api-v3-product-code/). Product data is licensed under ODbL; product images under CC BY-SA. Attribution is displayed in the product window.
