@@ -2,7 +2,7 @@
    "schemaVersion": 1,
    "kind": "showcase",
    "title": "Geometry Cathedral — The Shape of Space",
-   "summary": "Real CGAL convex hull and exact point-distance calculations meet native Assimp multi-face mesh import and doctest regression in a luminous geometry observatory.",
+   "summary": "Interactive CGAL Delaunay and Voronoi duality, 3D convex hulls, Assimp architectural model import and topology analysis with oneTBB and managed Mesa rendering.",
    "dependencies": [
       {
          "library": "cgal",
@@ -43,6 +43,36 @@
          "library": "sdl2",
          "version": "active",
          "direct": true
+      },
+      {
+         "library": "onetbb",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "opengl",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "glew",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "vulkan-loader",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "directx-headers",
+         "version": "active",
+         "direct": true
+      },
+      {
+         "library": "dxil-validator",
+         "version": "active",
+         "direct": true
       }
    ],
    "externalDependencies": [],
@@ -50,13 +80,13 @@
    "applications": [
       {
          "name": "geometry-cathedral",
-         "summary": "Interactive CGAL hull geometry and Assimp import evidence",
+         "summary": "Four interactive geometry chambers with orbit, zoom, model import and native topology metrics",
          "command": "..\\build\\Test\\geometry-cathedral\\Release\\geometry-cathedral.exe",
          "interactive": true
       },
       {
          "name": "geometry-cathedral --verify",
-         "summary": "doctest geometry and real OBJ importer checks",
+         "summary": "Headless CGAL topology, area, volume and Assimp mesh tests",
          "command": "..\\build\\Test\\geometry-cathedral\\Release\\geometry-cathedral.exe --verify",
          "interactive": false
       }

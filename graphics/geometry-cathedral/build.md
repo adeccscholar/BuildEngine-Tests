@@ -37,3 +37,31 @@ cmake --install ../build/Test/geometry-cathedral/Release/cmake
 ```
 Debug requires its own configured directory and managed Debug DLL closure. Native GUI F11 and F1 follow the common showcase policy.
 **[not verified]** Awaiting genuine BCC64X application execution.
+
+## Graphics backend and interaction
+
+Launch using the managed Mesa D3D12 path and NVIDIA preference.
+
+```bat
+..\build\Test\geometry-cathedral\Release\geometry-cathedral.exe --mesa-backend=d3d12 --mesa-adapter=nvidia
+```
+
+Launch using the Intel preference.
+
+```bat
+..\build\Test\geometry-cathedral\Release\geometry-cathedral.exe --mesa-backend=d3d12 --mesa-adapter=intel
+```
+
+Use the CPU reference backend.
+
+```bat
+..\build\Test\geometry-cathedral\Release\geometry-cathedral.exe --mesa-backend=softpipe
+```
+
+Use experimental Zink with automatic Vulkan device selection.
+
+```bat
+..\build\Test\geometry-cathedral\Release\geometry-cathedral.exe --mesa-backend=zink --mesa-adapter=auto
+```
+
+Select the geometry chamber in the left panel. Drag left to orbit, right to pan and use the mouse wheel to zoom. For Assimp import, enter a local model path and select Import model. The actual renderer is reported in the backend panel.

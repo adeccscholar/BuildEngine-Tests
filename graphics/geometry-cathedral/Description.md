@@ -4,46 +4,35 @@
 
 *Generated concept illustration, not native output.*
 
-## Live mathematical spectacle
+## Four live geometry chambers
 
-360 points spiral across the laboratory; their convex envelope is computed with the installed **CGAL 6.2.1** geometric algorithm and traced in gold above the original cyan point cloud. Simultaneously, **Assimp 6.0.6** imports a genuinely triangulated tetrahedral OBJ mesh from memory and exposes scene-graph/face counts. **doctest 2.4.12** independently verifies real API behavior.
+Geometry Cathedral is an interactive computational geometry laboratory built on actual CGAL predicates and constructions, Assimp model import, oneTBB and managed Mesa OpenGL.
+
+- **Delaunay lattice:** triangular primal mesh from independently generated sites, with clipped dual edges.
+- **Voronoi cathedral:** dual circumcenter segments and unbounded rays clipped to the display domain.
+- **Crystal hull:** a sculpted Fibonacci sphere, with a genuine CGAL 3D convex hull, illuminated translucent projected triangular faces and topology measurements.
+- **Assimp model explorer:** a procedural ribbed architectural OBJ or a user-supplied model, actually imported and triangulated by Assimp. CGAL analyzes the accepted oriented triangle surface; the original imported triangles are rendered even if some faces cannot enter the manifold mesh.
 
 ## Mathematics
 
-For a finite point set \(P\subset\mathbb R^2\), its convex hull is the smallest convex set containing every point:
+The Delaunay triangulation has empty circumcircles; the Voronoi cell of site \(p_i\) is
 
-$$\operatorname{conv}(P)=\left\{\sum_{i=1}^n\lambda_i p_i\mid\lambda_i\ge0,\ \sum_i\lambda_i=1\right\}.$$
+$$V_i=\{x\mid \|x-p_i\|\leq\|x-p_j\|\ \forall j\}.$$
 
-The independent predicate test also verifies \(d^2((0,0),(3,4))=25\). The hull is not a decorative polyline: vertices come directly from CGAL.
+For a finite set \(P\), the convex hull is
 
-## Dependency architecture
+$$\operatorname{conv}(P)=\left\{\sum_i\lambda_i p_i\mid\lambda_i\geq0,\ \sum_i\lambda_i=1\right\}.$$
 
-```mermaid
+The spatial scene exposes \(V-E+F\), surface area and enclosed volume only for closed accepted meshes. A connected convex polyhedron has Euler characteristic two. The kernel uses exact predicates and inexact constructions; floating-point measurements are not claimed to be exact. Model areas refer to faces accepted by CGAL, not necessarily every imported face.
 
-flowchart LR
+## Interaction and architecture
 
-   P[Parametric point cloud] --> C[CGAL convex_hull_2]
+Choose a chamber, site count, distribution and deformation. Enable or disable faces, edges and points; adjust glow, orbit, pan and zoom. Geometry is rebuilt asynchronously only after a parameter change. oneTBB generates independent sites and projects triangle vertices; individual CGAL data structures are not concurrently mutated. The GUI retains the latest completed geometry snapshot while the worker computes a replacement.
 
-   C --> U[SDL2 / ImGui geometry stage]
+The common SDL2 / ImGui OpenGL3 adapter renders projected geometry; this is a painter-sorted presentation, not a depth-buffered mesh engine. The shared Mesa selector offers D3D12 with Intel/NVIDIA/automatic adapter, Softpipe and experimental Zink with automatic device selection. Actual GL renderer evidence and a rolling GPU draw measurement appear in the UI and caption. Switching backend starts a new process. F1 About and F11 fullscreen remain available.
 
-   O[OBJ tetrahedron source] --> A[Assimp importer]
+## Verification
 
-   A --> U
+The headless doctest checks validate planar topology, Voronoi dual existence, squared distance, closed 3D convex hull topology, surface measures, real tetrahedral OBJ import and the architectural mesh. The CTest path does not create an OpenGL context.
 
-   A --> D[doctest regression]
-
-   C --> D
-
-```
-
-## Verification and controls
-
-Run `--verify` without opening a window to execute doctest cases for CGAL convex hull, exact squared distance and Assimp mesh/face topology. F1 About and F11 fullscreen are provided by the shared native adapter.
-
-## Provisional desktop concept
-
-![Generated geometry UI concept](/images/manuals/graphics-geometry-cathedral/concept/window.svg)
-
-*Concept only, not an application screenshot. Replace with verified native capture.*
-
-**[not verified]** New native BCC64X compilation, GUI and CTest acceptance are pending.
+**[not verified]** Native BCC64X compilation, actual renderer behavior, visual acceptance and CTest execution are pending.
