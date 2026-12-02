@@ -54,8 +54,15 @@ add_executable(galaxy_async_test async_test.cpp)
 set_property(TARGET galaxy_async_test PROPERTY CXX_SCAN_FOR_MODULES OFF)
 target_compile_features(galaxy_async_test PRIVATE cxx_std_23)
 target_link_libraries(galaxy_async_test PRIVATE galaxy_core TBB::tbb)
-adecc_test_install(galaxy_async_test
-   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${TBB_PACKAGE}"
+# Keep each executable in its own exact PE runtime closure.
+adecc_package_dependency_roots(_omp_dependencies llvm-openmp)
+adecc_package_dependency_roots(_tbb_dependencies onetbb)
+set(_benchmark_roots "${OPENMP_PACKAGE}" ${_omp_dependencies})
+set(_async_roots ${_benchmark_roots} "${TBB_PACKAGE}" ${_tbb_dependencies})
+list(REMOVE_DUPLICATES _benchmark_roots)
+list(REMOVE_DUPLICATES _async_roots)
+adecc_test_install(galaxy_async_test RUNTIME_CLOSURE
+   PACKAGE_ROOTS ${_async_roots}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 add_executable(galaxy_viewer WIN32 viewer.cpp)
 set_property(TARGET galaxy_viewer PROPERTY CXX_SCAN_FOR_MODULES OFF)
@@ -66,11 +73,19 @@ target_include_directories(galaxy_viewer PRIVATE
    "${GLEW_PACKAGE}/include" "${OPENGL_PACKAGE}/include")
 target_link_libraries(galaxy_viewer PRIVATE galaxy_core SDL2::SDL2 GLEW::GLEW OpenGL::OpenGL TBB::tbb "${_imgui_lib}" "${_imgui_backend}")
 target_link_options(galaxy_viewer PRIVATE "-Wl,--subsystem,windows")
-adecc_test_install(galaxy_benchmark
-   PACKAGE_ROOTS "${OPENMP_PACKAGE}"
+adecc_test_install(galaxy_benchmark RUNTIME_CLOSURE
+   PACKAGE_ROOTS ${_benchmark_roots}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+set(_viewer_roots ${_async_roots} "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}"
+   "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}"
+   "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}")
+foreach(_id IN ITEMS imgui sdl2 glew opengl vulkan-loader directx-headers dxil-validator)
+   adecc_package_dependency_roots(_dependencies "${_id}")
+   list(APPEND _viewer_roots ${_dependencies})
+endforeach()
+list(REMOVE_DUPLICATES _viewer_roots)
 adecc_test_install(galaxy_viewer RUNTIME_CLOSURE
-   PACKAGE_ROOTS "${OPENMP_PACKAGE}" "${TBB_PACKAGE}" "${IMGUI_PACKAGE}" "${SDL2_PACKAGE}" "${GLEW_PACKAGE}" "${OPENGL_PACKAGE}" "${VULKAN_LOADER_PACKAGE}" "${DIRECTX_HEADERS_PACKAGE}" "${DXIL_VALIDATOR_PACKAGE}"
+   PACKAGE_ROOTS ${_viewer_roots}
    TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll
    DYNAMIC_DLLS opengl32.dll libgallium_wgl.dll dxil.dll vulkan-1.dll)
 if(BUILD_TESTING)
