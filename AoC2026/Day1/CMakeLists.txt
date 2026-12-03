@@ -36,7 +36,7 @@ adecc_package_current_root(SDL2_PACKAGE sdl2)
 adecc_package_current_root(BOOST_PACKAGE boost)
 adecc_package_current_root(TBB_PACKAGE onetbb)
 find_package(SDL2 CONFIG REQUIRED PATHS "${SDL2_PACKAGE}" NO_DEFAULT_PATH)
-set(TBB_DIR "${TBB_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
+set(TBB_DIR "${TBB_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/cmake/TBB")
 find_package(TBB CONFIG REQUIRED PATHS "${TBB_DIR}" NO_DEFAULT_PATH)
 if(BUILDENGINE_CONFIGURATION STREQUAL "Debug")
    set(_debug d)
@@ -50,8 +50,8 @@ target_include_directories(aoc2026-day1 PRIVATE "${IMGUI_PACKAGE}/include" "${IM
 adecc_test_use_core(aoc2026-day1 domain)
 adecc_test_use_boost(aoc2026-day1 "${BOOST_PACKAGE}")
 target_link_libraries(aoc2026-day1 PRIVATE
-   "${IMPLOT_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libimplot${_debug}.lib"
-   "${IMGUI_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libimgui${_debug}.lib"
+   "${IMPLOT_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libimplot${_debug}.lib"
+   "${IMGUI_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libimgui${_debug}.lib"
    SDL2::SDL2 TBB::tbb)
 target_link_options(aoc2026-day1 PRIVATE "-Wl,--subsystem,windows")
 adecc_test_install(aoc2026-day1 RUNTIME_CLOSURE
@@ -66,7 +66,7 @@ if(AOC_BUILD_BENCHMARK)
    adecc_package_current_root(GOOGLE_BENCHMARK_PACKAGE google-benchmark)
    adecc_package_dependency_roots(_benchmark_dependencies google-benchmark)
    adecc_package_dependency_roots(_tbb_dependencies onetbb)
-   set(benchmark_DIR "${GOOGLE_BENCHMARK_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/benchmark")
+   set(benchmark_DIR "${GOOGLE_BENCHMARK_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/cmake/benchmark")
    find_package(benchmark 1.10.0 CONFIG REQUIRED PATHS "${benchmark_DIR}" NO_DEFAULT_PATH)
    get_target_property(_benchmark_type benchmark::benchmark TYPE)
    if(NOT _benchmark_type STREQUAL "SHARED_LIBRARY")
