@@ -24,6 +24,52 @@ ctest --test-dir ../build/Test/CompareTest/Release/cmake --output-on-failure
 
 Use independent Debug paths and switch both configuration settings to Debug. Ensure the BuildEngine package catalog and DLL staging are available; CTest may report zero tests when only an interactive viewer is defined.
 
+## Current recommended configuration
+
+The completed optimized workflow is `compare-test-blocks`, not the optional
+`compare-tune` or the isolated reader. Its Boost dependencies resolve from the
+managed package root; both Boost::filesystem and Boost::iostreams must be shared
+libraries. The source uses the active fast_float and oneTBB packages.
+
+| CMake setting | Final default |
+| --- | --- |
+| COMPARE_BUILD_READ_BLOCKS | ON |
+| COMPARE_BLOCK_BYTES | 1048576 |
+| COMPARE_FILESYSTEM_CONCURRENCY | 8 |
+| COMPARE_FILE_GRAIN | 16 |
+| COMPARE_IO_DIAGNOSTICS | OFF |
+| COMPARE_BUILD_TUNE | OFF |
+
+From the Tests root, after updating the repository and submodule:
+
+```bat
+git pull --ff-only
+git submodule update --init --recursive
+cmake -S CompareTest -B ../build/Test/CompareTest/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/CompareTest/Release -DCOMPARE_BUILD_READ_BLOCKS=ON -DCOMPARE_BLOCK_BYTES=1048576 -DCOMPARE_FILESYSTEM_CONCURRENCY=8 -DCOMPARE_FILE_GRAIN=16 -DCOMPARE_IO_DIAGNOSTICS=OFF
+cmake --build ../build/Test/CompareTest/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/CompareTest/Release/cmake --output-on-failure
+cmake --install ../build/Test/CompareTest/Release/cmake
+..\build\Test\CompareTest\Release\compare-test.exe 5 E:\Test
+..\build\Test\CompareTest\Release\compare-test-blocks.exe 25 E:\Test
+```
+
+**Safety:** E:\Test is a disposable working directory, distinct from
+E:\Test_Reference. The workflow removes and recreates its generated directories
+and files. Use a controlled tree without junctions, mount points or nonstandard
+reparse points. CTest verifies the isolated reader; the full workflow requires
+the actual working and reference datasets.
+
+The optimized statistics use the prefix `boosttuned_1048576_g16_d0_` with
+the default settings. The final 25-run five-second-cooldown series achieved a
+mean of 979.355 ms, median 890.731 ms and 25/25 exact reference checks.
+See [Description.md](Description.md) for the full development comparison.
+
+## Historical development notes
+
+The sections below describe intermediate experimental revisions in chronological
+order, not additional selectable modes of the current executable. Statements
+about pending native execution refer to those historical revisions.
+
 ## Independent block reader comparison
 
 The existing compare-test and compare-tune paths remain unchanged.
@@ -170,8 +216,7 @@ report remains memory mapped. Per-file worker timings are optional and off
 by default; wall-clock phases and byte/file counts remain available. Configure
 with -DCOMPARE_IO_DIAGNOSTICS=ON to restore detailed diagnostics. The report
 and protocol identify grain and diagnostic mode. Cooldowns, exact comparison,
-deletion arena and input block size are unchanged. Native build and performance
-of this new revision are pending; seek versus metadata-query cost is unmeasured.
+deletion arena and input block size are unchanged. The subsequent extended native measurements are recorded below; seek versus metadata-query cost was not independently isolated.
 
 ## Final benchmark presentation
 

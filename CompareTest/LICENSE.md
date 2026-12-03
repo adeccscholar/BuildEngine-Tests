@@ -15,6 +15,10 @@ The following register covers the source-declared and known BuildEngine package 
 | fast_float (`fast_float`) | `Apache-2.0 OR MIT OR BSL-1.0` | [Upstream terms](https://github.com/fastfloat/fast_float) |
 | oneTBB (`onetbb`) | `Apache-2.0` | [Upstream terms](https://github.com/uxlfoundation/oneTBB/blob/master/LICENSE.txt) |
 
+| Boost.Filesystem / Boost.Iostreams (`boost`) | `BSL-1.0` | [Upstream terms](https://www.boost.org/LICENSE_1_0.txt) |
+| zlib (transitive managed dependency) | `Zlib` | [Upstream terms](https://zlib.net/zlib_license.html) |
+| adecc-core-lib | Repository-specific terms; see LICENSE.md | [Upstream terms](https://github.com/adeccscholar/adecc-core-lib/blob/main/LICENSE.md) |
+
 **Component scope:** This is a source-contract inventory, not proof of a complete transitive binary dependency closure. Its actual versions are selected by the active `admin/build-libraries.xml` catalog or are currently pinned in the project's build definition. Build and installed PE import lists must be reconciled with the CycloneDX SBOM before a distribution is declared complete. Do not guess absent licenses or mark an unverified expression as verified.
 
 For libjpeg-turbo, the IJG and BSD terms apply to different parts/APIs; preserve upstream README.ijg and LICENSE.md. For Skia and PDFium, embedded third-party notices must be included. GLEW's generator scripts may have separate GPL terms; the runtime licensing entry does not relicense those scripts. XZ's liblzma terms differ from its auxiliary tools. An unknown term is intentionally marked **[nicht verifiziert]**, not silently assigned a permissive license.

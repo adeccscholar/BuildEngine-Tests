@@ -1,0 +1,178 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "compare-test-blocks",
+      "bom-ref": "app:CompareTest:compare-test-blocks",
+      "licenses": [
+        {
+          "license": {
+            "name": "PolyForm Noncommercial License 1.0.0",
+            "url": "https://polyformproject.org/licenses/noncommercial/1.0.0/"
+          }
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "adecc:status",
+        "value": "declared-only-unverified"
+      },
+      {
+        "name": "adecc:evidence",
+        "value": "Current CompareTest CMake and source contract; native benchmark evidence documented separately; no complete executable PE import, package hash or installed license scan"
+      },
+      {
+        "name": "adecc:version-policy",
+        "value": "Resolve active versions from BuildEngine admin/build-libraries.xml before release"
+      },
+      {
+        "name": "adecc:license-file",
+        "value": "LICENSE.md"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "fast_float",
+      "bom-ref": "pkg:fast_float",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/fastfloat/fast_float"
+        }
+      ],
+      "properties": [
+        {
+          "name": "adecc:package-contract",
+          "value": "fast_float"
+        },
+        {
+          "name": "adecc:license-evidence",
+          "value": "upstream-source-identified; installed-package-terms-not-verified"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR MIT OR BSL-1.0"
+        }
+      ],
+      "version": "8.3.3"
+    },
+    {
+      "type": "library",
+      "name": "onetbb",
+      "bom-ref": "pkg:onetbb",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/uxlfoundation/oneTBB"
+        }
+      ],
+      "properties": [
+        {
+          "name": "adecc:package-contract",
+          "value": "onetbb"
+        },
+        {
+          "name": "adecc:license-evidence",
+          "value": "upstream-source-identified; installed-package-terms-not-verified"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "version": "2023.2.0"
+    },
+    {
+      "type": "library",
+      "name": "boost",
+      "version": "1.92.0",
+      "bom-ref": "pkg:boost",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.boost.org/"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "BSL-1.0"
+        }
+      ],
+      "properties": [
+        {
+          "name": "adecc:license-evidence",
+          "value": "declared upstream terms; installed-package terms not audited"
+        },
+        {
+          "name": "adecc:components",
+          "value": "filesystem; iostreams (mapped_file_sink, file_descriptor)"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "zlib",
+      "version": "1.4",
+      "bom-ref": "pkg:zlib",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://zlib.net/"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Zlib"
+        }
+      ],
+      "properties": [
+        {
+          "name": "adecc:license-evidence",
+          "value": "declared upstream terms; installed-package terms not audited"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "adecc-core-lib",
+      "bom-ref": "pkg:adecc-core-lib",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/adeccscholar/adecc-core-lib"
+        }
+      ],
+      "properties": [
+        {
+          "name": "adecc:license-evidence",
+          "value": "See repository LICENSE.md; PolyForm Noncommercial 1.0.0, alternative Book License draft, historical grants preserved"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "app:CompareTest:compare-test-blocks",
+      "dependsOn": [
+        "pkg:fast_float",
+        "pkg:onetbb",
+        "pkg:boost",
+        "pkg:adecc-core-lib"
+      ]
+    },
+    {
+      "ref": "pkg:boost",
+      "dependsOn": [
+        "pkg:zlib"
+      ]
+    }
+  ]
+}
