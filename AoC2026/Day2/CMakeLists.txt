@@ -1,3 +1,26 @@
+# SPDX-FileCopyrightText: 2026 adecc Systemhaus GmbH
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# 
+# BuildEngine Algorithm Laboratory / adecc Scholar / Day 2
+# Independent educational and technical showcase of BuildEngine and adecc-core-lib.
+# External Advent of Code puzzle references demonstrate the managed native C++ stack,
+# mathematical algorithms, performance, reusable architecture and visualization.
+# Routines from previous years are reused and generalized where appropriate.
+# Advent of Code is a registered trademark in the United States. Its original content,
+# design elements, language, styles and concept are protected. This independent project
+# only references individual puzzles; no original descriptions, supplied examples,
+# personal inputs or protected design elements are reproduced or redistributed.
+# Not affiliated with, sponsored by or endorsed by Advent of Code.
+# Source: https://adventofcode.com/2026/day/2
+# Legal: https://adventofcode.com/2026/about
+# 
+# Direct showcase component credits (not a complete binary dependency closure):
+# adecc-core-lib | adecc Systemhaus GmbH and contributors | see core LICENSE.md (PolyForm Noncommercial 1.0.0; alternative Book License, draft)
+# SDL2 2.32.10 | Sam Lantinga and contributors | Zlib
+# Skia 153 | Google and contributors | BSD-3-Clause; bundled notices apply
+# nlohmann/json 3.12.0 | Niels Lohmann and contributors | MIT
+# Third-party licenses and notices remain applicable. See AoC2026/ATTRIBUTION.md.
+
 cmake_minimum_required(VERSION 3.31)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../bootstrap/PrepareToolchain.cmake")
 project(aoc2026_day2 LANGUAGES CXX)
