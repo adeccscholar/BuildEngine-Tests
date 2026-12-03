@@ -25,3 +25,21 @@ From the Tests checkout root, select the local dataset explicitly:
 ..\build\Test\AoC2026\Day1\Release\aoc2026-day1.exe AoC2026\Data\Test\Day1.dat
 ..\build\Test\AoC2026\Day1\Release\aoc2026-day1.exe AoC2026\Data\Work\Day1.dat
 ```
+
+## Block-based frequency processing and stress benchmarks
+
+The file owner now exposes the immutable buffer without eagerly building a line
+index. Three independent paths receive the same bytes: standard unordered_map
+with line index, Boost flat map and oneTBB with line index, and direct line-aligned
+1 MiB blocks with Boost flat maps and oneTBB reduction. Index construction or
+block partitioning, parsing, counting and exact ranking are all timed. File
+loading, generation, warm-up, reference comparison and rendering are excluded.
+The typed text boundary uses adecc::defined_type_list<ContainerId> and its row
+concept. No external conversion is substituted for strict from_chars parsing.
+The GUI reports medians of configurable repetitions (default five), rotating
+solver order. Synthetic stress data (default one million records, up to ten
+million) is generated deterministically in memory and never written to disk.
+The headless --verify test includes independent expected results, forced small
+blocks, CRLF and missing terminal newline, and a 500,000-record stress case.
+Native BCC64X execution remains pending. Skia and alternative parsers are not
+part of this change; no original puzzle materials are included.
