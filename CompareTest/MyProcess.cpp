@@ -156,7 +156,7 @@ void Rechentest(fs::path const& directory, int iCount) {
 
    TTestData<double> test;
 #if defined(COMPARE_USE_BLOCK_READER)
-   test.strTest = std::format("comparisons test (Boost filesystem + reusable descriptor I/O, {} byte blocks)", COMPARE_BLOCK_BYTES);
+   test.strTest = std::format("comparisons test (Boost filesystem + tuned descriptor I/O, {} byte blocks, grain {}, diagnostics {})", COMPARE_BLOCK_BYTES, COMPARE_FILE_GRAIN, COMPARE_IO_DIAGNOSTICS ? "on" : "off");
 #else
    test.strTest = "comparisons test"s;
 #endif
@@ -174,7 +174,7 @@ void Rechentest(fs::path const& directory, int iCount) {
    test.start_time = std::chrono::system_clock::now();
    std::string strTimeStamp = get_current_timestamp(test.start_time);
 #if defined(COMPARE_USE_BLOCK_READER)
-   auto const strPrefix = std::format("boostdevice_{}_", COMPARE_BLOCK_BYTES);
+   auto const strPrefix = std::format("boosttuned_{}_g{}_d{}_", COMPARE_BLOCK_BYTES,COMPARE_FILE_GRAIN,COMPARE_IO_DIAGNOSTICS);
 #else
    auto const strPrefix = ""s;
 #endif
@@ -235,11 +235,16 @@ void Rechentest(fs::path const& directory, int iCount) {
                std::cout << std::format(
                   "   [directory I/O] files={}, directory creation requests={}, bytes={}\n"
                   "   wall ms: sort={:.3f}, group={:.3f}, paths={:.3f}, create={:.3f}, output={:.3f}\n"
-                  "   summed worker ms: serialize={:.3f}, open={:.3f}, write={:.3f}, close={:.3f}\n",
+                  ,
                   a.uFiles,a.uDirectories,a.uBytes,
                   Milliseconds(a.aSort),Milliseconds(a.aGroup),Milliseconds(a.aPaths),
-                  Milliseconds(a.aCreate),Milliseconds(a.aOutput),Milliseconds(a.aSerialize),
-                  Milliseconds(a.aOpen),Milliseconds(a.aWrite),Milliseconds(a.aClose));
+                  Milliseconds(a.aCreate),Milliseconds(a.aOutput));
+#if COMPARE_IO_DIAGNOSTICS
+               std::cout << std::format("   summed worker ms: serialize={:.3f}, open={:.3f}, write={:.3f}, close={:.3f}\n",
+                  Milliseconds(a.aSerialize),Milliseconds(a.aOpen),Milliseconds(a.aWrite),Milliseconds(a.aClose));
+#else
+               std::cout << "   per-file worker timings disabled\n";
+#endif
                }
 #endif
             std::this_thread::sleep_for(std::chrono::milliseconds(250));

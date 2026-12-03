@@ -156,3 +156,19 @@ inline path overload preserves the native Boost path, including Windows wide
 paths. No package rebuild, narrow path conversion or platform API is needed.
 Transfers are limited to 16 MiB per device call to respect underlying size
 limits. Benchmark configuration and output naming are unchanged.
+
+## Tuned descriptor revision
+
+The verified descriptor baseline (commit 48636de) achieved 0.887077 s mean,
+0.870981 s minimum and 0.886694 s median over five complete runs; all exact
+reference comparisons passed. The new revision sizes each street file using
+seek on its already open device and rewinds before reading. Independent file
+reads and writes use a blocked_range grain of 16 by default; the automatic
+partitioner may subdivide ranges further according to oneTBB scheduling.
+The partial report uses a binary descriptor with ordered buffers. The full
+report remains memory mapped. Per-file worker timings are optional and off
+by default; wall-clock phases and byte/file counts remain available. Configure
+with -DCOMPARE_IO_DIAGNOSTICS=ON to restore detailed diagnostics. The report
+and protocol identify grain and diagnostic mode. Cooldowns, exact comparison,
+deletion arena and input block size are unchanged. Native build and performance
+of this new revision are pending; seek versus metadata-query cost is unmeasured.

@@ -53,12 +53,17 @@ endif()
 # Full historical workflow with optimized input, output and directory operations.
 set(COMPARE_BLOCK_BYTES "1048576" CACHE STRING "Full-workflow reader block size in bytes")
 set(COMPARE_FILESYSTEM_CONCURRENCY "8" CACHE STRING "Maximum concurrent deletion and directory creation tasks")
+set(COMPARE_FILE_GRAIN "16" CACHE STRING "oneTBB grain for independent file tasks")
+option(COMPARE_IO_DIAGNOSTICS "Collect per-file worker timing diagnostics" OFF)
 if(COMPARE_BUILD_READ_BLOCKS)
   if(NOT COMPARE_BLOCK_BYTES MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "COMPARE_BLOCK_BYTES must be a positive integer")
   endif()
   if(NOT COMPARE_FILESYSTEM_CONCURRENCY MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "COMPARE_FILESYSTEM_CONCURRENCY must be a positive integer")
+  endif()
+  if(NOT COMPARE_FILE_GRAIN MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "COMPARE_FILE_GRAIN must be a positive integer")
   endif()
   adecc_package_current_root(_boost boost)
   adecc_package_dependency_roots(_boost_dependencies boost)
@@ -86,7 +91,9 @@ if(COMPARE_BUILD_READ_BLOCKS)
   target_compile_definitions(compare-test-blocks PRIVATE
     CHRONO_WORK_AROUND CHRONO_MISSED_ZONEDB
     COMPARE_USE_BLOCK_READER COMPARE_BLOCK_BYTES=${COMPARE_BLOCK_BYTES}
-    COMPARE_FILESYSTEM_CONCURRENCY=${COMPARE_FILESYSTEM_CONCURRENCY})
+    COMPARE_FILESYSTEM_CONCURRENCY=${COMPARE_FILESYSTEM_CONCURRENCY}
+    COMPARE_FILE_GRAIN=${COMPARE_FILE_GRAIN}
+    COMPARE_IO_DIAGNOSTICS=$<BOOL:${COMPARE_IO_DIAGNOSTICS}>)
   adecc_test_use_core(compare-test-blocks buildengine_libs)
   target_compile_definitions(compare-test-blocks PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()

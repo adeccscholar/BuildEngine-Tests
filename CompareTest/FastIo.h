@@ -76,7 +76,13 @@ namespace compare_fast {
             strBuffer.append("\260\r\n");
             }
          });
-      if constexpr(Partial) adecc::buildengine::WriteOrderedBuffers(aPath,vecBuffers);
+      if constexpr(Partial) {
+         boost::iostreams::file_descriptor aDevice;
+         adecc::buildengine::OpenBinarySink(aDevice,ToBoostPath(aPath));
+         for(auto const& strBuffer:vecBuffers)
+            adecc::buildengine::WriteExactBytes(aDevice,strBuffer);
+         aDevice.close();
+         }
       else adecc::buildengine::WriteMappedBuffers(aPath,vecBuffers);
       }
 
@@ -115,16 +121,17 @@ namespace compare_fast {
       for(auto& vecGroup:vecGroups)
          for(auto& aSource:vecGroup) vecSources.push_back(std::move(aSource));
       oneapi::tbb::enumerable_thread_specific<boost::iostreams::file_descriptor> aReaders;
-      adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
-         auto& aSource=vecSources[uI];
-         auto const uSize=bfs::file_size(aSource.aPath);
-         if(uSize>static_cast<unsigned long long>(std::numeric_limits<std::streamsize>::max()) ||
-            uSize>aSource.strContent.max_size()) throw std::length_error("Directory file too large");
+      oneapi::tbb::parallel_for(oneapi::tbb::blocked_range<std::size_t>(0,vecSources.size(),COMPARE_FILE_GRAIN),
+         [&](auto const& aRange) {
          auto& aDevice=aReaders.local();
+         for(std::size_t uI=aRange.begin();uI<aRange.end();++uI) {
+         auto& aSource=vecSources[uI];
          adecc::buildengine::OpenBinarySource(aDevice,aSource.aPath);
-         adecc::buildengine::ReadExactBytes(aDevice,aSource.strContent,static_cast<std::size_t>(uSize));
+         auto const uSize=adecc::buildengine::RewindAndGetSize(aDevice);
+         adecc::buildengine::ReadExactBytes(aDevice,aSource.strContent,uSize);
          aDevice.close();
          aSource.uCount=adecc::domain::CountLines(aSource.strContent);
+         }
          });
       std::vector<std::size_t> vecOffsets(vecSources.size()+1);
       for(std::size_t uI=0;uI<vecSources.size();++uI) vecOffsets[uI+1]=vecOffsets[uI]+vecSources[uI].uCount;
@@ -319,11 +326,15 @@ inline void WriteDirectoryFast(
       };
    oneapi::tbb::enumerable_thread_specific<Worker> aWorkers;
    aStart=clock_ty::now();
-   adecc::buildengine::ParallelIndices(positions.size(),[&](std::size_t uI) {
-      auto const& aGroup=positions[uI];
+   oneapi::tbb::parallel_for(oneapi::tbb::blocked_range<std::size_t>(0,positions.size(),COMPARE_FILE_GRAIN),
+      [&](auto const& aRange) {
       auto& aWorker=aWorkers.local();
       auto& strBuffer=aWorker.strBuffer;
+      for(std::size_t uI=aRange.begin();uI<aRange.end();++uI) {
+      auto const& aGroup=positions[uI];
+#if COMPARE_IO_DIAGNOSTICS
       auto aPhase=clock_ty::now();
+#endif
       strBuffer.clear();
       strBuffer.reserve(static_cast<std::size_t>(aGroup.last-aGroup.first)*70u);
       for(auto aIt=aGroup.first;aIt!=aGroup.last;++aIt) {
@@ -343,20 +354,29 @@ inline void WriteDirectoryFast(
          append_Double_to_String_short(strBuffer,aResult.second,3);
          strBuffer.append("\r\n");
          }
+#if COMPARE_IO_DIAGNOSTICS
       auto aNow=clock_ty::now();
       aWorker.aSerialize+=aNow-aPhase;
       aPhase=aNow;
+#endif
       adecc::buildengine::OpenBinarySink(aWorker.aDevice,aGroup.file);
+#if COMPARE_IO_DIAGNOSTICS
       aNow=clock_ty::now();
       aWorker.aOpen+=aNow-aPhase;
       aPhase=aNow;
+#endif
       adecc::buildengine::WriteExactBytes(aWorker.aDevice,strBuffer);
+#if COMPARE_IO_DIAGNOSTICS
       aNow=clock_ty::now();
       aWorker.aWrite+=aNow-aPhase;
       aPhase=aNow;
+#endif
       aWorker.aDevice.close();
+#if COMPARE_IO_DIAGNOSTICS
       aWorker.aClose+=clock_ty::now()-aPhase;
+#endif
       aWorker.uBytes+=strBuffer.size();
+      }
       });
    aStats.aOutput=clock_ty::now()-aStart;
    for(auto const& aWorker:aWorkers) {
