@@ -3,6 +3,9 @@
 
 #include "MyProcess.h"
 #include "MyCheck.h"
+#if defined(COMPARE_USE_BLOCK_READER)
+#include "ReadBlocks.h"
+#endif
 
 
 void Rechentest(fs::path const& directory, int iCount) {
@@ -50,7 +53,13 @@ void Rechentest(fs::path const& directory, int iCount) {
                },
          empty_size },
       { "read file"s, "read file \""s + strFilename + "\""s, "datasets read from file"s,
+#if defined(COMPARE_USE_BLOCK_READER)
+            [&vData, &filename]() {
+               compare_blocks::ReadBlocks(vData, filename, COMPARE_BLOCK_BYTES);
+               },
+#else
             std::bind(Reading<double>, std::ref(vData), std::cref(filename)),
+#endif
             addresses_size
       },
                   // -----------------------------------------------------------------------------
@@ -122,7 +131,11 @@ void Rechentest(fs::path const& directory, int iCount) {
    };
 
    TTestData<double> test;
+#if defined(COMPARE_USE_BLOCK_READER)
+   test.strTest = std::format("comparisons test (block reader, {} bytes)", COMPARE_BLOCK_BYTES);
+#else
    test.strTest = "comparisons test"s;
+#endif
    test.strDescription = "read and write cadastre data with geographic coordinates and geodetic calculations"s;
    for (int i = 0; auto const& test_func : test_funcs) {
       test.captions_short.emplace_back(std::get<0>(test_func));
@@ -136,8 +149,13 @@ void Rechentest(fs::path const& directory, int iCount) {
    test.prec = time_prec;
    test.start_time = std::chrono::system_clock::now();
    std::string strTimeStamp = get_current_timestamp(test.start_time);
-   test.strProtocol = directory / ("protokoll"s + strTimeStamp + ".csv"s);
-   test.strOverview = directory / ("overview"s + strTimeStamp + ".txt"s);
+#if defined(COMPARE_USE_BLOCK_READER)
+   auto const strPrefix = std::format("blocks_{}_", COMPARE_BLOCK_BYTES);
+#else
+   auto const strPrefix = ""s;
+#endif
+   test.strProtocol = directory / ("protokoll"s + strPrefix + strTimeStamp + ".csv"s);
+   test.strOverview = directory / ("overview"s + strPrefix + strTimeStamp + ".txt"s);
 
 
    WriteStart<double>(std::cout, test);

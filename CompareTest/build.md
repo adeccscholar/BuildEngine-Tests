@@ -42,3 +42,25 @@ cmake --install ../build/Test/CompareTest/Release/cmake
 The initial timings are single observations, with a warmed filesystem cache
 after a preflight read. No speedup is claimed before measurement. The test
 keeps both result vectors alive for exact equality checking.
+
+## Full workflow comparison
+
+The original compare-test remains the baseline. compare-test-blocks builds the
+same Test.cpp and MyProcess.cpp workflow, changing only the first Reading call.
+Both use the same reference directory E:\Test_Reference, calculation, sorting,
+file output, directory write/read, partitioning and final output checks.
+Run sequentially on the same working directory (not the reference directory);
+the workflow deletes and recreates its usual generated output files/directories.
+
+```bat
+cmake --build ../build/Test/CompareTest/Release/cmake --parallel 4
+cmake --install ../build/Test/CompareTest/Release/cmake
+..\build\Test\CompareTest\Release\compare-test.exe 5 E:\Test
+..\build\Test\CompareTest\Release\compare-test-blocks.exe 5 E:\Test
+```
+
+The candidate uses 1 MiB blocks by default. Change the CMake cache setting
+COMPARE_BLOCK_BYTES to test other sizes. Candidate protocol/overview filenames
+include blocks_<size>_ so the historical files are distinguishable.
+The legacy workflow's timing and checking semantics are retained. The isolated
+compare-read-blocks executable remains available.

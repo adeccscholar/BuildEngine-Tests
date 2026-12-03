@@ -49,3 +49,16 @@ if(COMPARE_BUILD_READ_BLOCKS)
     add_test(NAME CompareReadBlocksVerify COMMAND "$<TARGET_FILE:compare-read-blocks>" --verify)
   endif()
 endif()
+
+# Full historical workflow, changing only the first input reader.
+set(COMPARE_BLOCK_BYTES "1048576" CACHE STRING "Full-workflow reader block size in bytes")
+if(COMPARE_BUILD_READ_BLOCKS)
+  if(NOT COMPARE_BLOCK_BYTES MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "COMPARE_BLOCK_BYTES must be a positive integer")
+  endif()
+  add_compare_executable(compare-test-blocks Test.cpp)
+  target_compile_definitions(compare-test-blocks PRIVATE
+    CHRONO_WORK_AROUND CHRONO_MISSED_ZONEDB
+    COMPARE_USE_BLOCK_READER COMPARE_BLOCK_BYTES=${COMPARE_BLOCK_BYTES})
+  adecc_test_use_core(compare-test-blocks core)
+endif()
