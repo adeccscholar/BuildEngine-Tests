@@ -14,31 +14,33 @@
 
 namespace {
    using namespace aoc::farm;
+   /** \brief Analyze owned or borrowed program bytes and build a bounded preview. */
+   Snapshot AnalyzeProgram(std::string_view svText,std::string strSource) {
+      auto const svProgram=Trim(svText);
+      auto [aResult,flMs]=aoc::Measure([&]{return Solve(svProgram);});
+      Snapshot aSnapshot;
+      aSnapshot.aResult=aResult;
+      aSnapshot.flMs=flMs;
+      aSnapshot.strSource=std::move(strSource);
+      auto const uPreview=std::min<std::size_t>(96,svProgram.size());
+      aSnapshot.vecPreview.reserve(uPreview);
+      std::uint64_t uPosition=0;
+      unsigned uPrevious=0;
+      for(char ch:svProgram.substr(0,uPreview)) {
+         unsigned const uNext=arrDecode[static_cast<unsigned char>(ch)];
+         auto const uTarget=uPosition+Distance(uPrevious,uNext);
+         aSnapshot.vecPreview.push_back({uPosition,uTarget,uNext});
+         uPosition=uTarget;
+         uPrevious=uNext;
+         }
+      return aSnapshot;
+      }
+
    Snapshot Analyze(std::string strPath) {
-      auto Calculate=[&](std::string_view svText) -> Snapshot {
-         auto const svProgram=Trim(svText);
-         auto [aResult,flMs]=aoc::Measure([&]{return Solve(svProgram);});
-         Snapshot aSnapshot;
-         aSnapshot.aResult=aResult;
-         aSnapshot.flMs=flMs;
-         aSnapshot.strSource=strPath.empty()?"Independent synthetic route":strPath;
-         auto const uPreview=std::min<std::size_t>(96,svProgram.size());
-         aSnapshot.vecPreview.reserve(uPreview);
-         std::uint64_t uPosition=0;
-         unsigned uPrevious=0;
-         for(char ch:svProgram.substr(0,uPreview)) {
-            unsigned const uNext=arrDecode[static_cast<unsigned char>(ch)];
-            auto const uTarget=uPosition+Distance(uPrevious,uNext);
-            aSnapshot.vecPreview.push_back({uPosition,uTarget,uNext});
-            uPosition=uTarget;
-            uPrevious=uNext;
-            }
-         return aSnapshot;
-         };
-      if(strPath.empty()) return Calculate(svFixture);
+      if(strPath.empty()) return AnalyzeProgram(svFixture,"Independent synthetic route");
       std::u8string const strUtf8(strPath.begin(),strPath.end());
       aoc::Input aInput{std::filesystem::path{strUtf8}};
-      return Calculate(aInput.Buffer());
+      return AnalyzeProgram(aInput.Buffer(),std::move(strPath));
       }
 
    void Require(bool bCondition) {
@@ -71,14 +73,43 @@ namespace {
       auto aEpoch=std::chrono::steady_clock::now();
       auto aPrevious=aEpoch;
       double flPlayback=0;
+      ProgramEditor aEditor;
+      aEditor.strProgram=svFixture;
+      aEditor.uCursor=aEditor.strProgram.size();
+      SDL_StopTextInput();
       bool bPaused=false;
-      auto Start=[&](std::string strPath) {
+      auto BeginJob=[&](auto aFunction) {
          if(aJob.valid()) return;
          optSnapshot.reset();
          flPlayback=0;
          bPaused=false;
          strStatus="ANALYZING";
-         aJob=std::async(std::launch::async,[strPath=std::move(strPath)]{return Analyze(strPath);});
+         aJob=std::async(std::launch::async,std::move(aFunction));
+         };
+      auto Start=[&](std::string strPath) {
+         BeginJob([strPath=std::move(strPath)]{return Analyze(strPath);});
+         };
+      auto Edit=[&](bool bActive) {
+         aEditor.bActive=bActive;
+         aEditor.bSelectAll=false;
+         aEditor.strError.clear();
+         if(bActive) SDL_StartTextInput();
+         else SDL_StopTextInput();
+         };
+      auto Execute=[&] {
+         if(aJob.valid()) {
+            aEditor.strError="WAIT FOR CURRENT CALCULATION";
+            return;
+            }
+         auto const svText=Trim(aEditor.strProgram);
+         if(!std::ranges::all_of(svText,[](unsigned char ch){return arrDecode[ch]<6;})) {
+            aEditor.strError="ONLY R O Y G B V ARE VALID";
+            return;
+            }
+         Edit(false);
+         BeginJob([strProgram=std::string(svText)] {
+            return AnalyzeProgram(strProgram,"Manual program");
+            });
          };
       Start(iArgc>1?pszArgv[1]:"");
       bool bRunning=true,bFullscreen=false;
@@ -86,11 +117,57 @@ namespace {
          SDL_Event aEvent{};
          while(SDL_PollEvent(&aEvent)) {
             if(aEvent.type==SDL_QUIT) bRunning=false;
+            if(aEvent.type==SDL_MOUSEBUTTONDOWN && aEvent.button.button==SDL_BUTTON_LEFT) {
+               float flX=0,flY=0;
+               SDL_RenderWindowToLogical(pRenderer.get(),aEvent.button.x,aEvent.button.y,&flX,&flY);
+               if(flY>=151 && flY<=191) {
+                  if(flX>=36 && flX<1036) Edit(true);
+                  else if(flX>=1048 && flX<=1244) Execute();
+                  }
+               }
+            if(aEditor.bActive && aEvent.type==SDL_TEXTINPUT) {
+               if(!(SDL_GetModState()&KMOD_CTRL)) aEditor.Insert(aEvent.text.text);
+               continue;
+               }
             if(aEvent.type==SDL_DROPFILE) {
                std::unique_ptr<char,decltype(&SDL_free)> pFile(aEvent.drop.file,SDL_free);
-               if(pFile) Start(pFile.get());
+               if(pFile) {Edit(false);Start(pFile.get());}
                }
-            if(aEvent.type!=SDL_KEYDOWN || aEvent.key.repeat) continue;
+            if(aEvent.type!=SDL_KEYDOWN) continue;
+            if(aEditor.bActive && aEvent.key.keysym.sym!=SDLK_F11 && aEvent.key.keysym.sym!=SDLK_F1) {
+               auto const bCtrl=(aEvent.key.keysym.mod&KMOD_CTRL)!=0;
+               switch(aEvent.key.keysym.sym) {
+               case SDLK_e:Edit(true);break;
+                  case SDLK_ESCAPE:Edit(false);break;
+                  case SDLK_RETURN:case SDLK_KP_ENTER:if(!aEvent.key.repeat) Execute();break;
+                  case SDLK_LEFT:if(aEditor.bSelectAll) aEditor.uCursor=0;else if(aEditor.uCursor) --aEditor.uCursor;aEditor.bSelectAll=false;break;
+                  case SDLK_RIGHT:if(aEditor.bSelectAll) aEditor.uCursor=aEditor.strProgram.size();else if(aEditor.uCursor<aEditor.strProgram.size()) ++aEditor.uCursor;aEditor.bSelectAll=false;break;
+                  case SDLK_HOME:aEditor.uCursor=0;aEditor.bSelectAll=false;break;
+                  case SDLK_END:aEditor.uCursor=aEditor.strProgram.size();aEditor.bSelectAll=false;break;
+                  case SDLK_BACKSPACE:
+                     if(aEditor.bSelectAll) aEditor.Clear();
+                     else if(aEditor.uCursor) aEditor.strProgram.erase(--aEditor.uCursor,1);
+                     aEditor.strError.clear();
+                     break;
+                  case SDLK_DELETE:
+                     if(aEditor.bSelectAll) aEditor.Clear();
+                     else if(aEditor.uCursor<aEditor.strProgram.size()) aEditor.strProgram.erase(aEditor.uCursor,1);
+                     aEditor.strError.clear();
+                     break;
+                  case SDLK_a:
+                     if(bCtrl) aEditor.bSelectAll=true;
+                     break;
+                  case SDLK_v:
+                     if(bCtrl) {
+                        std::unique_ptr<char,decltype(&SDL_free)> pText(SDL_GetClipboardText(),SDL_free);
+                        if(pText) aEditor.Insert(Trim(pText));
+                        }
+                     break;
+                  default:break;
+                  }
+               continue;
+               }
+            if(aEvent.key.repeat) continue;
             switch(aEvent.key.keysym.sym) {
                case SDLK_ESCAPE:bRunning=false;break;
                case SDLK_t:Start("AoC2026/Data/Test/Day2.dat");break;
@@ -106,7 +183,7 @@ namespace {
                   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Winter Field Runner",
                      "BuildEngine / adecc Scholar\nSDL2 + Skia + C++23\n"
                      "T: local test / W: local work / S: demo / R: replay / Space: pause\n"
-                     "Drop a local input file. C: copy answer. F11: fullscreen.",pWindow.get());
+                     "E: edit program / Enter: run / Ctrl+V: paste / Ctrl+A: select all\nDrop a local input file. C: copy answer. F11: fullscreen.",pWindow.get());
                   break;
                case SDLK_c:
                   if(optSnapshot) SDL_SetClipboardText(std::format("{}",optSnapshot->aResult.uDistance).c_str());
@@ -126,9 +203,10 @@ namespace {
          auto const aNow=std::chrono::steady_clock::now();
          double const flDelta=std::chrono::duration<double>(aNow-aPrevious).count();
          aPrevious=aNow;
-         if(optSnapshot && !bPaused) flPlayback=std::min(static_cast<double>(optSnapshot->vecPreview.size()),flPlayback+std::min(flDelta,0.1)*3.0);
+         if(optSnapshot && !bPaused && !aEditor.bActive) flPlayback=std::min(static_cast<double>(optSnapshot->vecPreview.size()),flPlayback+std::min(flDelta,0.1)*3.0);
          float const flTime=std::chrono::duration<float>(aNow-aEpoch).count();
          Draw(*spSurface->getCanvas(),optSnapshot?&*optSnapshot:nullptr,strStatus,flTime,flPlayback,bPaused);
+         DrawEditor(*spSurface->getCanvas(),aEditor,aJob.valid(),flTime);
          SkPixmap aPixels;
          if(!spSurface->peekPixels(&aPixels)) throw std::runtime_error("Skia pixel access failed");
          Require(SDL_UpdateTexture(pTexture.get(),nullptr,aPixels.addr(),static_cast<int>(aPixels.rowBytes()))==0);

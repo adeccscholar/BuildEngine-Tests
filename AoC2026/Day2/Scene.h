@@ -23,6 +23,52 @@ namespace aoc::farm {
    inline constexpr std::array<std::string_view,6> arrNames{
       "RED","ORANGE","YELLOW","GREEN","BLUE","VIOLET"};
 
+   /** \brief Local editable ASCII program, never persisted or logged. */
+   struct ProgramEditor {
+      std::string strProgram,strError;
+      std::size_t uCursor{};
+      bool bActive{},bSelectAll{};
+      void Clear() {
+         strProgram.clear();
+         uCursor=0;
+         bSelectAll=false;
+         }
+      void Insert(std::string_view svText) {
+         if(!std::ranges::all_of(svText,[](unsigned char ch){return arrDecode[ch]<6;})) {
+            strError="ONLY LOWERCASE R O Y G B V ARE VALID";
+            return;
+            }
+         if(bSelectAll) Clear();
+         strProgram.insert(uCursor,svText);
+         uCursor+=svText.size();
+         strError.clear();
+         }
+      };
+
+   /** \brief Draw a bounded view of the editor and its run button. */
+   inline void DrawEditor(SkCanvas& aCanvas,ProgramEditor const& aEditor,bool bBusy,float flTime) {
+      Rect(aCanvas,36,151,1000,40,aEditor.bActive?0xff6090ac:0xff38566a,7);
+      Rect(aCanvas,38,153,996,36,0xff0c2234,6);
+      constexpr std::size_t uVisible=68;
+      auto const uOffset=aEditor.uCursor>=uVisible?aEditor.uCursor-uVisible+1:0;
+      std::string_view const svVisible=std::string_view(aEditor.strProgram).substr(uOffset,uVisible);
+      if(aEditor.bSelectAll) Rect(aCanvas,48,158,static_cast<float>(svVisible.size())*14.4F,25,0xff355e85,3);
+      if(svVisible.empty()) Text(aCanvas,"ENTER PROGRAM HERE",48,162,2.4F,uIce,980);
+      else {
+         for(std::size_t uI=0;uI<svVisible.size();++uI) {
+            unsigned const uColor=arrDecode[static_cast<unsigned char>(svVisible[uI])];
+            Text(aCanvas,svVisible.substr(uI,1),48+static_cast<float>(uI)*14.4F,162,2.4F,arrColors[uColor],14.4F);
+            }
+         }
+      if(aEditor.bActive && !aEditor.bSelectAll && std::fmod(flTime,1.0F)<0.6F)
+         Rect(aCanvas,48+static_cast<float>(aEditor.uCursor-uOffset)*14.4F,158,2,25,uWhite);
+      Rect(aCanvas,1048,151,196,40,bBusy?0xff45515c:0xff216653,7);
+      Text(aCanvas,bBusy?"BUSY":"RUN / ENTER",1062,162,2.6F,uWhite,170);
+      Rect(aCanvas,36,196,760,28,0xd90c2234,4);
+      Text(aCanvas,aEditor.strError.empty()?std::format("PROGRAM {} CHARACTERS / CTRL V PASTE / CTRL A SELECT ALL",aEditor.strProgram.size()):aEditor.strError,
+         45,203,2.1F,aEditor.strError.empty()?uIce:0xffffa34e,740);
+      }
+
    /** \brief Draw a snow-covered pine, independent of the route model. */
    inline void Pine(SkCanvas& aCanvas,float flX,float flY,float flScale) {
       Rect(aCanvas,flX-8*flScale,flY+95*flScale,16*flScale,35*flScale,0xff795941);
@@ -59,8 +105,8 @@ namespace aoc::farm {
             std::fmod(i*67.3F+flTime*(12+i%13),350.0F),1.0F+i%3*0.5F,0xa0eafaff);
       Text(aCanvas,"WINTER FIELD RUNNER",34,25,5.4F,uGold,900);
       Text(aCanvas,"BUILDENGINE / DAY 02",36,77,2.8F,uIce);
-      Text(aCanvas,"T TEST / W WORK / S DEMO / SPACE PAUSE / R REPLAY / F11 FULLSCREEN",36,110,2.2F,uWhite,1190);
-      Text(aCanvas,svStatus,36,140,2.4F,uIce,760);
+      Text(aCanvas,"E EDIT / T TEST / W WORK / S DEMO / SPACE PAUSE / R REPLAY / F11 FULLSCREEN",36,110,2.2F,uWhite,1190);
+      Text(aCanvas,svStatus,36,132,2.1F,uIce,760);
       if(!pSnapshot) return;
       auto const& aResult=pSnapshot->aResult;
       auto const& vecMoves=pSnapshot->vecPreview;

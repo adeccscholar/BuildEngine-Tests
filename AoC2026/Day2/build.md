@@ -42,3 +42,16 @@ The headless verification checks all 36 transitions and all 1296 four-letter
 programs against an independent step-by-step simulation, plus malformed input,
 empty input and trimming. Native BCC64X build, DLL staging and visual
 acceptance remain pending.
+
+## Manual program entry
+
+Click the program field or press E, type the lowercase color sequence, and
+press Enter or click Run. Ctrl+V pastes a sequence (outer ASCII whitespace is
+trimmed); Ctrl+A selects all. Backspace/Delete and arrow/Home/End keys edit
+at the cursor. Escape leaves edit mode. Invalid characters are rejected with
+an on-screen diagnostic, without silently changing the sequence. The initial
+editor contains the independent demo program; file loading remains separate.
+The exact program length is displayed and only the visible editor segment is
+rendered. Manual input is copied into the worker job and never persisted.
+The solver and its measured interval remain unchanged. Native editor and
+clipboard behavior still require Windows verification.
