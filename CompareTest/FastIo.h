@@ -9,7 +9,9 @@
 #include <file_range.h>
 #include <numeric>
 #include <adecc/cpp_domain/text_format.h>
-#include <oneapi/tbb/enumerable_thread_specific.h>
+#include <oneapi/tbb/parallel_pipeline.h>
+#include <oneapi/tbb/info.h>
+#include <memory>
 #include <span>
 
 namespace compare_fast {
@@ -98,7 +100,6 @@ namespace compare_fast {
                vecDistricts.push_back({aDistrict.path(),aCity.path().stem().string(),
                   aUnit.path().stem().string(),aDistrict.path().stem().string()});
       std::vector<std::vector<Source>> vecGroups(vecDistricts.size());
-      FilesystemArena().execute([&] {
       adecc::buildengine::ParallelIndices(vecDistricts.size(),[&](std::size_t uI) {
          auto const& aDistrict=vecDistricts[uI];
          auto& vecGroup=vecGroups[uI];
@@ -106,14 +107,12 @@ namespace compare_fast {
             vecGroup.push_back({aFile.path(),aDistrict.strCity,aDistrict.strUnit,
                aDistrict.strDistrict,aFile.path().stem().string(),{},0});
          });
-      });
       std::size_t uFiles=0;
       for(auto const& vecGroup:vecGroups) uFiles+=vecGroup.size();
       std::vector<Source> vecSources;
       vecSources.reserve(uFiles);
       for(auto& vecGroup:vecGroups)
          for(auto& aSource:vecGroup) vecSources.push_back(std::move(aSource));
-      FilesystemArena().execute([&] {
       adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
          auto& aSource=vecSources[uI];
          auto const uSize=bfs::file_size(aSource.aPath);
@@ -123,10 +122,7 @@ namespace compare_fast {
          aFile.exceptions(std::ios::failbit|std::ios::badbit);
          aSource.strContent.resize(static_cast<std::size_t>(uSize));
          if(uSize) aFile.read(aSource.strContent.data(),static_cast<std::streamsize>(uSize));
-         });
-      });
-      adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
-         vecSources[uI].uCount=adecc::domain::CountLines(vecSources[uI].strContent);
+         aSource.uCount=adecc::domain::CountLines(aSource.strContent);
          });
       std::vector<std::size_t> vecOffsets(vecSources.size()+1);
       for(std::size_t uI=0;uI<vecSources.size();++uI) vecOffsets[uI+1]=vecOffsets[uI]+vecSources[uI].uCount;
@@ -166,8 +162,7 @@ template <typename ty>
 inline void WriteDirectoryFast(
    fs::path const& strPath,
    data_vector<ty>& vData) {
-   using index_ty=std::size_t;
-   using iterator_ty=std::vector<index_ty>::const_iterator;
+   using iterator_ty=typename data_vector<ty>::const_iterator;
 
    struct directory_group {
       iterator_ty first;
@@ -207,12 +202,7 @@ inline void WriteDirectoryFast(
       };
 
    if(vData.empty()) return;
-   std::vector<index_ty> vecIndices(vData.size());
-   std::iota(vecIndices.begin(),vecIndices.end(),index_ty{0});
-   oneapi::tbb::parallel_sort(vecIndices.begin(),vecIndices.end(),
-      [&](index_ty uLeft,index_ty uRight) {
-         return compare(vData[uLeft],vData[uRight]);
-         });
+   oneapi::tbb::parallel_sort(vData.begin(),vData.end(),compare);
 
    std::vector<directory_group> positions;
 
@@ -230,8 +220,8 @@ inline void WriteDirectoryFast(
       oneapi::tbb::blocked_range<std::size_t>(1u, vData.size(), 2048u),
       [&](auto const& range) {
          for (std::size_t i = range.begin(); i != range.end(); ++i) {
-            auto const& left = vData[vecIndices[i - 1u]].first;
-            auto const& right = vData[vecIndices[i]].first;
+            auto const& left = vData[i - 1u].first;
+            auto const& right = vData[i].first;
             boundaries[i] = static_cast<unsigned char>(
                left.Street() != right.Street()
                || left.District() != right.District()
@@ -241,7 +231,7 @@ inline void WriteDirectoryFast(
          });
 
    auto const emitGroup = [&](iterator_ty first, iterator_ty last) {
-      auto const& address = vData[*first].first;
+      auto const& address = first->first;
       if(!pPrevious || pPrevious->City()!=address.City() ||
          pPrevious->UrbanUnit()!=address.UrbanUnit() ||
          pPrevious->District()!=address.District()) {
@@ -256,12 +246,12 @@ inline void WriteDirectoryFast(
       std::size_t first = 0u;
       for (std::size_t i = 1u; i < boundaries.size(); ++i) {
          if (boundaries[i] != 0u) {
-            emitGroup(vecIndices.cbegin() + static_cast<std::ptrdiff_t>(first),
-                      vecIndices.cbegin() + static_cast<std::ptrdiff_t>(i));
+            emitGroup(vData.cbegin() + static_cast<std::ptrdiff_t>(first),
+                      vData.cbegin() + static_cast<std::ptrdiff_t>(i));
             first = i;
             }
          }
-      emitGroup(vecIndices.cbegin() + static_cast<std::ptrdiff_t>(first), vecIndices.cend());
+      emitGroup(vData.cbegin() + static_cast<std::ptrdiff_t>(first), vData.cend());
       }
 
    if (positions.empty()) {
@@ -289,45 +279,61 @@ inline void WriteDirectoryFast(
       bfs::create_directory(vecDirectories[uI]);
       });
    });
-   // Serialize on CPU workers; keep only file operations inside the bounded I/O arena.
-   // Bounded batches avoid materializing the entire directory output in memory.
-   constexpr std::size_t uBatchSize=256;
-   std::vector<std::string> vecBuffers(std::min(uBatchSize,positions.size()));
-   for(std::size_t uBase=0;uBase<positions.size();uBase+=uBatchSize) {
-   auto const uBatch=std::min(uBatchSize,positions.size()-uBase);
-   adecc::buildengine::ParallelIndices(uBatch,[&](std::size_t uI) {
-      auto const& aGroup=positions[uBase+uI];
-      auto& strBuffer=vecBuffers[uI];
-      strBuffer.clear();
-      strBuffer.reserve(static_cast<std::size_t>(aGroup.last-aGroup.first)*70u);
-      for(auto aIt=aGroup.first;aIt!=aGroup.last;++aIt) {
-         auto const& [aAddress,aResult]=vData[*aIt];
-         strBuffer.append(aAddress.StreetNumber());
-         strBuffer.push_back(';');
-         strBuffer.append(aAddress.ZipCode());
-         strBuffer.push_back(';');
-         strBuffer.append(aAddress.UrbanUnitOld());
-         strBuffer.push_back(';');
-         append_Double_to_String_short(strBuffer,aAddress.Latitude(),9);
-         strBuffer.push_back(';');
-         append_Double_to_String_short(strBuffer,aAddress.Longitude(),9);
-         strBuffer.push_back(';');
-         append_Double_to_String_short(strBuffer,aResult.first,3);
-         strBuffer.push_back(';');
-         append_Double_to_String_short(strBuffer,aResult.second,3);
-         strBuffer.append("\r\n");
-         }
-      });
-   FilesystemArena().execute([&] {
-   adecc::buildengine::ParallelIndices(uBatch,[&](std::size_t uI) {
-      auto const& strBuffer=vecBuffers[uI];
-      std::ofstream aFile(ToStandardPath(positions[uBase+uI].file),std::ios::binary);
-      aFile.exceptions(std::ios::failbit|std::ios::badbit);
-      aFile.write(strBuffer.data(),static_cast<std::streamsize>(strBuffer.size()));
-      aFile.close();
-      });
-   });
-   }
+   // A bounded, continuous pipeline: no batch barriers and no separate
+   // I/O arena for file writes. Every token owns one independent file buffer.
+   struct Output {
+      std::size_t uIndex{};
+      std::string strContent;
+      };
+   std::size_t uNext=0;
+   auto const uConcurrency=static_cast<std::size_t>(
+      std::max(1,oneapi::tbb::info::default_concurrency()));
+   auto const uTokens=std::min(positions.size(),uConcurrency*4u);
+   oneapi::tbb::parallel_pipeline(uTokens,
+      oneapi::tbb::make_filter<void,std::size_t>(
+         oneapi::tbb::filter_mode::serial_in_order,
+         [&](oneapi::tbb::flow_control& aControl) -> std::size_t {
+            if(uNext==positions.size()) {
+               aControl.stop();
+               return 0;
+               }
+            return uNext++;
+            }) &
+      oneapi::tbb::make_filter<std::size_t,Output>(
+         oneapi::tbb::filter_mode::parallel,
+         [&](std::size_t uI) -> Output {
+            auto const& aGroup=positions[uI];
+            Output aOutput{uI,{}};
+            auto& strBuffer=aOutput.strContent;
+            strBuffer.reserve(static_cast<std::size_t>(aGroup.last-aGroup.first)*70u);
+            for(auto aIt=aGroup.first;aIt!=aGroup.last;++aIt) {
+               auto const& [aAddress,aResult]=*aIt;
+               strBuffer.append(aAddress.StreetNumber());
+               strBuffer.push_back(';');
+               strBuffer.append(aAddress.ZipCode());
+               strBuffer.push_back(';');
+               strBuffer.append(aAddress.UrbanUnitOld());
+               strBuffer.push_back(';');
+               append_Double_to_String_short(strBuffer,aAddress.Latitude(),9);
+               strBuffer.push_back(';');
+               append_Double_to_String_short(strBuffer,aAddress.Longitude(),9);
+               strBuffer.push_back(';');
+               append_Double_to_String_short(strBuffer,aResult.first,3);
+               strBuffer.push_back(';');
+               append_Double_to_String_short(strBuffer,aResult.second,3);
+               strBuffer.append("\r\n");
+               }
+                  return aOutput;
+            }) &
+      oneapi::tbb::make_filter<Output,void>(
+         oneapi::tbb::filter_mode::parallel,
+         [&](Output aOutput) {
+            auto const& strBuffer=aOutput.strContent;
+            std::ofstream aFile(ToStandardPath(positions[aOutput.uIndex].file),std::ios::binary);
+            aFile.exceptions(std::ios::failbit|std::ios::badbit);
+            aFile.write(strBuffer.data(),static_cast<std::streamsize>(strBuffer.size()));
+            aFile.close();
+            }));
    }
 
    /// \brief Check exact bytes, file sets, and subdirectory sets.

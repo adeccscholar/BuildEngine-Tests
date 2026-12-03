@@ -110,3 +110,14 @@ index vector rather than moving address records. Text is serialized in bounded
 batches of 256 files, then written by the I/O arena. Original output formats,
 strict reference comparison, operation order and cooldowns are unchanged.
 Statistics use boostfs_. Native BCC64X execution pending.
+
+## Continuous Boost.Filesystem pipeline
+
+Retains Boost.Filesystem and the bounded deletion and directory creation arena.
+Street-file discovery, reading and counting use the unrestricted oneTBB scheduler;
+line counts are computed in the same task as the read. The second sort again
+moves address records directly. Output uses parallel_pipeline with at most four
+live tokens per default concurrency slot, bounded by file count. Formatting and
+independent binary writes overlap without batch barriers. Full report mapping,
+byte-exact checks, CP1252/CRLF and cooldowns are unchanged. Statistics use boostpipe_.
+Native BCC64X execution pending.

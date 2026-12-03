@@ -52,7 +52,7 @@ endif()
 
 # Full historical workflow with optimized input, output and directory operations.
 set(COMPARE_BLOCK_BYTES "1048576" CACHE STRING "Full-workflow reader block size in bytes")
-set(COMPARE_FILESYSTEM_CONCURRENCY "8" CACHE STRING "Maximum concurrent filesystem tasks")
+set(COMPARE_FILESYSTEM_CONCURRENCY "8" CACHE STRING "Maximum concurrent deletion and directory creation tasks")
 if(COMPARE_BUILD_READ_BLOCKS)
   if(NOT COMPARE_BLOCK_BYTES MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "COMPARE_BLOCK_BYTES must be a positive integer")
