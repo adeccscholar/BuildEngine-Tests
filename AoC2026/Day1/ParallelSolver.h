@@ -8,10 +8,13 @@
 #include <tuple>
 #include <utility>
 #include <oneapi/tbb/parallel_sort.h>
+#include <oneapi/tbb/parallel_for.h>
+#include <oneapi/tbb/enumerable_thread_specific.h>
 
 namespace aoc::day1 {
    /// \brief Aggregate independent blocks with flat hash tables and oneTBB.
-   inline Result SolveParallel(std::span<std::string_view const> aLines) {
+   template<bool Full=true>
+   std::conditional_t<Full,Result,TopResult> SolveParallel(std::span<std::string_view const> aLines) {
       using Map = boost::unordered_flat_map<ContainerId,Frequency>;
       auto mpCounts = oneapi::tbb::parallel_reduce(
          oneapi::tbb::blocked_range<std::size_t>(0,aLines.size(),16384),Map{},
@@ -24,7 +27,7 @@ namespace aoc::day1 {
             for(auto const& [uId,uCount]:mpRight) mpLeft[uId]+=uCount;
             return mpLeft;
             });
-      return Finish(mpCounts);
+      return Finish<Full>(mpCounts);
       }
 
    /// \brief Define the typed record at the text-to-domain boundary.
@@ -46,7 +49,8 @@ namespace aoc::day1 {
    /// \param uBlockBytes Approximate byte block size.
    /// \returns Exact frequency ranking and checked product.
    /// \throw std::exception Invalid input, allocation failure or arithmetic overflow.
-   inline Result SolveBlocks(std::string_view svText,std::size_t uBlockBytes=1024u*1024u) {
+   template<bool Full=true>
+   std::conditional_t<Full,Result,TopResult> SolveBlocks(std::string_view svText,std::size_t uBlockBytes=1024u*1024u) {
       using Map = boost::unordered_flat_map<ContainerId,Frequency>;
       auto const vecBlocks=adecc::domain::PartitionLines(svText,uBlockBytes);
       auto mpCounts=oneapi::tbb::parallel_reduce(
@@ -64,6 +68,149 @@ namespace aoc::day1 {
             for(auto const& [uId,uCount]:mpRight) mpLeft[uId]+=uCount;
             return mpLeft;
             });
-      return Finish(mpCounts);
+      return Finish<Full>(mpCounts);
       }
+
+   using FlatCounts=boost::unordered_flat_map<ContainerId,Frequency>;
+
+   /** \brief Materialize line views only for indexed algorithms. */
+   inline std::vector<std::string_view> MakeLines(std::string_view svText) {
+      std::vector<std::string_view> vecLines;
+      adecc::domain::ForEachLine(svText,[&](std::string_view svLine) {
+         vecLines.push_back(svLine);
+         });
+      return vecLines;
+      }
+
+   /** \brief Sequential direct aggregation with a selectable map. */
+   template<bool Full,class Map>
+   std::conditional_t<Full,Result,TopResult> SolveDirect(std::string_view svText) {
+      Map mpCounts;
+      adecc::domain::ForEachLine(svText,[&](std::string_view svLine) {
+         auto const [uId]=ParseRecord(svLine);
+         ++mpCounts[uId];
+         });
+      return Finish<Full>(mpCounts);
+      }
+
+   /** \brief Accumulate worker-local maps, then merge exact counts. */
+   template<bool Full=true>
+   std::conditional_t<Full,Result,TopResult> SolveThreadLocal(std::string_view svText,
+      std::size_t uBlockBytes=1024u*1024u) {
+      auto const vecBlocks=adecc::domain::PartitionLines(svText,uBlockBytes);
+      oneapi::tbb::enumerable_thread_specific<FlatCounts> aWorkers;
+      oneapi::tbb::parallel_for(oneapi::tbb::blocked_range<std::size_t>(0,vecBlocks.size(),1),
+         [&](auto const& aRange) {
+            auto& mpCounts=aWorkers.local();
+            for(auto uI=aRange.begin();uI<aRange.end();++uI)
+               adecc::domain::ForEachLine(vecBlocks[uI].svText,[&](std::string_view svLine) {
+                  auto const [uId]=ParseRecord(svLine);
+                  ++mpCounts[uId];
+                  });
+            });
+      FlatCounts mpCounts;
+      for(auto& mpLocal:aWorkers) {
+         if(mpCounts.size()<mpLocal.size()) mpCounts.swap(mpLocal);
+         for(auto const& [uId,uCount]:mpLocal) mpCounts[uId]+=uCount;
+         }
+      return Finish<Full>(mpCounts);
+      }
+
+   /**
+   \brief Direct histogram for bounded nonnegative IDs.
+   \details The fixed limit bounds memory at 8 MiB. On larger IDs the
+   algorithm switches to exact flat-map counting without re-parsing.
+   \param svText Complete input.
+   \returns Exact result, including sparse-domain fallback.
+   */
+   template<bool Full=true>
+   std::conditional_t<Full,Result,TopResult> SolveDense(std::string_view svText) {
+      constexpr std::size_t uLimit=1024u*1024u;
+      std::vector<Frequency> vecCounts;
+      FlatCounts mpSparse;
+      bool bSparse=false;
+      adecc::domain::ForEachLine(svText,[&](std::string_view svLine) {
+         auto const [uId]=ParseRecord(svLine);
+         if(!bSparse && uId>=uLimit) {
+            for(std::size_t uI=0;uI<vecCounts.size();++uI)
+               if(vecCounts[uI]) mpSparse.emplace(uI,vecCounts[uI]);
+            bSparse=true;
+            }
+         if(bSparse) ++mpSparse[uId];
+         else {
+            if(uId>=vecCounts.size()) {
+               auto const uRequired=static_cast<std::size_t>(uId)+1;
+               vecCounts.resize(std::min(uLimit,std::max(uRequired,vecCounts.size()*2)));
+               }
+            ++vecCounts[static_cast<std::size_t>(uId)];
+            }
+         });
+      if(bSparse) return Finish<Full>(mpSparse);
+      if constexpr(Full) {
+         Result aResult;
+         for(std::size_t uI=0;uI<vecCounts.size();++uI)
+            if(vecCounts[uI]) aResult.vecRanked.push_back({uI,vecCounts[uI]});
+         std::ranges::sort(aResult.vecRanked,Better);
+         aResult.uProduct=FinishTop(aResult.vecRanked).uProduct;
+         return aResult;
+         }
+      else {
+         TopFour aTop;
+         for(std::size_t uI=0;uI<vecCounts.size();++uI)
+            if(vecCounts[uI]) aTop.Add({uI,vecCounts[uI]});
+         return aTop.Get();
+         }
+      }
+
+   /** \brief Materialize IDs, parallel sort, then count equal runs. */
+   template<bool Full=true>
+   std::conditional_t<Full,Result,TopResult> SolveSorted(std::string_view svText) {
+      std::vector<ContainerId> vecIds;
+      adecc::domain::ForEachLine(svText,[&](std::string_view svLine) {
+         vecIds.push_back(Parse(svLine));
+         });
+      oneapi::tbb::parallel_sort(vecIds.begin(),vecIds.end());
+      Result aResult;
+      TopFour aTop;
+      for(std::size_t uI=0;uI<vecIds.size();) {
+         auto uEnd=uI+1;
+         while(uEnd<vecIds.size() && vecIds[uEnd]==vecIds[uI]) ++uEnd;
+         Entry const aEntry{vecIds[uI],static_cast<Frequency>(uEnd-uI)};
+         if constexpr(Full) aResult.vecRanked.push_back(aEntry);
+         else aTop.Add(aEntry);
+         uI=uEnd;
+         }
+      if constexpr(Full) {
+         std::ranges::sort(aResult.vecRanked,Better);
+         aResult.uProduct=FinishTop(aResult.vecRanked).uProduct;
+         return aResult;
+         }
+      else return aTop.Get();
+      }
+
+   enum class Strategy { StandardIndexed,StandardDirect,FlatSequential,
+      FlatIndexed,FlatBlocks,ThreadLocal,Dense,ParallelSort };
+
+   /** \brief Shared GUI and benchmark dispatch; strategy selected once per solve. */
+   template<bool Full=true>
+   std::conditional_t<Full,Result,TopResult> Solve(Strategy aStrategy,std::string_view svText,
+      std::size_t uBlockBytes=1024u*1024u) {
+      switch(aStrategy) {
+         case Strategy::StandardIndexed:return SolveStandard<Full>(MakeLines(svText));
+         case Strategy::StandardDirect:return SolveDirect<Full,Counts>(svText);
+         case Strategy::FlatSequential:return SolveDirect<Full,FlatCounts>(svText);
+         case Strategy::FlatIndexed:return SolveParallel<Full>(MakeLines(svText));
+         case Strategy::FlatBlocks:return SolveBlocks<Full>(svText,uBlockBytes);
+         case Strategy::ThreadLocal:return SolveThreadLocal<Full>(svText,uBlockBytes);
+         case Strategy::Dense:return SolveDense<Full>(svText);
+         case Strategy::ParallelSort:return SolveSorted<Full>(svText);
+         }
+      throw std::invalid_argument("Unknown strategy");
+      }
+
+   inline constexpr std::array<std::pair<Strategy,std::string_view>,8> arrStrategies{{
+      {Strategy::StandardIndexed,"StandardIndexed"},{Strategy::StandardDirect,"StandardDirect"},
+      {Strategy::FlatSequential,"FlatSequential"},{Strategy::FlatIndexed,"FlatIndexed"},
+      {Strategy::FlatBlocks,"FlatBlocks"},{Strategy::ThreadLocal,"ThreadLocal"},
+      {Strategy::Dense,"Dense"},{Strategy::ParallelSort,"ParallelSort"}}};
    }

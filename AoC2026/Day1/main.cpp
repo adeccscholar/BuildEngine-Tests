@@ -60,17 +60,9 @@ namespace {
 
    Run Calculate(std::string_view svText,std::size_t uRepeats=1) {
       if(!uRepeats) throw std::invalid_argument("Zero repetitions");
-      // The reference and indexed solver include line-index construction.
-      auto MakeLines=[&]() {
-         std::vector<std::string_view> vecLines;
-         adecc::domain::ForEachLine(svText,[&](std::string_view svLine) {
-            vecLines.push_back(svLine);
-            });
-         return vecLines;
-         };
-      auto Standard=[&]() {return SolveStandard(MakeLines());};
-      auto Indexed=[&]() {return SolveParallel(MakeLines());};
-      auto Blocks=[&]() {return SolveBlocks(svText);};
+      auto Standard=[&]() {return Solve(Strategy::StandardIndexed,svText);};
+      auto Indexed=[&]() {return Solve(Strategy::FlatIndexed,svText);};
+      auto Blocks=[&]() {return Solve(Strategy::FlatBlocks,svText);};
       // Untimed warm-up and correctness checks for all three paths.
       auto aReference=Standard();
       if(Indexed()!=aReference || Blocks()!=aReference)

@@ -9,6 +9,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include <type_traits>
 
 namespace aoc::day1 {
    using ContainerId = std::uint64_t;
@@ -35,38 +36,79 @@ namespace aoc::day1 {
       return uId;
       }
 
-   /// \brief Rank exact counts with deterministic ID tie-breaking.
-   /// \details A tie at rank three is rejected as an ambiguous puzzle input.
-   template<class Map>
-   Result Finish(Map const& mpCounts) {
-      Result aResult;
-      aResult.vecRanked.reserve(mpCounts.size());
-      for(auto const& [uId,uCount] : mpCounts) aResult.vecRanked.push_back({uId,uCount});
-      std::ranges::sort(aResult.vecRanked,[](Entry const& a,Entry const& b) {
-         return a.uCount != b.uCount ? a.uCount > b.uCount : a.uId < b.uId;
-         });
-      if(aResult.vecRanked.size()<3) throw std::invalid_argument("Fewer than three IDs");
-      if(aResult.vecRanked.size()>3 && aResult.vecRanked[2].uCount==aResult.vecRanked[3].uCount)
+   /** \brief Result of the computational path without a full ranking. */
+   struct TopResult {
+      std::array<Entry,3> arrTop{};
+      std::uint64_t uProduct{};
+      bool operator==(TopResult const&) const = default;
+      };
+
+   /** \brief Deterministic frequency ordering. */
+   inline bool Better(Entry const& aLeft,Entry const& aRight) noexcept {
+      return aLeft.uCount!=aRight.uCount ? aLeft.uCount>aRight.uCount : aLeft.uId<aRight.uId;
+      }
+
+   /**
+   \brief Validate the leading ranks and calculate the checked product.
+   \param aRanked Up to four leading entries in frequency order.
+   \returns Exact top three and their product.
+   \throw std::invalid_argument Too few IDs or ambiguous third rank.
+   \throw std::overflow_error Product cannot be represented.
+   */
+   inline TopResult FinishTop(std::span<Entry const> aRanked) {
+      if(aRanked.size()<3) throw std::invalid_argument("Fewer than three IDs");
+      if(aRanked.size()>3 && aRanked[2].uCount==aRanked[3].uCount)
          throw std::invalid_argument("Ambiguous third rank");
-      aResult.uProduct=1;
-      for(std::size_t uI=0;uI<3;++uI) {
-         auto const uId=aResult.vecRanked[uI].uId;
-         if(uId==0) { aResult.uProduct=0; break; }
+      TopResult aResult{{aRanked[0],aRanked[1],aRanked[2]},1};
+      for(auto const& aEntry:aResult.arrTop)
+         if(!aEntry.uId) {aResult.uProduct=0;return aResult;}
+      for(auto const& aEntry:aResult.arrTop) {
+         if(aResult.uProduct>std::numeric_limits<std::uint64_t>::max()/aEntry.uId)
+            throw std::overflow_error("Product overflow");
+         aResult.uProduct*=aEntry.uId;
          }
-      if(aResult.uProduct)
-         for(std::size_t uI=0;uI<3;++uI) {
-            auto const uId=aResult.vecRanked[uI].uId;
-            if(aResult.uProduct>std::numeric_limits<std::uint64_t>::max()/uId)
-               throw std::overflow_error("Product overflow");
-            aResult.uProduct*=uId;
-            }
       return aResult;
       }
 
+   /** \brief Retain only the four best entries in constant auxiliary storage. */
+   class TopFour {
+      std::array<Entry,4> arrRanked{};
+      std::size_t uSize{};
+   public:
+      void Add(Entry aEntry) noexcept {
+         std::size_t uPos=0;
+         while(uPos<uSize && !Better(aEntry,arrRanked[uPos])) ++uPos;
+         if(uPos==arrRanked.size()) return;
+         if(uSize<arrRanked.size()) ++uSize;
+         for(auto uI=uSize-1;uI>uPos;--uI) arrRanked[uI]=arrRanked[uI-1];
+         arrRanked[uPos]=aEntry;
+         }
+      TopResult Get() const {return FinishTop(std::span(arrRanked).first(uSize));}
+      };
+
+   /** \brief Rank exact counts or select the four best in linear time. */
+   template<bool Full=true,class Map>
+   std::conditional_t<Full,Result,TopResult> Finish(Map const& mpCounts) {
+      if constexpr(Full) {
+         Result aResult;
+         aResult.vecRanked.reserve(mpCounts.size());
+         for(auto const& [uId,uCount]:mpCounts) aResult.vecRanked.push_back({uId,uCount});
+         std::ranges::sort(aResult.vecRanked,Better);
+         aResult.uProduct=FinishTop(aResult.vecRanked).uProduct;
+         return aResult;
+         }
+      else {
+         TopFour aTop;
+         for(auto const& [uId,uCount]:mpCounts) aTop.Add({uId,uCount});
+         return aTop.Get();
+         }
+      }
+
    /// \brief Standard-library reference, independent of all external libraries.
-   inline Result SolveStandard(std::span<std::string_view const> aLines) {
+   template<bool Full=true>
+   std::conditional_t<Full,Result,TopResult> SolveStandard(std::span<std::string_view const> aLines) {
       Counts mpCounts;
       for(auto svLine:aLines) ++mpCounts[Parse(svLine)];
-      return Finish(mpCounts);
+      return Finish<Full>(mpCounts);
       }
    }

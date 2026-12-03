@@ -43,3 +43,44 @@ The headless --verify test includes independent expected results, forced small
 blocks, CRLF and missing terminal newline, and a 500,000-record stress case.
 Native BCC64X execution remains pending. Skia and alternative parsers are not
 part of this change; no original puzzle materials are included.
+
+## Independent Google Benchmark laboratory
+
+The separate console executable links managed Google Benchmark 1.10.0 and
+oneTBB, uses Boost headers and the same solver dispatch as the GUI, and imports
+no graphical libraries. The GUI retains its existing three-strategy display.
+Both targets use the same build configuration. The benchmark includes eight
+strategies, each with Compute (top four selection, three-result product) and
+Full (complete ranked counts) cases. The dense histogram grows up to 1,048,576
+counters and falls back to a flat map for wider domains without re-parsing.
+The sorted path includes parsing, materialization, sorting and run counting.
+All output allocations and destruction occur inside the timed loop. Fixture
+generation, task arena construction, validation and reporting are outside it.
+The wall clock includes task arena entry and scheduling. There is no per-record
+benchmark instrumentation. Only the result and compiler memory barrier are
+observed per iteration. No speedup is claimed until native measurement.
+
+Synthetic profiles: distribution 0 = near uniform with strictly distinguished
+top three, 1 = concentrated, 2 = sparse IDs with near-uniform frequencies.
+The number of distinct IDs is exact; all inputs are generated independently.
+The default grid varies one dimension at a time: records (10k, 100k, 1M, 10M),
+unique IDs (16, 256, 4096, 65536), distributions (0, 1, 2), file block size
+(16, 64, 256, 1024, 4096 KiB), and arena concurrency (1, 2, 4, 8, 16, 32
+subject to available slots). Sequential strategies have one slot. Parallel
+defaults are at most 16 slots. These are arena limits, not guaranteed active
+thread counts. Block sizes affect only the block and worker-local paths.
+The verify test checks complete results and compute-only results for all
+strategies, line boundaries, malformed inputs, ties, zero and overflow.
+It also covers sparse fallback and independently known expected products.
+
+Run a focused comparison first, then wider sweeps as needed. Output JSON stays
+in the ignored local Data/Work directory. The benchmark never accepts original
+puzzle files and never records their contents.
+
+```bat
+..\build\Test\AoC2026\Day1\Release\aoc2026-day1-benchmark.exe --benchmark_list_tests
+..\build\Test\AoC2026\Day1\Release\aoc2026-day1-benchmark.exe --benchmark_filter="^Compute/.*records:1000000/unique:256/distribution:1/block_kib:1024/" --benchmark_repetitions=5 --benchmark_min_time=0.1s --benchmark_out=AoC2026\Data\Work\Day1-benchmark.json --benchmark_out_format=json
+..\build\Test\AoC2026\Day1\Release\aoc2026-day1-benchmark.exe --benchmark_filter="^Full/" --benchmark_repetitions=5 --benchmark_min_time=0.1s
+```
+
+Native BCC64X build, verification and timings pending.
