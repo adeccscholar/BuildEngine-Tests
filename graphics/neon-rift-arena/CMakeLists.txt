@@ -51,9 +51,9 @@ else()
    set(_jolt_suffix "")
 endif()
 set(_jolt_lib
-   "${JOLT_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libJolt${_jolt_suffix}.lib")
+   "${JOLT_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libJolt${_jolt_suffix}.lib")
 set(_jolt_dll
-   "${JOLT_PACKAGE}/bin/win64/${BUILDENGINE_CONFIGURATION}/libJolt${_jolt_suffix}.dll")
+   "${JOLT_PACKAGE}/bin/Win64x/${BUILDENGINE_CONFIGURATION}/libJolt${_jolt_suffix}.dll")
 foreach(_jolt_artifact IN ITEMS "${_jolt_lib}" "${_jolt_dll}")
    if(NOT EXISTS "${_jolt_artifact}")
       message(FATAL_ERROR
