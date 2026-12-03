@@ -50,7 +50,7 @@ if(COMPARE_BUILD_READ_BLOCKS)
   endif()
 endif()
 
-# Full historical workflow, changing only the first input reader.
+# Full historical workflow with optimized input, output and directory operations.
 set(COMPARE_BLOCK_BYTES "1048576" CACHE STRING "Full-workflow reader block size in bytes")
 if(COMPARE_BUILD_READ_BLOCKS)
   if(NOT COMPARE_BLOCK_BYTES MATCHES "^[1-9][0-9]*$")
@@ -60,5 +60,6 @@ if(COMPARE_BUILD_READ_BLOCKS)
   target_compile_definitions(compare-test-blocks PRIVATE
     CHRONO_WORK_AROUND CHRONO_MISSED_ZONEDB
     COMPARE_USE_BLOCK_READER COMPARE_BLOCK_BYTES=${COMPARE_BLOCK_BYTES})
-  adecc_test_use_core(compare-test-blocks core)
+  adecc_test_use_core(compare-test-blocks buildengine_libs)
+  target_compile_definitions(compare-test-blocks PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()

@@ -64,3 +64,14 @@ COMPARE_BLOCK_BYTES to test other sizes. Candidate protocol/overview filenames
 include blocks_<size>_ so the historical files are distinguishable.
 The legacy workflow's timing and checking semantics are retained. The isolated
 compare-read-blocks executable remains available.
+
+## High-performance I/O revision
+
+The existing compare-test remains unchanged. compare-test-blocks now uses
+parallel ordered Windows writes for both reports, direct per-file serialization
+and writes for street files, prefix offsets for directory input, and bottom-up
+parallel directory deletion. Both report formats and CP1252/CRLF bytes are retained.
+Reference verification now requires exact bytes and identical tree contents;
+failures terminate the optimized run. Reference checking is outside the operation total.
+The candidate's protocol and overview names use the fastio_ prefix.
+Native BCC64X execution of this revision is pending.

@@ -5,6 +5,7 @@
 #include "MyCheck.h"
 #if defined(COMPARE_USE_BLOCK_READER)
 #include "ReadBlocks.h"
+#include "FastIo.h"
 #endif
 
 
@@ -75,17 +76,29 @@ void Rechentest(fs::path const& directory, int iCount) {
                   },
                   // -----------------------------------------------------------------------------
                   { "write all"s, "write data to \""s + strOutput_all + "\""s, "datasets wrote to file"s,
+#if defined(COMPARE_USE_BLOCK_READER)
+                        [&] { compare_fast::WriteReport<false>(vData.cbegin(),vData.cend(),output_all); },
+#else
                         std::bind(Writing<double>, std::cref(vData), std::cref(output_all)),
+#endif
                         addresses_size
                   // -----------------------------------------------------------------------------
                   },
                   { "delete dir"s, "delete directory "s, "directories deleted"s,
+#if defined(COMPARE_USE_BLOCK_READER)
+                        [&] { adecc::buildengine::DeleteChildTrees(directory); },
+#else
                         std::bind(DeleteDirectories, std::cref(directory)),
+#endif
                         empty_size
                   },
                   // -----------------------------------------------------------------------------
                   { "write dir"s, "write data to directory "s, "datasets wrote to directories"s,
+#if defined(COMPARE_USE_BLOCK_READER)
+                        [&] { compare_fast::WriteDirectoryFast(directory,vData); },
+#else
                         std::bind(WriteToDirectory<double>, std::cref(directory), std::ref(vData)),
+#endif
                         addresses_size
                   },
                   // -----------------------------------------------------------------------------
@@ -98,7 +111,11 @@ void Rechentest(fs::path const& directory, int iCount) {
                   },
                   // -----------------------------------------------------------------------------
                   { "read dir"s, "read data from directory "s, "datasets read from directories"s,
+#if defined(COMPARE_USE_BLOCK_READER)
+                        [&] { compare_fast::ReadDirectoryFast(directory,vData); },
+#else
                         std::bind(ReadFromDirectory<double>, std::cref(directory), std::ref(vData)),
+#endif
                         addresses_size
                   },
                                // -----------------------------------------------------------------------------
@@ -124,7 +141,11 @@ void Rechentest(fs::path const& directory, int iCount) {
                                            // -----------------------------------------------------------------------------
                                            { "write part"s, "write this data to \""s + strOutput + "\""s, "datasets wrote to file"s,
                                                  [&vData, &it, &output]() {
+#if defined(COMPARE_USE_BLOCK_READER)
+                                                     compare_fast::WriteReport<true>(vData.begin(),it,output);
+#else
                                                      WritingPart<double>(vData.begin(), it, output);
+#endif
                                                      },
                                                  value_size
                                                  }
@@ -132,7 +153,7 @@ void Rechentest(fs::path const& directory, int iCount) {
 
    TTestData<double> test;
 #if defined(COMPARE_USE_BLOCK_READER)
-   test.strTest = std::format("comparisons test (block reader, {} bytes)", COMPARE_BLOCK_BYTES);
+   test.strTest = std::format("comparisons test (high-performance I/O, {} byte blocks)", COMPARE_BLOCK_BYTES);
 #else
    test.strTest = "comparisons test"s;
 #endif
@@ -150,7 +171,7 @@ void Rechentest(fs::path const& directory, int iCount) {
    test.start_time = std::chrono::system_clock::now();
    std::string strTimeStamp = get_current_timestamp(test.start_time);
 #if defined(COMPARE_USE_BLOCK_READER)
-   auto const strPrefix = std::format("blocks_{}_", COMPARE_BLOCK_BYTES);
+   auto const strPrefix = std::format("fastio_{}_", COMPARE_BLOCK_BYTES);
 #else
    auto const strPrefix = ""s;
 #endif
@@ -165,14 +186,23 @@ void Rechentest(fs::path const& directory, int iCount) {
    try {
       std::cout << std::format("Check Input with {} ... ", "E:\\Test_Reference");
       auto func_start = myClock::now();
+#if defined(COMPARE_USE_BLOCK_READER)
+      for(auto const* szName : {"berlin_infos.dat","berlin_spots.txt"})
+         compare_fast::RequireSameFile(directory / szName,fs::path("E:\\Test_Reference") / szName);
+#else
       Compare_Input(directory, "E:\\Test_Reference");
+#endif
       auto func_ende = myClock::now();
       auto runtime = std::chrono::duration_cast<myTimeType>(func_ende - func_start);
       std::cout << std::format(" Done in {:.{}f} sec\n\n", runtime.count() / time_factor, time_prec);
       }
    catch (std::exception& ex) {
       std::cout << std::format("Error while checking input files: {}\n", ex.what());
+#if defined(COMPARE_USE_BLOCK_READER)
+      throw;
+#else
       return;
+#endif
       }
 
 
@@ -199,6 +229,9 @@ void Rechentest(fs::path const& directory, int iCount) {
          }
          catch (std::exception& ex) {
             std::cout << "error: " << ex.what() << "\n";
+#if defined(COMPARE_USE_BLOCK_READER)
+            throw;
+#endif
          }
       }
       measurement.emplace_back(time_for_all.count() / time_factor);
@@ -210,14 +243,22 @@ void Rechentest(fs::path const& directory, int iCount) {
 
       try {
          auto func_start = myClock::now();
+#if defined(COMPARE_USE_BLOCK_READER)
+         compare_fast::RequireSameOutput(directory,"E:\\Test_Reference");
+#else
          Compare_Output(directory, "E:\\Test_Reference");
+#endif
          auto func_ende = myClock::now();
          auto runtime = std::chrono::duration_cast<myTimeType>(func_ende - func_start);
          std::cout << std::format(" Done in {:.{}f} sec\n\n", runtime.count() / time_factor, time_prec);
          }
       catch (std::exception& ex) {
          std::cout << std::format("Error while checking input files: {}\n", ex.what());
+#if defined(COMPARE_USE_BLOCK_READER)
+         throw;
+#else
          return;
+#endif
          }
 
       if (step + 1 < test.iTestCases) {
