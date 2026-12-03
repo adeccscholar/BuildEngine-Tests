@@ -12,7 +12,7 @@ find_package(pugixml CONFIG REQUIRED)
 # can discard preselected import libraries on a reused CMake cache.
 # BuildEngine's installed shared import libraries are the source of truth.
 set(_adecc_openssl_include "${OPENSSL_PACKAGE}/include")
-set(_adecc_openssl_lib_dir "${OPENSSL_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}")
+set(_adecc_openssl_lib_dir "${OPENSSL_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}")
 foreach(_adecc_openssl_file IN ITEMS
    "${_adecc_openssl_include}/openssl/ssl.h"
    "${_adecc_openssl_lib_dir}/libssl.lib"
@@ -54,7 +54,7 @@ target_compile_definitions(financial_demo PRIVATE
 )
 # BCC64X defines __CODEGEARC__ and a GCC compatibility version, which can
 # otherwise select GCC 4.x compatibility in Boost.Config instead of Clang.
-set(_adecc_boost_lib "${BOOST_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libboost_json.lib")
+set(_adecc_boost_lib "${BOOST_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libboost_json.lib")
 if(NOT EXISTS "${_adecc_boost_lib}")
    message(FATAL_ERROR "Required BuildEngine Boost.JSON DLL import library missing: ${_adecc_boost_lib}")
 endif()
