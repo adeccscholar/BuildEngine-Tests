@@ -127,3 +127,7 @@ have tied rare frequencies and thus deliberately have no unique Part Two.
 The default independent six-category fixture has products 9361 and 171749.
 The GUI verification checks both endpoints against all eight full solvers.
 Existing Compute/Full benchmark definitions retain their original scope.
+
+## Legal information and attribution
+
+This independent BuildEngine Algorithm Laboratory showcase references individual Advent of Code puzzles only. See [legal information and component attribution](../ATTRIBUTION.md) and https://adventofcode.com/2026/about. F1 opens the common scrollable library annotations in the graphical applications. The console benchmark has no graphical dialog.

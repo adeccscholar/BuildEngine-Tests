@@ -77,3 +77,9 @@ Part Two. Histogram bins represent bounding extent, not Euclidean side length.
 Verification exhausts all 4096 occupancy patterns of a 4x3 rectangle, compares
 an independent scalar reference around word boundaries, checks a cross-word
 rotated square and a dense rectangular analytical count. Native tests pending.
+
+## Legal information and attribution
+
+This independent BuildEngine Algorithm Laboratory showcase references individual Advent of Code puzzles only. See [legal information and component attribution](../ATTRIBUTION.md) and https://adventofcode.com/2026/about. F1 opens the common scrollable library annotations in the graphical applications. The console benchmark has no graphical dialog.
+
+G cycles Sum, Peak and Normalized histogram modes. Normalized is the ratio of total observed to total geometrically possible squares in a bin; orientation multiplicity is 1, d-1 or d for axis, rotated or all. The normalized scale is absolute 0–100 percent.

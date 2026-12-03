@@ -1,3 +1,14 @@
+// SPDX-FileCopyrightText: 2026 adecc Systemhaus GmbH
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// BuildEngine Algorithm Laboratory / adecc Scholar / Shared infrastructure
+// Independent technical showcase using the managed BuildEngine stack and
+// adecc-core-lib; reuse and generalization of earlier routines.
+// Advent of Code is referenced only; no protected source content or design
+// is reproduced. Not affiliated with or endorsed by Advent of Code.
+// Legal: https://adventofcode.com/2026/about
+// Skia 153 | Google and contributors | BSD-3-Clause; bundled notices apply
+// See AoC2026/ATTRIBUTION.md.
+
 #pragma once
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"

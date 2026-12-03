@@ -28,3 +28,7 @@ R: restart snow animation; F1: about; F11: fullscreen; Esc: exit.
 Drop a local file on the window, or pass its path on the command line.
 1 and 2 copy the respective exact decimal answer. The independent fixture
 expects 9361 and 171749. Native compilation and visual acceptance pending.
+
+## Legal information and attribution
+
+This independent BuildEngine Algorithm Laboratory showcase references individual Advent of Code puzzles only. See [legal information and component attribution](../ATTRIBUTION.md) and https://adventofcode.com/2026/about. F1 opens the common scrollable library annotations in the graphical applications. The console benchmark has no graphical dialog.

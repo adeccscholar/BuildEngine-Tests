@@ -44,3 +44,7 @@ Use `Data/Test/Day1.dat` for local test data and `Data/Work/Day1.dat` for workin
 Day2: [Winter Field Runner](Day2/build.md), inspired by [the external puzzle for December 2, 2026](https://adventofcode.com/2026/day/2). Single showcase executable; no separate analysis or benchmark target.
 
 Day3: [Mistwood Square Explorer](Day3/build.md), a typed Grid2D and oneTBB packed-bit square counter inspired by https://adventofcode.com/2026/day/3.
+
+## Legal information and attribution
+
+This independent BuildEngine Algorithm Laboratory showcase references individual Advent of Code puzzles only. See [legal information and component attribution](ATTRIBUTION.md) and https://adventofcode.com/2026/about. F1 opens the common scrollable library annotations in the graphical applications. The console benchmark has no graphical dialog.

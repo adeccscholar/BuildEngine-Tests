@@ -94,3 +94,7 @@ Skia uses antialiased Segoe UI via its managed DirectWrite font manager when
 available, with the original lettering fallback. No font files are copied.
 Greedy verification compares 3888 generated cases on three periods with an
 independent literal simulator. Native build and visual acceptance pending.
+
+## Legal information and attribution
+
+This independent BuildEngine Algorithm Laboratory showcase references individual Advent of Code puzzles only. See [legal information and component attribution](../ATTRIBUTION.md) and https://adventofcode.com/2026/about. F1 opens the common scrollable library annotations in the graphical applications. The console benchmark has no graphical dialog.
