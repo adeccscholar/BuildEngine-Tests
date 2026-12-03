@@ -59,7 +59,7 @@
       <_TCHARMapping>wchar_t</_TCHARMapping>
       <DCC_Namespace>System;Winapi;Vcl;$(DCC_Namespace)</DCC_Namespace>
       <IncludePath>$(PDFiumPackage)\include;$(BDSINCLUDE)\windows\vcl;$(IncludePath)</IncludePath>
-      <ILINK_LibraryPath>$(PDFiumPackage)\lib\win64\$(Config);$(ILINK_LibraryPath)</ILINK_LibraryPath>
+      <ILINK_LibraryPath>$(PDFiumPackage)\lib\Win64x\$(Config);$(ILINK_LibraryPath)</ILINK_LibraryPath>
       <IntermediateOutputDir>.\Win64x\$(Config)\obj</IntermediateOutputDir>
       <FinalOutputDir>.\Win64x\$(Config)</FinalOutputDir>
       <SanitizedProjectName>PDFiumVCL</SanitizedProjectName>
@@ -91,7 +91,7 @@
          <BuildOrder>1</BuildOrder>
       </CppCompile>
       <FormResources Include="MainForm.dfm"/>
-      <LibFiles Include="$(PDFiumPackage)\lib\win64\$(Config)\pdfium.lib">
+      <LibFiles Include="$(PDFiumPackage)\lib\Win64x\$(Config)\pdfium.lib">
          <BuildOrder>2</BuildOrder>
          <IgnorePath>true</IgnorePath>
       </LibFiles>

@@ -24,7 +24,7 @@ endforeach()
 # use the actual native shared-library import artifacts, as in Financial.
 set(_variant "${BUILDENGINE_CONFIGURATION}")
 set(_openssl_include "${OPENSSL_PACKAGE}/include")
-set(_openssl_lib "${OPENSSL_PACKAGE}/lib/win64/${_variant}")
+set(_openssl_lib "${OPENSSL_PACKAGE}/lib/Win64x/${_variant}")
 if(_variant STREQUAL "Debug")
    set(_curl_import "libcurld_imp.lib")
    set(_zlib_import "libzd.lib")
@@ -36,9 +36,9 @@ foreach(_file IN ITEMS
    "${_openssl_include}/openssl/ssl.h"
    "${_openssl_lib}/libssl.lib"
    "${_openssl_lib}/libcrypto.lib"
-   "${CURL_PACKAGE}/lib/win64/${_variant}/${_curl_import}"
-   "${ZLIB_PACKAGE}/lib/win64/${_variant}/${_zlib_import}"
-   "${LIBZIP_PACKAGE}/lib/win64/${_variant}/libzip.lib"
+   "${CURL_PACKAGE}/lib/Win64x/${_variant}/${_curl_import}"
+   "${ZLIB_PACKAGE}/lib/Win64x/${_variant}/${_zlib_import}"
+   "${LIBZIP_PACKAGE}/lib/Win64x/${_variant}/libzip.lib"
    "${NLOHMANN_JSON_PACKAGE}/include/nlohmann/json.hpp")
    if(NOT EXISTS "${_file}")
       message(FATAL_ERROR "Required BuildEngine DLL import/header missing: ${_file}")
@@ -55,15 +55,15 @@ set_target_properties(OpenSSL::SSL PROPERTIES
    INTERFACE_LINK_LIBRARIES "OpenSSL::Crypto")
 add_library(AdeccCurl SHARED IMPORTED)
 set_target_properties(AdeccCurl PROPERTIES
-   IMPORTED_IMPLIB "${CURL_PACKAGE}/lib/win64/${_variant}/${_curl_import}"
+   IMPORTED_IMPLIB "${CURL_PACKAGE}/lib/Win64x/${_variant}/${_curl_import}"
    INTERFACE_INCLUDE_DIRECTORIES "${CURL_PACKAGE}/include")
 add_library(AdeccZlib SHARED IMPORTED)
 set_target_properties(AdeccZlib PROPERTIES
-   IMPORTED_IMPLIB "${ZLIB_PACKAGE}/lib/win64/${_variant}/${_zlib_import}"
+   IMPORTED_IMPLIB "${ZLIB_PACKAGE}/lib/Win64x/${_variant}/${_zlib_import}"
    INTERFACE_INCLUDE_DIRECTORIES "${ZLIB_PACKAGE}/include")
 add_library(AdeccLibzip SHARED IMPORTED)
 set_target_properties(AdeccLibzip PROPERTIES
-   IMPORTED_IMPLIB "${LIBZIP_PACKAGE}/lib/win64/${_variant}/libzip.lib"
+   IMPORTED_IMPLIB "${LIBZIP_PACKAGE}/lib/Win64x/${_variant}/libzip.lib"
    INTERFACE_INCLUDE_DIRECTORIES "${LIBZIP_PACKAGE}/include")
 
 # The managed native BCC64X Boost configuration overlay is mandatory.

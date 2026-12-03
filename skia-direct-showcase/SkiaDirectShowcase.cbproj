@@ -43,9 +43,9 @@
         <BCC_ExtendedErrorInfo>true</BCC_ExtendedErrorInfo>
         <IntermediateOutputDir>.\$(Platform)\$(Config)</IntermediateOutputDir>
         <FinalOutputDir>.\$(Platform)\$(Config)</FinalOutputDir>
-        <BCC_IncludePath>..\..\install\packages\skia\2eed75b956045eb8603d3690a1e84bc582a2135d\win64\bcc64x\$(Config)\include;$(BCC_IncludePath)</BCC_IncludePath>
+        <BCC_IncludePath>..\..\install\packages\skia\2eed75b956045eb8603d3690a1e84bc582a2135d\Win64x\bcc64x\$(Config)\include;$(BCC_IncludePath)</BCC_IncludePath>
         <BCC_Defines>WIN32;UNICODE;_UNICODE;WIN32_LEAN_AND_MEAN;NOMINMAX;$(BCC_Defines)</BCC_Defines>
-        <ILINK_LibraryPath>..\..\install\packages\skia\2eed75b956045eb8603d3690a1e84bc582a2135d\win64\bcc64x\$(Config)\lib;$(ILINK_LibraryPath)</ILINK_LibraryPath>
+        <ILINK_LibraryPath>..\..\install\packages\skia\2eed75b956045eb8603d3690a1e84bc582a2135d\Win64x\bcc64x\$(Config)\lib;$(ILINK_LibraryPath)</ILINK_LibraryPath>
         <ILINK_AdditionalOptions>-luser32 -lgdi32 -lole32 -lwindowscodecs $(ILINK_AdditionalOptions)</ILINK_AdditionalOptions>
         <PostBuildEvent>call &quot;$(MSBuildProjectDirectory)\..\..\scripts\55-deploy-skia-direct-showcase-ide.cmd&quot; &quot;$(Config)&quot; &quot;$(MSBuildProjectDirectory)\$(Platform)\$(Config)&quot;</PostBuildEvent>
     </PropertyGroup>
@@ -71,7 +71,7 @@
         <BT_BuildType>Release</BT_BuildType>
     </PropertyGroup>
     <ItemGroup>
-        <LibFiles Include="..\..\install\packages\skia\2eed75b956045eb8603d3690a1e84bc582a2135d\win64\bcc64x\Release\lib\skia.lib" Condition="'$(Platform)'=='Win64x'">
+        <LibFiles Include="..\..\install\packages\skia\2eed75b956045eb8603d3690a1e84bc582a2135d\Win64x\bcc64x\Release\lib\skia.lib" Condition="'$(Platform)'=='Win64x'">
             <VirtualFolder>{BBF358ED-1999-41FA-9F40-85C74CA8CF56}</VirtualFolder>
             <BuildOrder>2</BuildOrder>
             <IgnorePath>true</IgnorePath>

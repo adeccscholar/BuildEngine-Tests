@@ -20,9 +20,9 @@ else()
    set(_curl_imp libcurl_imp.lib)
 endif()
 foreach(_file IN ITEMS
-   "${CURL_PACKAGE}/lib/win64/${_variant}/${_curl_imp}"
-   "${OPENSSL_PACKAGE}/lib/win64/${_variant}/libcrypto.lib"
-   "${OPENSSL_PACKAGE}/lib/win64/${_variant}/libssl.lib"
+   "${CURL_PACKAGE}/lib/Win64x/${_variant}/${_curl_imp}"
+   "${OPENSSL_PACKAGE}/lib/Win64x/${_variant}/libcrypto.lib"
+   "${OPENSSL_PACKAGE}/lib/Win64x/${_variant}/libssl.lib"
    "${NLOHMANN_JSON_PACKAGE}/include/nlohmann/json.hpp")
    if(NOT EXISTS "${_file}")
       message(FATAL_ERROR "Missing BuildEngine dependency: ${_file}")
@@ -31,7 +31,7 @@ endforeach()
 
 add_library(WeatherHistCurl SHARED IMPORTED)
 set_target_properties(WeatherHistCurl PROPERTIES
-   IMPORTED_IMPLIB "${CURL_PACKAGE}/lib/win64/${_variant}/${_curl_imp}"
+   IMPORTED_IMPLIB "${CURL_PACKAGE}/lib/Win64x/${_variant}/${_curl_imp}"
    INTERFACE_INCLUDE_DIRECTORIES "${CURL_PACKAGE}/include")
 
 add_executable(WeatherHist WIN32 WeatherHist.cpp MainForm.cpp MainForm.h
