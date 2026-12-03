@@ -73,3 +73,24 @@ sequences are editable in the GUI and loaded from JSON together. No literal
 ellipsis is accepted. JSON parsing and track preparation are excluded from
 solver timing. The managed nlohmann-json package is header-only. Tests cover
 JSON and nonuniform routes; native execution is pending.
+
+## Part Two and calculate-only mode
+
+Part Two counts the instruction multiset and greedily chooses the largest
+strictly forward distance. On a period containing each color exactly once,
+all remaining instructions of the selected color can be emitted as one run;
+there are at most six such runs. Repeated-color tracks use exact per-step
+lookup. The original and rearranged sequences preserve identical counts.
+Both exact distances and separate solver times are shown together. Tab selects
+the route to animate; 1 and 2 copy the answers, P copies the full rearranged
+program. M or the Calculate only button reruns with no preview construction
+or animation, and the renderer redraws only when needed. Command-line usage:
+
+```bat
+..\\build\\Test\\AoC2026\\Day2\\Release\\aoc2026-day2-showcase.exe --calculate-only AoC2026\\Data\\Work\\Day2.json
+```
+
+Skia uses antialiased Segoe UI via its managed DirectWrite font manager when
+available, with the original lettering fallback. No font files are copied.
+Greedy verification compares 3888 generated cases on three periods with an
+independent literal simulator. Native build and visual acceptance pending.

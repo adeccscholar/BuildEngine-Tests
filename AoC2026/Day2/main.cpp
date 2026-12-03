@@ -1,5 +1,5 @@
 #include "Scene.h"
-#include "Track.h"
+#include "Greedy.h"
 #include "../Common/Input.h"
 #include "../Common/Measure.h"
 #include "include/core/SkImageInfo.h"
@@ -16,33 +16,42 @@
 namespace {
    using namespace aoc::farm;
    /** \brief Analyze owned or borrowed program bytes and build a bounded preview. */
-   Snapshot AnalyzeProgram(ProgramInput aInput,std::string strSource) {
+   Snapshot AnalyzeProgram(ProgramInput aInput,std::string strSource,bool bCalculateOnly) {
       Track const aTrack(aInput.strWaypoints);
       auto const svProgram=Trim(aInput.strProgram);
       auto [aResult,flMs]=aoc::Measure([&]{return Solve(aTrack,svProgram);});
       Snapshot aSnapshot;
       aSnapshot.aResult=aResult;
       aSnapshot.flMs=flMs;
+      auto [aGreedy,flGreedyMs]=aoc::Measure([&]{return Rearrange(aTrack,svProgram);});
+      aSnapshot.aGreedy=std::move(aGreedy);
+      aSnapshot.flGreedyMs=flGreedyMs;
       aSnapshot.strSource=std::move(strSource);
       aSnapshot.strPeriod=aTrack.Period();
-      auto const uPreview=std::min<std::size_t>(96,svProgram.size());
-      aSnapshot.vecPreview.reserve(uPreview);
-      std::uint64_t uPosition=0;
-      for(char ch:svProgram.substr(0,uPreview)) {
-         unsigned const uNext=arrDecode[static_cast<unsigned char>(ch)];
-         auto const uTarget=uPosition+aTrack.Next(uPosition,static_cast<unsigned char>(ch));
-         aSnapshot.vecPreview.push_back({uPosition,uTarget,uNext});
-         uPosition=uTarget;
-         }
+      auto Preview=[&](std::string_view svRoute,std::vector<Move>& vecMoves) {
+         if(bCalculateOnly) return;
+         auto const uPreview=std::min<std::size_t>(96,svRoute.size());
+         vecMoves.reserve(uPreview);
+         std::uint64_t uPosition=0;
+         for(char ch:svRoute.substr(0,uPreview)) {
+            unsigned const uNext=arrDecode[static_cast<unsigned char>(ch)];
+            auto const uTarget=uPosition+aTrack.Next(uPosition,static_cast<unsigned char>(ch));
+            vecMoves.push_back({uPosition,uTarget,uNext});
+            uPosition=uTarget;
+            }
+         };
+      Preview(svProgram,aSnapshot.vecPreview);
+      Preview(aSnapshot.aGreedy.strProgram,aSnapshot.vecGreedyPreview);
+      aSnapshot.bCalculateOnly=bCalculateOnly;
       aSnapshot.aInput=std::move(aInput);
       return aSnapshot;
       }
 
-   Snapshot Analyze(std::string strPath) {
-      if(strPath.empty()) return AnalyzeProgram({std::string(svColors),std::string(svFixture)},"Independent synthetic route");
+   Snapshot Analyze(std::string strPath,bool bCalculateOnly) {
+      if(strPath.empty()) return AnalyzeProgram({std::string(svColors),std::string(svFixture)},"Independent synthetic route",bCalculateOnly);
       std::u8string const strUtf8(strPath.begin(),strPath.end());
       aoc::Input aInput{std::filesystem::path{strUtf8}};
-      return AnalyzeProgram(ParseInput(aInput.Buffer()),std::move(strPath));
+      return AnalyzeProgram(ParseInput(aInput.Buffer()),std::move(strPath),bCalculateOnly);
       }
 
    void Require(bool bCondition) {
@@ -50,7 +59,7 @@ namespace {
       }
 
    int Run(int iArgc,char** pszArgv) {
-      if(iArgc==2 && std::string_view(pszArgv[1])=="--verify") return Verify() && VerifyTrack()?0:1;
+      if(iArgc==2 && std::string_view(pszArgv[1])=="--verify") return Verify() && VerifyTrack() && VerifyGreedy()?0:1;
       SDL_SetMainReady();
       Require(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)==0);
       struct SdlGuard {~SdlGuard(){SDL_Quit();}} aGuard;
@@ -82,7 +91,8 @@ namespace {
       aWaypoints.uCursor=aWaypoints.strProgram.size();
       ProgramEditor* pEditor=&aProgram;
       SDL_StopTextInput();
-      bool bPaused=false;
+      bool bPaused=false,bCalculateOnly=false,bGreedy=false;
+      bool bDirty=true;
       auto BeginJob=[&](auto aFunction) {
          if(aJob.valid()) return;
          optSnapshot.reset();
@@ -92,7 +102,7 @@ namespace {
          aJob=std::async(std::launch::async,std::move(aFunction));
          };
       auto Start=[&](std::string strPath) {
-         BeginJob([strPath=std::move(strPath)]{return Analyze(strPath);});
+         BeginJob([strPath=std::move(strPath),bCalculateOnly]{return Analyze(strPath,bCalculateOnly);});
          };
       auto Edit=[&](bool bActive) {
          aProgram.bActive=false;
@@ -114,19 +124,27 @@ namespace {
             return;
             }
          Edit(false);
-         BeginJob([aInput=ProgramInput{aWaypoints.strProgram,std::string(svText)}]() mutable {
-            return AnalyzeProgram(std::move(aInput),"Manual program");
+         BeginJob([aInput=ProgramInput{aWaypoints.strProgram,std::string(svText)},bCalculateOnly]() mutable {
+            return AnalyzeProgram(std::move(aInput),"Manual program",bCalculateOnly);
             });
          };
-      Start(iArgc>1?pszArgv[1]:"");
+      if(iArgc>1 && std::string_view(pszArgv[1])=="--calculate-only") {
+         bCalculateOnly=true;
+         Start(iArgc>2?pszArgv[2]:"");
+         }
+      else Start(iArgc>1?pszArgv[1]:"");
       bool bRunning=true,bFullscreen=false;
       while(bRunning) {
          SDL_Event aEvent{};
          while(SDL_PollEvent(&aEvent)) {
+            bDirty=true;
             if(aEvent.type==SDL_QUIT) bRunning=false;
             if(aEvent.type==SDL_MOUSEBUTTONDOWN && aEvent.button.button==SDL_BUTTON_LEFT) {
-               float flX=0,flY=0;
-               SDL_RenderWindowToLogical(pRenderer.get(),aEvent.button.x,aEvent.button.y,&flX,&flY);
+               float const flX=static_cast<float>(aEvent.button.x),flY=static_cast<float>(aEvent.button.y);
+               if(!aJob.valid() && flY>=240 && flY<=278 && flX>=810) {
+                  if(flX<1040) {bCalculateOnly=!bCalculateOnly;Execute();}
+                  else {bGreedy=!bGreedy;flPlayback=0;}
+                  }
                if(!aJob.valid() && flY>=151 && flY<=235) {
                   if(flX>=36 && flX<1036) {Edit(false);pEditor=flY<192?&aWaypoints:&aProgram;Edit(true);}
                   else if(flX>=1048 && flX<=1244) Execute();
@@ -183,6 +201,11 @@ namespace {
                case SDLK_w:Start("AoC2026/Data/Work/Day2.json");break;
                case SDLK_s:Start("");break;
                case SDLK_r:flPlayback=0;bPaused=false;break;
+               case SDLK_m:if(!aJob.valid()) {bCalculateOnly=!bCalculateOnly;Execute();}break;
+               case SDLK_TAB:bGreedy=!bGreedy;flPlayback=0;break;
+               case SDLK_1:if(optSnapshot) SDL_SetClipboardText(std::format("{}",optSnapshot->aResult.uDistance).c_str());break;
+               case SDLK_2:if(optSnapshot) SDL_SetClipboardText(std::format("{}",optSnapshot->aGreedy.aResult.uDistance).c_str());break;
+               case SDLK_p:if(optSnapshot) SDL_SetClipboardText(optSnapshot->aGreedy.strProgram.c_str());break;
                case SDLK_SPACE:bPaused=!bPaused;break;
                case SDLK_F11:
                   if(SDL_SetWindowFullscreen(pWindow.get(),bFullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP)==0)
@@ -192,10 +215,10 @@ namespace {
                   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Winter Field Runner",
                      "BuildEngine / adecc Scholar\nSDL2 + Skia + C++23\n"
                      "T: local test / W: local work / S: demo / R: replay / Space: pause\n"
-                     "E: edit program / Enter: run / Ctrl+V: paste / Ctrl+A: select all\nDrop a local input file. C: copy answer. F11: fullscreen.",pWindow.get());
+                     "E: edit program / Enter: run / Ctrl+V: paste / Ctrl+A: select all\nM: calculate only / Tab: select route / 1 and 2: copy answers / P: copy reordered program\nDrop a local input file. F11: fullscreen.",pWindow.get());
                   break;
                case SDLK_c:
-                  if(optSnapshot) SDL_SetClipboardText(std::format("{}",optSnapshot->aResult.uDistance).c_str());
+                  if(optSnapshot) SDL_SetClipboardText(std::format("{}",bGreedy?optSnapshot->aGreedy.aResult.uDistance:optSnapshot->aResult.uDistance).c_str());
                   break;
                default:break;
                }
@@ -203,26 +226,32 @@ namespace {
          if(aJob.valid() && aJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
             try {
                optSnapshot=aJob.get();
+               bDirty=true;
                Edit(false);
                aProgram.strProgram=optSnapshot->aInput.strProgram;
                aWaypoints.strProgram=optSnapshot->aInput.strWaypoints;
                aProgram.uCursor=aProgram.strProgram.size();
                aWaypoints.uCursor=aWaypoints.strProgram.size();
-               strStatus="EXACT ANSWER READY / PLAYING ROUTE PREVIEW";
+               strStatus=bCalculateOnly?"BOTH ANSWERS READY / CALCULATE ONLY":"BOTH ANSWERS READY / ROUTE PREVIEW";
                flPlayback=0;
                bPaused=false;
                }
-            catch(std::exception const& aError) {strStatus=aError.what();}
+            catch(std::exception const& aError) {strStatus=aError.what();bDirty=true;}
             }
          auto const aNow=std::chrono::steady_clock::now();
          double const flDelta=std::chrono::duration<double>(aNow-aPrevious).count();
          aPrevious=aNow;
-         if(optSnapshot && !bPaused && !pEditor->bActive) flPlayback=std::min(static_cast<double>(optSnapshot->vecPreview.size()),flPlayback+std::min(flDelta,0.1)*3.0);
+         if(optSnapshot && !bCalculateOnly && !bPaused && !pEditor->bActive) {
+            auto const& vecMoves=bGreedy?optSnapshot->vecGreedyPreview:optSnapshot->vecPreview;
+            flPlayback=std::min(static_cast<double>(vecMoves.size()),flPlayback+std::min(flDelta,0.1)*3.0);
+            }
+         if(bCalculateOnly && !bDirty && !pEditor->bActive) {SDL_Delay(20);continue;}
+         bDirty=false;
          float const flTime=std::chrono::duration<float>(aNow-aEpoch).count();
-         Draw(*spSurface->getCanvas(),optSnapshot?&*optSnapshot:nullptr,strStatus,flTime,flPlayback,bPaused);
+         Draw(*spSurface->getCanvas(),optSnapshot?&*optSnapshot:nullptr,strStatus,bCalculateOnly?0.0F:flTime,flPlayback,bPaused,bGreedy,bCalculateOnly);
          DrawEditor(*spSurface->getCanvas(),aWaypoints,"WAYPOINTS",151,flTime);
          DrawEditor(*spSurface->getCanvas(),aProgram,"PROGRAM",195,flTime);
-         DrawRun(*spSurface->getCanvas(),*pEditor,aJob.valid());
+         DrawRun(*spSurface->getCanvas(),*pEditor,aJob.valid(),bCalculateOnly,bGreedy);
          SkPixmap aPixels;
          if(!spSurface->peekPixels(&aPixels)) throw std::runtime_error("Skia pixel access failed");
          Require(SDL_UpdateTexture(pTexture.get(),nullptr,aPixels.addr(),static_cast<int>(aPixels.rowBytes()))==0);

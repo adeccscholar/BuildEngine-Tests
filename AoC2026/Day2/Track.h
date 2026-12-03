@@ -61,6 +61,9 @@ namespace aoc::day2 {
             }
          }
       std::string const& Period() const noexcept {return strPeriod;}
+      std::size_t Candidate(std::uint64_t uPosition,unsigned uColor) const noexcept {
+         return vecNext[uPosition%strPeriod.size()][uColor];
+         }
       std::size_t Next(std::uint64_t uPosition,unsigned char ch) const {
          unsigned const uColor=arrDecode[ch];
          if(uColor>=6) throw std::invalid_argument("Invalid color instruction");
