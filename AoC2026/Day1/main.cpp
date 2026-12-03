@@ -16,6 +16,7 @@
 #include <iostream>
 #include <limits>
 #include <algorithm>
+#include <format>
 
 namespace {
    // Independently constructed synthetic fixture: 4 distinct IDs, 14 records.
@@ -225,6 +226,40 @@ int main(int iArgc,char** pszArgv) {
                static_cast<unsigned long long>(aResult.vecRanked[2].uId),
                static_cast<unsigned long long>(aRun->uOther));
             if(ImGui::BeginTabBar("Result views")) {
+               if(ImGui::BeginTabItem("Part One")) {
+                  ImGui::SeparatorText("Three most frequent IDs");
+                  if(ImGui::BeginTable("Leading IDs",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg)) {
+                     ImGui::TableSetupColumn("Rank");
+                     ImGui::TableSetupColumn("ID");
+                     ImGui::TableSetupColumn("Frequency");
+                     ImGui::TableHeadersRow();
+                     for(std::size_t uI=0;uI<3;++uI) {
+                        auto const& aEntry=aResult.vecRanked[uI];
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn();ImGui::Text("%zu",uI+1);
+                        ImGui::TableNextColumn();ImGui::Text("%llu",static_cast<unsigned long long>(aEntry.uId));
+                        ImGui::TableNextColumn();ImGui::Text("%llu",static_cast<unsigned long long>(aEntry.uCount));
+                        }
+                     ImGui::EndTable();
+                     }
+                  ImGui::SeparatorText("Part One answer");
+                  auto const strAnswer=std::format("{}",aResult.uProduct);
+                  auto const strFormula=std::format("{} x {} x {} = {}",
+                     aResult.vecRanked[0].uId,aResult.vecRanked[1].uId,
+                     aResult.vecRanked[2].uId,strAnswer);
+                  ImGui::TextWrapped("%s",strFormula.c_str());
+                  ImGui::TextColored(ImVec4{0.25F,0.9F,0.65F,1.0F},"%s",strAnswer.c_str());
+                  if(ImGui::Button("Copy Part One answer"))
+                     ImGui::SetClipboardText(strAnswer.c_str());
+                  ImGui::TextUnformatted("Exact result validated by all eight strategies.");
+                  ImGui::EndTabItem();
+                  }
+               if(ImGui::BeginTabItem("Part Two")) {
+                  ImGui::TextUnformatted("Awaiting the second part specification.");
+                  ImGui::TextWrapped("The current input and frequency ranking are shared. "
+                     "No second-part rule or answer is assumed.");
+                  ImGui::EndTabItem();
+                  }
                if(ImGui::BeginTabItem("Performance")) {
                   ImGui::Checkbox("Full ranking timing",&bFullTiming);
                   auto const& arrTimes=bFullTiming?aRun->arrFull:aRun->arrCompute;

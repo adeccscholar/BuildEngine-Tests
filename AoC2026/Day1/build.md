@@ -108,3 +108,12 @@ up to 16 arena slots and five repetitions. File inputs stay local. GUI timings
 are separate interactive wall-clock measurements, not imported Google Benchmark
 results; rendering can influence them. No solver changes or additional parser
 optimizations are made. Native GUI build and visual verification pending.
+
+## Part-specific answers
+
+Part One is the first result tab and explicitly displays the three ranked IDs,
+their frequencies, the checked multiplication of the IDs and a clipboard
+button for the exact decimal answer. Part Two is a reserved tab with no assumed
+rule or generated answer. The existing input, validated full ranking and
+strategy comparison remain available for the eventual second part. No solver
+or benchmark behavior has changed. Native GUI verification is pending.
