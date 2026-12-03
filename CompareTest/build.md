@@ -97,3 +97,16 @@ The existing 250 ms inter-operation pauses and 20 x 200 ms inter-run cooldown
 remain unchanged. Strict byte and tree comparison remains mandatory. Protocol
 and overview names use boostio_. Mapped output has buffered filesystem semantics,
 not a physical durability guarantee. Native BCC64X execution is pending.
+
+## Boost.Filesystem revision
+
+The optimized full workflow uses managed shared Boost.Filesystem for directory
+iteration, file sizes, directory creation, and recursive task-based deletion.
+Native path representations are preserved at the standard stream boundary.
+Filesystem operations execute in a dedicated oneTBB task_arena, default 8
+execution slots (COMPARE_FILESYSTEM_CONCURRENCY). CPU sorting, parsing and
+serialization retain the default scheduler. Directory output sorts a size_t
+index vector rather than moving address records. Text is serialized in bounded
+batches of 256 files, then written by the I/O arena. Original output formats,
+strict reference comparison, operation order and cooldowns are unchanged.
+Statistics use boostfs_. Native BCC64X execution pending.

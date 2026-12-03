@@ -4,6 +4,7 @@
 #include "MyProcess.h"
 #include <adecc/cpp_buildengine_libs/parallel_file_io_tbb.h>
 #include <adecc/cpp_buildengine_libs/mapped_file_boost.h>
+#include <adecc/cpp_buildengine_libs/parallel_filesystem_boost_tbb.h>
 #include <adecc/cpp_domain/text_blocks.h>
 #include <file_range.h>
 #include <numeric>
@@ -12,6 +13,19 @@
 #include <span>
 
 namespace compare_fast {
+   namespace bfs=boost::filesystem;
+   using adecc::buildengine::ToBoostPath;
+   using adecc::buildengine::ToStandardPath;
+
+   inline oneapi::tbb::task_arena& FilesystemArena() {
+      static auto aArena=adecc::buildengine::MakeFilesystemArena(COMPARE_FILESYSTEM_CONCURRENCY);
+      return aArena;
+      }
+
+   inline void DeleteDirectoryFast(fs::path const& aPath) {
+      adecc::buildengine::DeleteChildTreesBoost(ToBoostPath(aPath),FilesystemArena());
+      }
+
    /// \brief Append ASCII padding with the original field-width semantics.
    inline void AppendPadding(std::string& strBuffer,std::size_t uWidth,std::size_t uUsed) {
       if(uWidth>uUsed) strBuffer.append(uWidth-uUsed,' ');
@@ -67,46 +81,52 @@ namespace compare_fast {
    template<std::floating_point T>
    void ReadDirectoryFast(fs::path const& aRoot,data_vector<T>& vecData) {
       struct Source {
-         fs::path aPath;
+         bfs::path aPath;
          std::string strCity,strUnit,strDistrict,strStreet,strContent;
          std::size_t uCount{};
          };
       // Discover district directories first, then enumerate independent
       // street-file sets in parallel. Each task owns its output vector.
       struct District {
-         fs::path aPath;
+         bfs::path aPath;
          std::string strCity,strUnit,strDistrict;
          };
       std::vector<District> vecDistricts;
-      for(auto const& aCity:fs::directory_iterator(aRoot)) if(aCity.is_directory())
-         for(auto const& aUnit:fs::directory_iterator(aCity.path())) if(aUnit.is_directory())
-            for(auto const& aDistrict:fs::directory_iterator(aUnit.path())) if(aDistrict.is_directory())
+      for(auto const& aCity:bfs::directory_iterator(ToBoostPath(aRoot))) if(bfs::is_directory(aCity.status()))
+         for(auto const& aUnit:bfs::directory_iterator(aCity.path())) if(bfs::is_directory(aUnit.status()))
+            for(auto const& aDistrict:bfs::directory_iterator(aUnit.path())) if(bfs::is_directory(aDistrict.status()))
                vecDistricts.push_back({aDistrict.path(),aCity.path().stem().string(),
                   aUnit.path().stem().string(),aDistrict.path().stem().string()});
       std::vector<std::vector<Source>> vecGroups(vecDistricts.size());
+      FilesystemArena().execute([&] {
       adecc::buildengine::ParallelIndices(vecDistricts.size(),[&](std::size_t uI) {
          auto const& aDistrict=vecDistricts[uI];
          auto& vecGroup=vecGroups[uI];
-         for(auto const& aFile:fs::directory_iterator(aDistrict.aPath)) if(aFile.is_regular_file())
+         for(auto const& aFile:bfs::directory_iterator(aDistrict.aPath)) if(bfs::is_regular_file(aFile.status()))
             vecGroup.push_back({aFile.path(),aDistrict.strCity,aDistrict.strUnit,
                aDistrict.strDistrict,aFile.path().stem().string(),{},0});
          });
+      });
       std::size_t uFiles=0;
       for(auto const& vecGroup:vecGroups) uFiles+=vecGroup.size();
       std::vector<Source> vecSources;
       vecSources.reserve(uFiles);
       for(auto& vecGroup:vecGroups)
          for(auto& aSource:vecGroup) vecSources.push_back(std::move(aSource));
+      FilesystemArena().execute([&] {
       adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
          auto& aSource=vecSources[uI];
-         auto const uSize=fs::file_size(aSource.aPath);
+         auto const uSize=bfs::file_size(aSource.aPath);
          if(uSize>static_cast<unsigned long long>(std::numeric_limits<std::streamsize>::max()) ||
             uSize>aSource.strContent.max_size()) throw std::length_error("Directory file too large");
-         std::ifstream aFile(aSource.aPath,std::ios::binary);
+         std::ifstream aFile(ToStandardPath(aSource.aPath),std::ios::binary);
          aFile.exceptions(std::ios::failbit|std::ios::badbit);
          aSource.strContent.resize(static_cast<std::size_t>(uSize));
          if(uSize) aFile.read(aSource.strContent.data(),static_cast<std::streamsize>(uSize));
-         aSource.uCount=adecc::domain::CountLines(aSource.strContent);
+         });
+      });
+      adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
+         vecSources[uI].uCount=adecc::domain::CountLines(vecSources[uI].strContent);
          });
       std::vector<std::size_t> vecOffsets(vecSources.size()+1);
       for(std::size_t uI=0;uI<vecSources.size();++uI) vecOffsets[uI+1]=vecOffsets[uI]+vecSources[uI].uCount;
@@ -146,12 +166,13 @@ template <typename ty>
 inline void WriteDirectoryFast(
    fs::path const& strPath,
    data_vector<ty>& vData) {
-   using iterator_ty = typename data_vector<ty>::const_iterator;
+   using index_ty=std::size_t;
+   using iterator_ty=std::vector<index_ty>::const_iterator;
 
    struct directory_group {
       iterator_ty first;
       iterator_ty last;
-      fs::path file;
+      bfs::path file;
    };
 
    static constexpr auto compare = [](auto const& lhs, auto const& rhs) noexcept {
@@ -185,17 +206,22 @@ inline void WriteDirectoryFast(
       return left.ZipCode() < right.ZipCode();
       };
 
-   oneapi::tbb::parallel_sort( vData.begin(), vData.end(), compare);
+   if(vData.empty()) return;
+   std::vector<index_ty> vecIndices(vData.size());
+   std::iota(vecIndices.begin(),vecIndices.end(),index_ty{0});
+   oneapi::tbb::parallel_sort(vecIndices.begin(),vecIndices.end(),
+      [&](index_ty uLeft,index_ty uRight) {
+         return compare(vData[uLeft],vData[uRight]);
+         });
 
    std::vector<directory_group> positions;
 
    positions.reserve(std::min<std::size_t>(vData.size(), 16'384u));
 
-   fs::path oldPath;
-   std::vector<fs::path> vecDirectories;
+   bfs::path oldPath;
+   std::vector<bfs::path> vecDirectories;
+   auto const aRoot=ToBoostPath(strPath);
    TDataNew<ty> const* pPrevious=nullptr;
-   if(vData.empty()) return;
-
    // 2048 elements yield about 188 chunks for 384860 records / 20 cores.
    // Compare neighbouring keys independently; each worker writes to its own
    // boundary flag. File grouping and directory creation stay ordered.
@@ -204,8 +230,8 @@ inline void WriteDirectoryFast(
       oneapi::tbb::blocked_range<std::size_t>(1u, vData.size(), 2048u),
       [&](auto const& range) {
          for (std::size_t i = range.begin(); i != range.end(); ++i) {
-            auto const& left = vData[i - 1u].first;
-            auto const& right = vData[i].first;
+            auto const& left = vData[vecIndices[i - 1u]].first;
+            auto const& right = vData[vecIndices[i]].first;
             boundaries[i] = static_cast<unsigned char>(
                left.Street() != right.Street()
                || left.District() != right.District()
@@ -215,27 +241,27 @@ inline void WriteDirectoryFast(
          });
 
    auto const emitGroup = [&](iterator_ty first, iterator_ty last) {
-      auto const& address = first->first;
+      auto const& address = vData[*first].first;
       if(!pPrevious || pPrevious->City()!=address.City() ||
          pPrevious->UrbanUnit()!=address.UrbanUnit() ||
          pPrevious->District()!=address.District()) {
-         oldPath=strPath/address.City()/address.UrbanUnit()/address.District();
+         oldPath=aRoot/ToBoostPath(fs::path(address.City()))/ToBoostPath(fs::path(address.UrbanUnit()))/ToBoostPath(fs::path(address.District()));
          vecDirectories.push_back(oldPath);
          }
       pPrevious=&address;
-      positions.emplace_back(first,last,oldPath/(address.Street()+".csv"s));
+      positions.emplace_back(first,last,oldPath/ToBoostPath(fs::path(address.Street()+".csv"s)));
       };
 
    if (!vData.empty()) {
       std::size_t first = 0u;
       for (std::size_t i = 1u; i < boundaries.size(); ++i) {
          if (boundaries[i] != 0u) {
-            emitGroup(vData.cbegin() + static_cast<std::ptrdiff_t>(first),
-                      vData.cbegin() + static_cast<std::ptrdiff_t>(i));
+            emitGroup(vecIndices.cbegin() + static_cast<std::ptrdiff_t>(first),
+                      vecIndices.cbegin() + static_cast<std::ptrdiff_t>(i));
             first = i;
             }
          }
-      emitGroup(vData.cbegin() + static_cast<std::ptrdiff_t>(first), vData.cend());
+      emitGroup(vecIndices.cbegin() + static_cast<std::ptrdiff_t>(first), vecIndices.cend());
       }
 
    if (positions.empty()) {
@@ -244,32 +270,38 @@ inline void WriteDirectoryFast(
 
    // Create parent directories once, in parent-before-child order.
    // Shared parents must not race through recursive create_directories.
-   std::vector<fs::path> vecParents;
+   std::vector<bfs::path> vecParents;
+   FilesystemArena().execute([&] {
    for(auto const& aPath:vecDirectories) vecParents.push_back(aPath.parent_path().parent_path());
    std::ranges::sort(vecParents);
    vecParents.erase(std::unique(vecParents.begin(),vecParents.end()),vecParents.end());
    adecc::buildengine::ParallelIndices(vecParents.size(),[&](std::size_t uI) {
-      fs::create_directory(vecParents[uI]);
+      bfs::create_directory(vecParents[uI]);
       });
    vecParents.clear();
    for(auto const& aPath:vecDirectories) vecParents.push_back(aPath.parent_path());
    std::ranges::sort(vecParents);
    vecParents.erase(std::unique(vecParents.begin(),vecParents.end()),vecParents.end());
    adecc::buildengine::ParallelIndices(vecParents.size(),[&](std::size_t uI) {
-      fs::create_directory(vecParents[uI]);
+      bfs::create_directory(vecParents[uI]);
       });
    adecc::buildengine::ParallelIndices(vecDirectories.size(),[&](std::size_t uI) {
-      fs::create_directory(vecDirectories[uI]);
+      bfs::create_directory(vecDirectories[uI]);
       });
-   // Independent files: format and write in the same worker, no shared queue.
-   oneapi::tbb::enumerable_thread_specific<std::string> aBuffers;
-   adecc::buildengine::ParallelIndices(positions.size(),[&](std::size_t uI) {
-      auto const& aGroup=positions[uI];
-      auto& strBuffer=aBuffers.local();
+   });
+   // Serialize on CPU workers; keep only file operations inside the bounded I/O arena.
+   // Bounded batches avoid materializing the entire directory output in memory.
+   constexpr std::size_t uBatchSize=256;
+   std::vector<std::string> vecBuffers(std::min(uBatchSize,positions.size()));
+   for(std::size_t uBase=0;uBase<positions.size();uBase+=uBatchSize) {
+   auto const uBatch=std::min(uBatchSize,positions.size()-uBase);
+   adecc::buildengine::ParallelIndices(uBatch,[&](std::size_t uI) {
+      auto const& aGroup=positions[uBase+uI];
+      auto& strBuffer=vecBuffers[uI];
       strBuffer.clear();
       strBuffer.reserve(static_cast<std::size_t>(aGroup.last-aGroup.first)*70u);
       for(auto aIt=aGroup.first;aIt!=aGroup.last;++aIt) {
-         auto const& [aAddress,aResult]=*aIt;
+         auto const& [aAddress,aResult]=vData[*aIt];
          strBuffer.append(aAddress.StreetNumber());
          strBuffer.push_back(';');
          strBuffer.append(aAddress.ZipCode());
@@ -285,11 +317,17 @@ inline void WriteDirectoryFast(
          append_Double_to_String_short(strBuffer,aResult.second,3);
          strBuffer.append("\r\n");
          }
-      std::ofstream aFile(aGroup.file,std::ios::binary);
+      });
+   FilesystemArena().execute([&] {
+   adecc::buildengine::ParallelIndices(uBatch,[&](std::size_t uI) {
+      auto const& strBuffer=vecBuffers[uI];
+      std::ofstream aFile(ToStandardPath(positions[uBase+uI].file),std::ios::binary);
       aFile.exceptions(std::ios::failbit|std::ios::badbit);
       aFile.write(strBuffer.data(),static_cast<std::streamsize>(strBuffer.size()));
       aFile.close();
       });
+   });
+   }
    }
 
    /// \brief Check exact bytes, file sets, and subdirectory sets.
