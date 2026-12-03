@@ -14,7 +14,37 @@
 namespace {
    using namespace aoc::forest_scene;
 
+   /** \brief Resolve local shortcut files independently of the launch directory. */
+   std::string LocalPath(std::string_view svKind) {
+      auto const aRelative=std::filesystem::path("AoC2026")/"Data"/svKind/"Day3.dat";
+      auto Find=[&](std::filesystem::path aRoot) -> std::optional<std::filesystem::path> {
+         while(!aRoot.empty()) {
+            for(auto const& aCandidate:{aRoot/aRelative,aRoot/"tests"/aRelative})
+               if(std::filesystem::is_regular_file(aCandidate)) return aCandidate;
+            auto const aParent=aRoot.parent_path();
+            if(aParent==aRoot) break;
+            aRoot=aParent;
+            }
+         return {};
+         };
+      auto optPath=Find(std::filesystem::current_path());
+      if(!optPath) {
+         std::unique_ptr<char,decltype(&SDL_free)> pBase(SDL_GetBasePath(),SDL_free);
+         if(pBase) {
+            std::string_view const svBase(pBase.get());
+            optPath=Find(std::filesystem::path(std::u8string(svBase.begin(),svBase.end())));
+            }
+         }
+      auto const strUtf8=(optPath?*optPath:std::filesystem::absolute(aRelative)).u8string();
+      return std::string(strUtf8.begin(),strUtf8.end());
+      }
+
    Snapshot Analyze(std::string strPath) {
+      if(!strPath.empty()) {
+         std::u8string const strUtf8(strPath.begin(),strPath.end());
+         auto const strAbsolute=std::filesystem::absolute(std::filesystem::path{strUtf8}).lexically_normal().u8string();
+         strPath.assign(strAbsolute.begin(),strAbsolute.end());
+         }
       auto Load=[&]() -> Forest {
          if(strPath.empty()) return Synthetic();
          std::u8string const strUtf8(strPath.begin(),strPath.end());
@@ -58,13 +88,24 @@ namespace {
       std::string strStatus;
       bool bDirty=true,bRunning=true,bFullscreen=false,bExamples=true,bDrag=false;
       std::size_t uSelected=0;
+      std::uint64_t uRequest=0,uActive=0;
+      std::optional<std::string> optPending;
+      std::string strLastPath;
+      auto Launch=[&](std::string strPath) {
+         uActive=uRequest;
+         aJob=std::async(std::launch::async,[strPath=std::move(strPath)]{return Analyze(strPath);});
+         };
       auto Start=[&](std::string strPath) {
-         if(aJob.valid()) return;
+         ++uRequest;
+         strLastPath=strPath;
          optData.reset();
          aCamera={};
+         bDrag=false;
          uSelected=0;
-         strStatus="Computing exact squares and density overview...";
-         aJob=std::async(std::launch::async,[strPath=std::move(strPath)]{return Analyze(strPath);});
+         strStatus=std::format("Load {}: {}",uRequest,strPath.empty()?"synthetic forest":strPath);
+         SDL_SetWindowTitle(pWindow.get(),("Mistwood | "+strStatus).c_str());
+         if(aJob.valid()) optPending=std::move(strPath);
+         else Launch(std::move(strPath));
          bDirty=true;
          };
       Start(iArgc>1?pszArgv[1]:"");
@@ -98,9 +139,10 @@ namespace {
                   if(aEvent.key.repeat) break;
                   switch(aEvent.key.keysym.sym) {
                      case SDLK_ESCAPE:bRunning=false;break;
-                     case SDLK_t:Start("AoC2026/Data/Test/Day3.dat");break;
-                     case SDLK_w:Start("AoC2026/Data/Work/Day3.dat");break;
+                     case SDLK_t:Start(LocalPath("Test"));break;
+                     case SDLK_w:Start(LocalPath("Work"));break;
                      case SDLK_s:Start("");break;
+                     case SDLK_r:Start(strLastPath);break;
                      case SDLK_h:aCamera={};break;
                      case SDLK_f:bExamples=!bExamples;break;
                      case SDLK_RIGHT:
@@ -121,7 +163,7 @@ namespace {
                      case SDLK_F1:
                         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Mistwood Square Explorer",
                            "BuildEngine / adecc Scholar\nGrid2D + oneTBB + SDL2 + Skia\n"
-                           "T/W: local files. S: demo. Wheel/drag: zoom/pan. H: fit.\n"
+                           "T/W: local files. S: demo. R: reload. Wheel/drag: zoom/pan. H: fit.\n"
                            "F: toggle samples. Arrows: select sample. C: copy answer.",pWindow.get());
                         break;
                      default:break;
@@ -131,8 +173,26 @@ namespace {
                }
             }
          if(aJob.valid() && aJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
-            try {optData=aJob.get();strStatus="Part One / exact count ready";}
-            catch(std::exception const& aError) {strStatus=aError.what();}
+            try {
+               auto aData=aJob.get();
+               if(uActive==uRequest) {
+                  optData=std::move(aData);
+                  strStatus=std::format("Load {} complete / {} x {} / {} trees / {} squares",
+                     uRequest,optData->aGrid.Width(),optData->aGrid.Height(),optData->aResult.uTrees,optData->aResult.uSquares);
+                  SDL_SetWindowTitle(pWindow.get(),("Mistwood | "+optData->strSource).c_str());
+                  }
+               }
+            catch(std::exception const& aError) {
+               if(uActive==uRequest) {
+                  strStatus=std::format("Load {} failed: {}",uRequest,aError.what());
+                  SDL_SetWindowTitle(pWindow.get(),"Mistwood | load failed");
+                  }
+               }
+            if(optPending && bRunning) {
+               auto strNext=std::move(*optPending);
+               optPending.reset();
+               Launch(std::move(strNext));
+               }
             bDirty=true;
             }
          if(!bDirty) {SDL_Delay(20);continue;}

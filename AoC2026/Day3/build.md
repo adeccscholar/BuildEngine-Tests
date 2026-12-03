@@ -49,3 +49,14 @@ C copies exact count, F1 About, F11 fullscreen, Esc exits. File drop supported.
 Verification compares independent scalar enumeration on widths around 64-bit
 boundaries, checks sample corners, a dense 17x17 grid, malformed text and
 rectangular CRLF input. Native build, test execution and performance pending.
+
+## Reload and source identity
+
+R reloads the last requested file (or demo). T/W resolve local files from the
+working directory or executable ancestors, including the Tests checkout.
+Every request receives a generation number. If computation is already running,
+the latest pending request is retained; obsolete results are never displayed.
+The map is cleared on request, failures are visible, and the window title
+shows the absolute source path on successful load. Density tiles use the same
+integer cell boundaries for aggregation and rendering. Native reload behavior
+still requires Windows verification.

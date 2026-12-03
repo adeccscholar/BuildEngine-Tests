@@ -86,7 +86,7 @@ namespace aoc::forest_scene {
       aCanvas.clear(0xff0a1e22);
       Rect(aCanvas,0,0,1280,98,0xff102d32);
       Text(aCanvas,"MISTWOOD / SQUARE EXPLORER",24,12,4.6F,uIce,1100);
-      Text(aCanvas,"T Test / W Work / S Demo / Wheel Zoom / Drag Pan / H Fit / F Squares / Arrows Sample / C Copy / F11",24,66,2.1F,uWhite,1232);
+      Text(aCanvas,"T Test / W Work / S Demo / R Reload / Wheel Zoom / Drag Pan / H Fit / F Squares / Arrows Sample / C Copy / F11",24,66,2.1F,uWhite,1232);
       Text(aCanvas,svStatus,24,105,2.2F,uGold,1230);
       if(!pData) return;
       auto const& a=*pData;
@@ -98,17 +98,18 @@ namespace aoc::forest_scene {
       aCanvas.save();
       aCanvas.clipRect(SkRect::MakeXYWH(20,145,900,540));
       if(flCell<2.0) {
-         double const flTileW=flCell*a.aGrid.Width()/a.uOverviewW;
-         double const flTileH=flCell*a.aGrid.Height()/a.uOverviewH;
+
          for(std::size_t uY=0;uY<a.uOverviewH;++uY) {
-            auto const flY=flTop+uY*flTileH;
+            auto const flY=flTop+(uY*a.aGrid.Height()/a.uOverviewH)*flCell;
+            auto const flTileH=((uY+1)*a.aGrid.Height()/a.uOverviewH-uY*a.aGrid.Height()/a.uOverviewH)*flCell;
             if(flY+flTileH<145 || flY>685) continue;
             for(std::size_t uX=0;uX<a.uOverviewW;++uX) {
-               auto const flX=flLeft+uX*flTileW;
+               auto const flX=flLeft+(uX*a.aGrid.Width()/a.uOverviewW)*flCell;
+               auto const flTileW=((uX+1)*a.aGrid.Width()/a.uOverviewW-uX*a.aGrid.Width()/a.uOverviewW)*flCell;
                if(flX+flTileW<20 || flX>920) continue;
                float const flD=a.vecDensity[uY*a.uOverviewW+uX];
                Rect(aCanvas,static_cast<float>(flX),static_cast<float>(flY),
-                  static_cast<float>(flTileW+0.5),static_cast<float>(flTileH+0.5),
+                  static_cast<float>(flTileW),static_cast<float>(flTileH),
                   SkColorSetRGB(35+static_cast<int>(25*flD),55+static_cast<int>(135*flD),47+static_cast<int>(65*flD)));
                }
             }
