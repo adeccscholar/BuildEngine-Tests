@@ -1,3 +1,4 @@
+#include "../Common/AboutSkia.h"
 #include "Scene.h"
 #include "Greedy.h"
 #include "../Common/Input.h"
@@ -134,9 +135,12 @@ namespace {
          }
       else Start(iArgc>1?pszArgv[1]:"");
       bool bRunning=true,bFullscreen=false;
+      aoc::about::Dialog aAbout;
       while(bRunning) {
          SDL_Event aEvent{};
          while(SDL_PollEvent(&aEvent)) {
+            if(aAbout.Handle(aEvent)) {bDirty=true;continue;}
+
             bDirty=true;
             if(aEvent.type==SDL_QUIT) bRunning=false;
             if(aEvent.type==SDL_MOUSEBUTTONDOWN && aEvent.button.button==SDL_BUTTON_LEFT) {
@@ -211,12 +215,6 @@ namespace {
                   if(SDL_SetWindowFullscreen(pWindow.get(),bFullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP)==0)
                      bFullscreen=!bFullscreen;
                   break;
-               case SDLK_F1:
-                  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Winter Field Runner",
-                     "BuildEngine / adecc Scholar\nSDL2 + Skia + C++23\n"
-                     "T: local test / W: local work / S: demo / R: replay / Space: pause\n"
-                     "E: edit program / Enter: run / Ctrl+V: paste / Ctrl+A: select all\nM: calculate only / Tab: select route / 1 and 2: copy answers / P: copy reordered program\nDrop a local input file. F11: fullscreen.",pWindow.get());
-                  break;
                case SDLK_c:
                   if(optSnapshot) SDL_SetClipboardText(std::format("{}",bGreedy?optSnapshot->aGreedy.aResult.uDistance:optSnapshot->aResult.uDistance).c_str());
                   break;
@@ -252,6 +250,7 @@ namespace {
          DrawEditor(*spSurface->getCanvas(),aWaypoints,"WAYPOINTS",151,flTime);
          DrawEditor(*spSurface->getCanvas(),aProgram,"PROGRAM",195,flTime);
          DrawRun(*spSurface->getCanvas(),*pEditor,aJob.valid(),bCalculateOnly,bGreedy);
+         aoc::about::DrawDialog(*spSurface->getCanvas(),aAbout,"Winter Field Runner / Day 2",aoc::about::arrDay2,"https://adventofcode.com/2026/day/2");
          SkPixmap aPixels;
          if(!spSurface->peekPixels(&aPixels)) throw std::runtime_error("Skia pixel access failed");
          Require(SDL_UpdateTexture(pTexture.get(),nullptr,aPixels.addr(),static_cast<int>(aPixels.rowBytes()))==0);

@@ -1,3 +1,4 @@
+#include "../Common/AboutSkia.h"
 #include "Scene.h"
 #include "../Common/Input.h"
 #include "../Common/Measure.h"
@@ -119,9 +120,12 @@ namespace {
          bDirty=true;
          };
       Start(iArgc>1?pszArgv[1]:"");
+      aoc::about::Dialog aAbout;
       while(bRunning) {
          SDL_Event aEvent{};
          while(SDL_PollEvent(&aEvent)) {
+            if(aAbout.Handle(aEvent)) {bDirty=true;continue;}
+
             bDirty=true;
             switch(aEvent.type) {
                case SDL_QUIT:bRunning=false;break;
@@ -175,12 +179,6 @@ namespace {
                         if(SDL_SetWindowFullscreen(pWindow.get(),bFullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP)==0)
                            bFullscreen=!bFullscreen;
                         break;
-                     case SDLK_F1:
-                        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Mistwood Square Explorer",
-                           "BuildEngine / adecc Scholar\nGrid2D + oneTBB + SDL2 + Skia\n"
-                           "T/W: local files. S: demo. R: reload. Wheel/drag: zoom/pan. H: fit.\n"
-                           "F: toggle samples. Tab: axis / rotated / all. Arrows: select sample. 1/2: copy answers.",pWindow.get());
-                        break;
                      default:break;
                      }
                   break;
@@ -213,6 +211,7 @@ namespace {
          if(!bDirty) {SDL_Delay(20);continue;}
          bDirty=false;
          Draw(*spSurface->getCanvas(),optData?&*optData:nullptr,aCamera,strStatus,bExamples,uSelected,uMode,uChart);
+         aoc::about::DrawDialog(*spSurface->getCanvas(),aAbout,"Mistwood Square Explorer / Day 3",aoc::about::arrDay3,"https://adventofcode.com/2026/day/3");
          SkPixmap aPixels;
          if(!spSurface->peekPixels(&aPixels)) throw std::runtime_error("Skia pixel access failed");
          Require(SDL_UpdateTexture(pTexture.get(),nullptr,aPixels.addr(),static_cast<int>(aPixels.rowBytes()))==0);

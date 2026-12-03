@@ -1,5 +1,6 @@
 #include "../../graphics/common/GraphicsDllImports.h"
 #include "../../graphics/common/NativeShowcase.h"
+#include "../Common/AboutImGui.h"
 #include "../Common/Input.h"
 #include "../Common/Measure.h"
 #include "ParallelSolver.h"
@@ -344,7 +345,9 @@ int main(int iArgc,char** pszArgv) {
                ImGui::EndTabBar();
                }
             }
+         bool const bAbout=aApp.TakeAboutRequest();
          ImGui::End();
+         aoc::about::DrawImGui(bAbout,"Frequency Lab / Day 1",aoc::about::arrDay1,"https://adventofcode.com/2026/day/1");
          aApp.EndFrame();
          }
       return 0;

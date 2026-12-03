@@ -1,5 +1,6 @@
 #include "GraphicsDllImports.h"
 #pragma once
+#include <utility>
 
 #include <SDL.h>
 #include <imgui.h>
@@ -253,6 +254,8 @@ public:
       }
 
    /** \brief Renders a complete ImGui frame with font text, plots, and clipping. */
+   bool TakeAboutRequest() noexcept { return std::exchange(bAboutRequested,false); }
+
    void EndFrame() {
       if(bAboutRequested) {
          ImGui::OpenPopup("About this showcase");

@@ -1,3 +1,4 @@
+#include "../Common/AboutSkia.h"
 #include "Scene.h"
 #include "../Common/Input.h"
 #include "../Common/Measure.h"
@@ -77,9 +78,12 @@ namespace {
          };
       Start(iArgc>1?pszArgv[1]:"");
       bool bRunning=true,bFullscreen=false;
+      aoc::about::Dialog aAbout;
       while(bRunning) {
          SDL_Event aEvent{};
          while(SDL_PollEvent(&aEvent)) {
+            if(aAbout.Handle(aEvent)) {continue;}
+
             if(aEvent.type==SDL_QUIT) bRunning=false;
             if(aEvent.type==SDL_DROPFILE) {
                std::unique_ptr<char,decltype(&SDL_free)> pFile(aEvent.drop.file,SDL_free);
@@ -95,12 +99,6 @@ namespace {
                case SDLK_F11:
                   if(SDL_SetWindowFullscreen(pWindow.get(),bFullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP)==0)
                      bFullscreen=!bFullscreen;
-                  break;
-               case SDLK_F1:
-                  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Holiday Cargo Showcase",
-                     "BuildEngine / adecc Scholar\nSDL2 + Skia + Boost.Unordered + oneTBB\n"
-                     "T: local test / W: local work / S: synthetic / R: replay snow\n"
-                     "Drop a local input file onto the window. F11: fullscreen.",pWindow.get());
                   break;
                case SDLK_1:
                   if(optSnapshot) SDL_SetClipboardText(std::format("{}",optSnapshot->aMost.uProduct).c_str());
@@ -121,6 +119,7 @@ namespace {
             }
          float const flTime=std::chrono::duration<float>(std::chrono::steady_clock::now()-aEpoch).count();
          Draw(*spSurface->getCanvas(),optSnapshot?&*optSnapshot:nullptr,strStatus,flTime);
+         aoc::about::DrawDialog(*spSurface->getCanvas(),aAbout,"Holiday Cargo Showcase / Day 1",aoc::about::arrDay1Showcase,"https://adventofcode.com/2026/day/1");
          SkPixmap aPixels;
          if(!spSurface->peekPixels(&aPixels)) throw std::runtime_error("Skia pixel access failed");
          Require(SDL_UpdateTexture(pTexture.get(),nullptr,aPixels.addr(),static_cast<int>(aPixels.rowBytes()))==0);
