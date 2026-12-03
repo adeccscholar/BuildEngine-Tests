@@ -84,3 +84,12 @@ puzzle files and never records their contents.
 ```
 
 Native BCC64X build, verification and timings pending.
+
+## C++23 path and ImPlot DLL diagnostics
+
+The GUI constructs filesystem paths from std::u8string rather than deprecated
+std::filesystem::u8path. The existing UTF-8 interpretation of both GUI and
+command-line bytes remains unchanged. The ImPlot inline dllimport warnings are
+corrected in the BuildEngine-Admin ImPlot 1.1 package adapter, not suppressed in
+this consumer. Refresh the managed ImPlot package before rebuilding the GUI.
+Native warning-free verification is pending.

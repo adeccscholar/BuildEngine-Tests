@@ -142,7 +142,10 @@ int main(int iArgc,char** pszArgv) {
          aJob=std::async(std::launch::async,[strPath=std::move(strPath),bStress,uRecords=static_cast<std::size_t>(iSyntheticRecords),uRepeats=static_cast<std::size_t>(iRepeats)] {
             if(bStress) {auto const strText=MakeSynthetic(uRecords);return Calculate(strText,uRepeats);}
             if(strPath.empty()) {auto const strText=FixtureText();return Calculate(strText,uRepeats);}
-            aoc::Input aInput{std::filesystem::u8path(strPath)};
+            // ImGui supplies UTF-8 bytes. Preserve the existing UTF-8
+            // interpretation using the C++20 char8_t path constructor.
+            std::u8string const strUtf8(strPath.begin(),strPath.end());
+            aoc::Input aInput{std::filesystem::path{strUtf8}};
             return Calculate(aInput.Buffer(),uRepeats);
             });
          };
