@@ -85,11 +85,11 @@ namespace aoc::forest_scene {
       };
 
    inline void Draw(SkCanvas& aCanvas,Snapshot const* pData,Camera const& aCamera,
-      std::string_view svStatus,bool bExamples,std::size_t uSelected,unsigned uMode) {
+      std::string_view svStatus,bool bExamples,std::size_t uSelected,unsigned uMode,unsigned uChart) {
       aCanvas.clear(0xff0a1e22);
       Rect(aCanvas,0,0,1280,98,0xff102d32);
       Text(aCanvas,"MISTWOOD / SQUARE EXPLORER",24,12,4.6F,uIce,1100);
-      Text(aCanvas,"T Test / W Work / S Demo / R Reload / Wheel Zoom / Drag Pan / H Fit / F Squares / Tab Mode / Arrows Sample / 1 2 Copy / F11",24,66,2.1F,uWhite,1232);
+      Text(aCanvas,"T Test / W Work / S Demo / R Reload / Wheel Zoom / Drag Pan / H Fit / F Squares / Tab Mode / G Chart / Arrows Sample / 1 2 Copy / F11",24,66,2.1F,uWhite,1232);
       Text(aCanvas,svStatus,24,105,2.2F,uGold,1230);
       if(!pData) return;
       auto const& a=*pData;
@@ -188,20 +188,34 @@ namespace aoc::forest_scene {
       auto Value=[&](std::size_t uI) -> std::uint64_t {
          return uMode==2?AddChecked(a.aResult.vecBySide[uI],a.aRotated.vecByExtent[uI]):vec[uI];
          };
-      std::uint64_t uMax=0;
-      for(std::size_t uI=0;uI<vec.size();++uI) uMax=std::max(uMax,Value(uI));
-      if(uMax && vec.size()>1) {
-         constexpr std::size_t uBars=96;
-         auto const uN=std::min(uBars,vec.size()-1);
-         for(std::size_t uI=0;uI<uN;++uI) {
-            auto const uFirst=1+uI*(vec.size()-1)/uN,uLast=1+(uI+1)*(vec.size()-1)/uN;
-            std::uint64_t uPeak=0;
-            for(auto uJ=uFirst;uJ<uLast;++uJ) uPeak=std::max(uPeak,Value(uJ));
-            float const flH=88.0F*static_cast<float>(static_cast<double>(uPeak)/uMax);
-            Rect(aCanvas,952+292.0F*uI/uN,548-flH,std::max(1.0F,292.0F/uN-1),flH,0xff4bc58a);
+      constexpr std::size_t uBars=96;
+      std::array<long double,uBars> arrValues{};
+      auto const uN=vec.size()>1?std::min(uBars,vec.size()-1):0;
+      long double flMax=uChart==2?1.0L:0.0L;
+      for(std::size_t uI=0;uI<uN;++uI) {
+         auto const uFirst=1+uI*(vec.size()-1)/uN,uLast=1+(uI+1)*(vec.size()-1)/uN;
+         std::uint64_t uSum=0,uPeak=0;
+         long double flPossible=0;
+         for(auto uD=uFirst;uD<uLast;++uD) {
+            auto const uCount=Value(uD);
+            uSum=AddChecked(uSum,uCount);
+            uPeak=std::max(uPeak,uCount);
+            auto const uOrientations=uMode==0?std::size_t{1}:uMode==1?uD-1:uD;
+            flPossible+=static_cast<long double>(a.aGrid.Width()-uD)*
+               static_cast<long double>(a.aGrid.Height()-uD)*uOrientations;
             }
+         arrValues[uI]=uChart==0?static_cast<long double>(uSum):
+            uChart==1?static_cast<long double>(uPeak):
+            flPossible>0?static_cast<long double>(uSum)/flPossible:0.0L;
+         flMax=std::max(flMax,arrValues[uI]);
          }
-      Text(aCanvas,"Peak count per extent bin",952,555,1.9F,uIce,292);
+      if(flMax>0)
+         for(std::size_t uI=0;uI<uN;++uI) {
+            float const flH=88.0F*static_cast<float>(arrValues[uI]/flMax);
+            if(flH>0) Rect(aCanvas,952+292.0F*uI/uN,548-flH,std::max(1.0F,292.0F/uN-1),flH,0xff4bc58a);
+            }
+      Text(aCanvas,uChart==0?"Sum per extent bin":uChart==1?"Peak per extent bin":"Normalized / 0-100%",952,555,1.9F,uIce,292);
+      Text(aCanvas,uChart==2?"100% = every possible square":std::format("Max bin: {:.0f}",static_cast<double>(flMax)),952,572,1.7F,uIce,292);
       auto const uAxisCount=uMode==1?0:a.aResult.vecExamples.size();
       auto const uRotatedCount=uMode==0?0:a.aRotated.vecExamples.size();
       Text(aCanvas,std::format("{} sample overlays / not exhaustive",uAxisCount+uRotatedCount),952,590,2.0F,uWhite,292);

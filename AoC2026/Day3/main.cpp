@@ -92,7 +92,7 @@ namespace {
       std::string strStatus;
       bool bDirty=true,bRunning=true,bFullscreen=false,bExamples=true,bDrag=false;
       std::size_t uSelected=0;
-      unsigned uMode=2;
+      unsigned uMode=2,uChart=0;
       auto SampleCount=[&]() -> std::size_t {
          if(!optData) return 0;
          return (uMode==1?0:optData->aResult.vecExamples.size())+
@@ -156,6 +156,7 @@ namespace {
                      case SDLK_h:aCamera={};break;
                      case SDLK_f:bExamples=!bExamples;break;
                      case SDLK_TAB:uMode=(uMode+1)%3;uSelected=0;break;
+                     case SDLK_g:uChart=(uChart+1)%3;break;
                      case SDLK_RIGHT:
                         if(auto const uCount=SampleCount();uCount)
                            uSelected=(uSelected+1)%uCount;
@@ -211,7 +212,7 @@ namespace {
             }
          if(!bDirty) {SDL_Delay(20);continue;}
          bDirty=false;
-         Draw(*spSurface->getCanvas(),optData?&*optData:nullptr,aCamera,strStatus,bExamples,uSelected,uMode);
+         Draw(*spSurface->getCanvas(),optData?&*optData:nullptr,aCamera,strStatus,bExamples,uSelected,uMode,uChart);
          SkPixmap aPixels;
          if(!spSurface->peekPixels(&aPixels)) throw std::runtime_error("Skia pixel access failed");
          Require(SDL_UpdateTexture(pTexture.get(),nullptr,aPixels.addr(),static_cast<int>(aPixels.rowBytes()))==0);
