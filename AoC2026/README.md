@@ -1,19 +1,37 @@
-# Advent of Code 2026
+# BuildEngine Algorithm Laboratory
 
-A graphical laboratory for modern C++23, type spaces, and managed BuildEngine libraries.
-Each day has a GUI-independent computational core and a graphical application. The
-standard-library reference is retained for correctness and performance comparisons.
-All active BuildEngine packages are eligible across the series; each executable links
-only the packages it actually uses. No alternate package manager or compiler.
+This series demonstrates modern C++23, type spaces, high-performance algorithms,
+and the managed BuildEngine library ecosystem. External programming puzzles
+provide inspiration, not a competition or a product identity.
 
-Common contains reusable input, measurement, and presentation infrastructure.
-Day1 is the inventory frequency laboratory. Real puzzle input is supplied locally,
-not committed. The example is embedded in the verification test.
+## Publication policy
 
-The graphical view must scale with screen resolution rather than input length:
-show a bounded number of ranked categories, aggregate remaining categories,
-and preserve the exact result in the solver. Timing excludes rendering.
-For future XY puzzles use adecc/cpp_domain/grid_2d.h in the core submodule.
+Advent of Code is an independent third-party project and a registered trademark.
+References are solely for attribution and identification. This laboratory is not
+affiliated with or endorsed by Advent of Code.
 
-Initial implementation uses SDL2/ImGui/ImPlot; Skia is a further rendering option.
-Build and install using the existing BuildEngine bootstrap and runtime closure.
+- Link to the original puzzle; do not reproduce its text, examples, illustrations,
+  personal inputs, or other supplied materials.
+- Use independently constructed synthetic fixtures and generated benchmark data.
+- Keep private input files outside the repository. Never stage, publish, log,
+  or embed original puzzle inputs. Ignore rules are a convenience, not a guarantee.
+- Use original application names, artwork and layouts; do not imitate the source site.
+- Publish independent implementations and original mathematical explanations.
+- The internal AoC2026 directory is a source-reference identifier, not a brand.
+- Review staged changes before every commit.
+
+Source policy: https://adventofcode.com/2026/about#faq_copying
+
+## Architecture
+
+Each day has a GUI-independent computational core and a graphical application.
+Keep a standard-library reference for correctness and performance comparisons.
+All active BuildEngine packages are eligible; link only the actual dependencies.
+No alternate package manager or compiler. Common contains reusable input and
+measurement infrastructure. Scale rendering with screen resolution, preserve exact
+results in the solver, and exclude rendering from computational timings.
+
+Day1: [Frequency Lab](Day1/build.md), inspired by
+[the external puzzle for December 1, 2026](https://adventofcode.com/2026/day/1).
+The built-in fixture is independently constructed. For future XY problems use
+adecc/cpp_domain/grid_2d.h in the core submodule.

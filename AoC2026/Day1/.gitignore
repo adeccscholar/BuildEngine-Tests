@@ -1,1 +1,6 @@
 input*.txt
+/input/
+/inputs/
+/private/
+*.input
+*.input.txt

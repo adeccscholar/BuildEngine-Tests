@@ -12,8 +12,10 @@
 #include <vector>
 
 namespace {
-   constexpr std::array<std::string_view,21> arrExample{
-      "57","57","55","57","76","78","57","45","43","78","43","76","43","78","57","45","57","76","43","43","76"};
+   // Independently constructed synthetic fixture: 4 distinct IDs, 14 records.
+   constexpr std::array<std::string_view,14> arrSynthetic{
+      "101","203","307","101","409","203","101",
+      "307","203","101","307","203","101","101"};
    using namespace aoc::day1;
    struct Run {
       Result aResult;
@@ -38,18 +40,18 @@ namespace {
       return aRun;
       }
    bool Verify() {
-      auto const aRun=Calculate(arrExample);
-      return aRun.aResult.uProduct==186276 && aRun.aResult.vecRanked.size()==6 &&
-         aRun.aResult.vecRanked[0]==Entry{57,6} &&
-         aRun.aResult.vecRanked[1]==Entry{43,5} &&
-         aRun.aResult.vecRanked[2]==Entry{76,4};
+      auto const aRun=Calculate(arrSynthetic);
+      return aRun.aResult.uProduct==6294421 && aRun.aResult.vecRanked.size()==4 &&
+         aRun.aResult.vecRanked[0]==Entry{101,6} &&
+         aRun.aResult.vecRanked[1]==Entry{203,4} &&
+         aRun.aResult.vecRanked[2]==Entry{307,3};
       }
    }
 
 int main(int iArgc,char** pszArgv) {
    try {
       if(iArgc>1 && std::string_view(pszArgv[1])=="--verify") return Verify()?0:1;
-      NativeShowcase aApp{"Advent of Code 2026 | North Pole Inventory"};
+      NativeShowcase aApp{"BuildEngine | Frequency Lab"};
       ImPlot::CreateContext();
       struct PlotGuard { ~PlotGuard(){ImPlot::DestroyContext();} } aGuard;
       std::array<char,4096> arrPath{};
@@ -59,7 +61,7 @@ int main(int iArgc,char** pszArgv) {
       auto Start=[&](std::string strPath) {
          strError.clear();
          aJob=std::async(std::launch::async,[strPath=std::move(strPath)] {
-            if(strPath.empty()) return Calculate(arrExample);
+            if(strPath.empty()) return Calculate(arrSynthetic);
             aoc::Input aInput{std::filesystem::u8path(strPath)};
             return Calculate(aInput.Lines());
             });
@@ -73,32 +75,32 @@ int main(int iArgc,char** pszArgv) {
          aApp.BeginFrame();
          ImGui::SetNextWindowPos({0,0});
          ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-         ImGui::Begin("North Pole Inventory",nullptr,ImGuiWindowFlags_NoDecoration);
-         NativeShowcase::Header("NORTH POLE INVENTORY","DAY 01 | C++23 / Boost / oneTBB / ImPlot");
+         ImGui::Begin("Frequency Lab",nullptr,ImGuiWindowFlags_NoDecoration);
+         NativeShowcase::Header("FREQUENCY LAB","DAY 01 | C++23 / Boost / oneTBB / ImPlot");
          ImGui::InputText("Input file",arrPath.data(),arrPath.size());
          ImGui::BeginDisabled(aJob.valid());
          if(ImGui::Button("Analyze file")) Start(arrPath.data());
          ImGui::SameLine();
-         if(ImGui::Button("Example")) Start("");
+         if(ImGui::Button("Synthetic data")) Start("");
          ImGui::EndDisabled();
-         if(aJob.valid()) ImGui::TextUnformatted("Counting cargo...");
+         if(aJob.valid()) ImGui::TextUnformatted("Aggregating records...");
          if(!strError.empty()) ImGui::TextWrapped("%s",strError.c_str());
          if(aRun) {
             auto const& aResult=aRun->aResult;
-            ImGui::Text("Containers: %llu | Unique: %llu | Product: %llu",
+            ImGui::Text("Records: %llu | Unique: %llu | Product: %llu",
                static_cast<unsigned long long>(aRun->uLines),
                static_cast<unsigned long long>(aResult.vecRanked.size()),
                static_cast<unsigned long long>(aResult.uProduct));
             ImGui::Text("Standard: %.3f ms | Boost + oneTBB: %.3f ms",aRun->flStandard,aRun->flParallel);
-            ImGui::Text("Top 3: %llu / %llu / %llu | Remaining cargo outside chart: %llu",
+            ImGui::Text("Top 3: %llu / %llu / %llu | Records outside chart: %llu",
                static_cast<unsigned long long>(aResult.vecRanked[0].uId),
                static_cast<unsigned long long>(aResult.vecRanked[1].uId),
                static_cast<unsigned long long>(aResult.vecRanked[2].uId),
                static_cast<unsigned long long>(aRun->uOther));
-            if(ImPlot::BeginPlot("Christmas cargo ranking",{-1,340})) {
-               ImPlot::SetupAxes("Rank (zero-based)","Containers");
-               ImPlot::PlotBars("Golden cargo",aRun->arrTop.data(),static_cast<int>(aRun->uVisible),0.8);
-               ImPlot::PlotBars("Other cargo",aRun->arrRest.data(),static_cast<int>(aRun->uVisible),0.8);
+            if(ImPlot::BeginPlot("Frequency ranking",{-1,340})) {
+               ImPlot::SetupAxes("Rank (zero-based)","Frequency");
+               ImPlot::PlotBars("Top three",aRun->arrTop.data(),static_cast<int>(aRun->uVisible),0.8);
+               ImPlot::PlotBars("Other categories",aRun->arrRest.data(),static_cast<int>(aRun->uVisible),0.8);
                ImPlot::EndPlot();
                }
             if(ImGui::BeginTable("Exact counts",2,ImGuiTableFlags_ScrollY|ImGuiTableFlags_RowBg,{0,180})) {

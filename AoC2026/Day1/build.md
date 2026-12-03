@@ -1,4 +1,4 @@
-# Build and run: North Pole Inventory
+# Build and run: Frequency Lab
 
 Run from the BuildEngine-Tests checkout root in the configured BCC64X environment.
 
@@ -13,7 +13,7 @@ cmake --install ../build/Test/AoC2026/Day1/Release/cmake
 ..\build\Test\AoC2026\Day1\Release\aoc2026-day1.exe
 ```
 
-The example is embedded. Enter a local input path in the GUI or supply it as the first command-line argument. F1 opens About; F11 toggles fullscreen.
+An independently constructed synthetic fixture is embedded. Keep original puzzle inputs outside the checkout; never commit them. Enter a local input path in the GUI or supply it as the first command-line argument. F1 opens About; F11 toggles fullscreen.
 
 Timings are individual observations, not statistical benchmarks. Both solvers receive the same stable line views. Input and rendering are excluded. The initial implementation ranks all distinct IDs; the visual snapshot contains at most 64 categories and a remainder total. Skia, repeated benchmark runs, alternate parsers and large-data stress tests remain future work.
 
