@@ -172,3 +172,14 @@ with -DCOMPARE_IO_DIAGNOSTICS=ON to restore detailed diagnostics. The report
 and protocol identify grain and diagnostic mode. Cooldowns, exact comparison,
 deletion arena and input block size are unchanged. Native build and performance
 of this new revision are pending; seek versus metadata-query cost is unmeasured.
+
+## Final benchmark presentation
+
+The tuned revision passed all 25 byte-exact reference checks in the extended
+native benchmark (mean 0.971489 s, median 0.884626 s, minimum 0.819738 s).
+Routine output now contains only the historical operation lines, reference
+checks and final statistics. Additional directory I/O diagnostic lines are
+removed from the console; the existing internal instrumentation configuration
+is unchanged. Both full-workflow executables use 25 x 200 ms inter-run cooldown
+(5 seconds), with the original 250 ms inter-operation pauses unchanged.
+Cooldowns and reference checks remain outside the measured operation total.

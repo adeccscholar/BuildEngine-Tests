@@ -228,25 +228,6 @@ void Rechentest(fs::path const& directory, int iCount) {
             else  std::cout << "          ";
 
             std::cout << std::format("{:<30} in {:9.{}f} sec\n", std::get<2>(test_func), runtime.count() / time_factor, time_prec);
-#if defined(COMPARE_USE_BLOCK_READER)
-            if(std::get<0>(test_func)=="write dir") {
-               using compare_fast::Milliseconds;
-               auto const& a=aDirectoryStats;
-               std::cout << std::format(
-                  "   [directory I/O] files={}, directory creation requests={}, bytes={}\n"
-                  "   wall ms: sort={:.3f}, group={:.3f}, paths={:.3f}, create={:.3f}, output={:.3f}\n"
-                  ,
-                  a.uFiles,a.uDirectories,a.uBytes,
-                  Milliseconds(a.aSort),Milliseconds(a.aGroup),Milliseconds(a.aPaths),
-                  Milliseconds(a.aCreate),Milliseconds(a.aOutput));
-#if COMPARE_IO_DIAGNOSTICS
-               std::cout << std::format("   summed worker ms: serialize={:.3f}, open={:.3f}, write={:.3f}, close={:.3f}\n",
-                  Milliseconds(a.aSerialize),Milliseconds(a.aOpen),Milliseconds(a.aWrite),Milliseconds(a.aClose));
-#else
-               std::cout << "   per-file worker timings disabled\n";
-#endif
-               }
-#endif
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
          }
          catch (std::exception& ex) {
@@ -295,7 +276,7 @@ void Rechentest(fs::path const& directory, int iCount) {
          vData.clear();
          vData.shrink_to_fit();
 
-         for (auto i : std::views::iota(0, 20)) {
+         for (auto i : std::views::iota(0, 25)) {
             static char wheel[] = { '/',  '-', '\\',  '|' };
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
             std::cout << "\b\b" << wheel[i % 4] << ' ';
