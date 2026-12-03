@@ -75,3 +75,13 @@ Reference verification now requires exact bytes and identical tree contents;
 failures terminate the optimized run. Reference checking is outside the operation total.
 The candidate's protocol and overview names use the fastio_ prefix.
 Native BCC64X execution of this revision is pending.
+
+## Portable high-performance revision
+
+compare-test-blocks now writes ordered report buffers through a binary C++ stream.
+Independent street files still use parallel oneTBB writers. Direct grouped decimal
+formatting, worker-local buffer reuse, cached district paths and parallel street-file
+enumeration reduce overhead. Deletion uses std::filesystem only and requires a
+controlled working tree without junctions, mount points or nonstandard reparse points.
+The original CP1252/CRLF bytes and strict reference check remain mandatory.
+Protocol and overview names use portableio_. Native execution pending.

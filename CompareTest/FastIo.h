@@ -6,6 +6,8 @@
 #include <adecc/cpp_domain/text_blocks.h>
 #include <file_range.h>
 #include <numeric>
+#include <adecc/cpp_domain/text_format.h>
+#include <oneapi/tbb/enumerable_thread_specific.h>
 #include <span>
 
 namespace compare_fast {
@@ -49,8 +51,11 @@ namespace compare_fast {
                   std::format_to(std::back_inserter(strBuffer),"{:<{}}",aAddress.StreetNumber(),64-uStreet);
                   }
                }
-            strBuffer.append("=").append(my_Double_to_String_G(aResult.first,3))
-               .append("m / ").append(my_Double_to_String_G(aResult.second,3)).append("\260\r\n");
+            strBuffer.push_back('=');
+            adecc::domain::AppendGroupedFixed(strBuffer,aResult.first,3);
+            strBuffer.append("m / ");
+            adecc::domain::AppendGroupedFixed(strBuffer,aResult.second,3);
+            strBuffer.append("\260\r\n");
             }
          });
       adecc::buildengine::WriteOrderedBuffers(aPath,vecBuffers);
@@ -64,13 +69,32 @@ namespace compare_fast {
          std::string strCity,strUnit,strDistrict,strStreet,strContent;
          std::size_t uCount{};
          };
-      std::vector<Source> vecSources;
+      // Discover district directories first, then enumerate independent
+      // street-file sets in parallel. Each task owns its output vector.
+      struct District {
+         fs::path aPath;
+         std::string strCity,strUnit,strDistrict;
+         };
+      std::vector<District> vecDistricts;
       for(auto const& aCity:fs::directory_iterator(aRoot)) if(aCity.is_directory())
          for(auto const& aUnit:fs::directory_iterator(aCity.path())) if(aUnit.is_directory())
             for(auto const& aDistrict:fs::directory_iterator(aUnit.path())) if(aDistrict.is_directory())
-               for(auto const& aFile:fs::directory_iterator(aDistrict.path())) if(aFile.is_regular_file())
-                  vecSources.push_back({aFile.path(),aCity.path().stem().string(),
-                     aUnit.path().stem().string(),aDistrict.path().stem().string(),aFile.path().stem().string(),{},0});
+               vecDistricts.push_back({aDistrict.path(),aCity.path().stem().string(),
+                  aUnit.path().stem().string(),aDistrict.path().stem().string()});
+      std::vector<std::vector<Source>> vecGroups(vecDistricts.size());
+      adecc::buildengine::ParallelIndices(vecDistricts.size(),[&](std::size_t uI) {
+         auto const& aDistrict=vecDistricts[uI];
+         auto& vecGroup=vecGroups[uI];
+         for(auto const& aFile:fs::directory_iterator(aDistrict.aPath)) if(aFile.is_regular_file())
+            vecGroup.push_back({aFile.path(),aDistrict.strCity,aDistrict.strUnit,
+               aDistrict.strDistrict,aFile.path().stem().string(),{},0});
+         });
+      std::size_t uFiles=0;
+      for(auto const& vecGroup:vecGroups) uFiles+=vecGroup.size();
+      std::vector<Source> vecSources;
+      vecSources.reserve(uFiles);
+      for(auto& vecGroup:vecGroups)
+         for(auto& aSource:vecGroup) vecSources.push_back(std::move(aSource));
       adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
          auto& aSource=vecSources[uI];
          auto const uSize=fs::file_size(aSource.aPath);
@@ -167,6 +191,7 @@ inline void WriteDirectoryFast(
 
    fs::path oldPath;
    std::vector<fs::path> vecDirectories;
+   TDataNew<ty> const* pPrevious=nullptr;
    if(vData.empty()) return;
 
    // 2048 elements yield about 188 chunks for 384860 records / 20 cores.
@@ -189,15 +214,14 @@ inline void WriteDirectoryFast(
 
    auto const emitGroup = [&](iterator_ty first, iterator_ty last) {
       auto const& address = first->first;
-      fs::path const currentPath = strPath / address.City() / address.UrbanUnit()
-         / address.District();
-
-      if (currentPath != oldPath) {
-         vecDirectories.push_back(currentPath);
-         oldPath = currentPath;
+      if(!pPrevious || pPrevious->City()!=address.City() ||
+         pPrevious->UrbanUnit()!=address.UrbanUnit() ||
+         pPrevious->District()!=address.District()) {
+         oldPath=strPath/address.City()/address.UrbanUnit()/address.District();
+         vecDirectories.push_back(oldPath);
          }
-
-      positions.emplace_back(first, last, currentPath / (address.Street() + ".csv"s));
+      pPrevious=&address;
+      positions.emplace_back(first,last,oldPath/(address.Street()+".csv"s));
       };
 
    if (!vData.empty()) {
@@ -236,9 +260,11 @@ inline void WriteDirectoryFast(
       fs::create_directory(vecDirectories[uI]);
       });
    // Independent files: format and write in the same worker, no shared queue.
+   oneapi::tbb::enumerable_thread_specific<std::string> aBuffers;
    adecc::buildengine::ParallelIndices(positions.size(),[&](std::size_t uI) {
       auto const& aGroup=positions[uI];
-      std::string strBuffer;
+      auto& strBuffer=aBuffers.local();
+      strBuffer.clear();
       strBuffer.reserve(static_cast<std::size_t>(aGroup.last-aGroup.first)*70u);
       for(auto aIt=aGroup.first;aIt!=aGroup.last;++aIt) {
          auto const& [aAddress,aResult]=*aIt;

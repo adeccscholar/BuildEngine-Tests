@@ -153,7 +153,7 @@ void Rechentest(fs::path const& directory, int iCount) {
 
    TTestData<double> test;
 #if defined(COMPARE_USE_BLOCK_READER)
-   test.strTest = std::format("comparisons test (high-performance I/O, {} byte blocks)", COMPARE_BLOCK_BYTES);
+   test.strTest = std::format("comparisons test (portable high-performance I/O, {} byte blocks)", COMPARE_BLOCK_BYTES);
 #else
    test.strTest = "comparisons test"s;
 #endif
@@ -171,7 +171,7 @@ void Rechentest(fs::path const& directory, int iCount) {
    test.start_time = std::chrono::system_clock::now();
    std::string strTimeStamp = get_current_timestamp(test.start_time);
 #if defined(COMPARE_USE_BLOCK_READER)
-   auto const strPrefix = std::format("fastio_{}_", COMPARE_BLOCK_BYTES);
+   auto const strPrefix = std::format("portableio_{}_", COMPARE_BLOCK_BYTES);
 #else
    auto const strPrefix = ""s;
 #endif
