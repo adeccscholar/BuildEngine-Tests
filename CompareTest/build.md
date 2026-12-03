@@ -146,3 +146,13 @@ remain unchanged. Device reuse does not retain open handles across files or
 promise reuse of Boost's internal allocations. The input file size is still
 obtained with Boost.Filesystem. Statistics use boostdevice_.
 Native BCC64X execution pending.
+
+### Boost 1.92 descriptor path compatibility
+
+The upstream file_descriptor_source::open(Path, mode) template is declared
+but not defined. Use the public bidirectional file_descriptor device with
+explicit input-only/output-only modes for both worker-local objects. Its
+inline path overload preserves the native Boost path, including Windows wide
+paths. No package rebuild, narrow path conversion or platform API is needed.
+Transfers are limited to 16 MiB per device call to respect underlying size
+limits. Benchmark configuration and output naming are unchanged.

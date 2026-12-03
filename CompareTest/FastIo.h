@@ -114,7 +114,7 @@ namespace compare_fast {
       vecSources.reserve(uFiles);
       for(auto& vecGroup:vecGroups)
          for(auto& aSource:vecGroup) vecSources.push_back(std::move(aSource));
-      oneapi::tbb::enumerable_thread_specific<boost::iostreams::file_descriptor_source> aReaders;
+      oneapi::tbb::enumerable_thread_specific<boost::iostreams::file_descriptor> aReaders;
       adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
          auto& aSource=vecSources[uI];
          auto const uSize=bfs::file_size(aSource.aPath);
@@ -312,7 +312,7 @@ inline void WriteDirectoryFast(
    // Each worker formats and writes the file in the same task. Reuse its
    // buffer and keep timings thread-local; no per-file shared atomics.
    struct Worker {
-      boost::iostreams::file_descriptor_sink aDevice;
+      boost::iostreams::file_descriptor aDevice;
       std::string strBuffer;
       DirectoryWriteStats::duration_ty aSerialize{},aOpen{},aWrite{},aClose{};
       std::size_t uBytes{};
