@@ -166,7 +166,9 @@ namespace {
                   case SDLK_v:
                      if(bCtrl) {
                         std::unique_ptr<char,decltype(&SDL_free)> pText(SDL_GetClipboardText(),SDL_free);
-                        if(pText) pEditor->Insert(Trim(pText));
+                        if(pText) {
+                           pEditor->Insert(Trim(std::string_view{pText.get()}));
+                           }
                         }
                      break;
                   default:break;
