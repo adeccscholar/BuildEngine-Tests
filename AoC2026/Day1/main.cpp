@@ -19,12 +19,23 @@ namespace {
       Result aResult;
       double flStandard {},flParallel {};
       std::size_t uLines {};
+      Frequency uOther {};
+      std::array<double,64> arrTop{},arrRest{};
+      std::size_t uVisible {};
       };
    Run Calculate(std::span<std::string_view const> aLines) {
       auto [aReference,flReference]=aoc::Measure([&]{return SolveStandard(aLines);});
       auto [aParallel,flParallel]=aoc::Measure([&]{return SolveParallel(aLines);});
       if(aReference!=aParallel) throw std::logic_error("Solver disagreement");
-      return {std::move(aParallel),flReference,flParallel,aLines.size()};
+      Run aRun{std::move(aParallel),flReference,flParallel,aLines.size()};
+      aRun.uVisible=std::min<std::size_t>(64,aRun.aResult.vecRanked.size());
+      for(std::size_t uI=0;uI<aRun.aResult.vecRanked.size();++uI) {
+         auto const uCount=aRun.aResult.vecRanked[uI].uCount;
+         if(uI<3) aRun.arrTop[uI]=static_cast<double>(uCount);
+         else if(uI<aRun.uVisible) aRun.arrRest[uI]=static_cast<double>(uCount);
+         else aRun.uOther+=uCount;
+         }
+      return aRun;
       }
    bool Verify() {
       auto const aRun=Calculate(arrExample);
@@ -79,24 +90,15 @@ int main(int iArgc,char** pszArgv) {
                static_cast<unsigned long long>(aResult.vecRanked.size()),
                static_cast<unsigned long long>(aResult.uProduct));
             ImGui::Text("Standard: %.3f ms | Boost + oneTBB: %.3f ms",aRun->flStandard,aRun->flParallel);
-            std::array<double,64> arrTop{},arrRest{};
-            std::size_t const uVisible=std::min<std::size_t>(64,aResult.vecRanked.size());
-            Frequency uOther=0;
-            for(std::size_t uI=0;uI<aResult.vecRanked.size();++uI) {
-               auto const uCount=aResult.vecRanked[uI].uCount;
-               if(uI<3) arrTop[uI]=static_cast<double>(uCount);
-               else if(uI<uVisible) arrRest[uI]=static_cast<double>(uCount);
-               else uOther+=uCount;
-               }
             ImGui::Text("Top 3: %llu / %llu / %llu | Remaining cargo outside chart: %llu",
                static_cast<unsigned long long>(aResult.vecRanked[0].uId),
                static_cast<unsigned long long>(aResult.vecRanked[1].uId),
                static_cast<unsigned long long>(aResult.vecRanked[2].uId),
-               static_cast<unsigned long long>(uOther));
+               static_cast<unsigned long long>(aRun->uOther));
             if(ImPlot::BeginPlot("Christmas cargo ranking",{-1,340})) {
                ImPlot::SetupAxes("Rank (zero-based)","Containers");
-               ImPlot::PlotBars("Golden cargo",arrTop.data(),static_cast<int>(uVisible),0.8);
-               ImPlot::PlotBars("Other cargo",arrRest.data(),static_cast<int>(uVisible),0.8);
+               ImPlot::PlotBars("Golden cargo",aRun->arrTop.data(),static_cast<int>(aRun->uVisible),0.8);
+               ImPlot::PlotBars("Other cargo",aRun->arrRest.data(),static_cast<int>(aRun->uVisible),0.8);
                ImPlot::EndPlot();
                }
             if(ImGui::BeginTable("Exact counts",2,ImGuiTableFlags_ScrollY|ImGuiTableFlags_RowBg,{0,180})) {
