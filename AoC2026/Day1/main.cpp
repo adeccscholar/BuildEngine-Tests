@@ -4,6 +4,7 @@
 #include "../Common/Measure.h"
 #include "ParallelSolver.h"
 #include "Synthetic.h"
+#include "HolidayAnswers.h"
 #include <oneapi/tbb/task_arena.h>
 #include <implot.h>
 #include <array>
@@ -26,6 +27,7 @@ namespace {
    using namespace aoc::day1;
    struct Run {
       Result aResult;
+      LeastAnswer aLeast;
       std::array<double,arrStrategies.size()> arrCompute{},arrFull{};
       std::size_t uBlockBytes{};
       int iThreads{};
@@ -96,6 +98,7 @@ namespace {
          aRun.arrFull[uI]=Median(arrFullTimes[uI]);
          }
       aRun.aResult=aReference;
+      aRun.aLeast=EvaluateLeast(aReference);
       aRun.uBytes=svText.size();
       aRun.uRepeats=uRepeats;
       aRun.uLines=adecc::domain::CountLines(svText);
@@ -109,6 +112,7 @@ namespace {
       return aRun;
       }
    bool Verify() {
+      if(!VerifyHolidayAnswers()) return false;
       auto const strText=FixtureText();
       auto const aRun=Calculate(strText);
       if(SolveBlocks(strText,1)!=aRun.aResult || SolveBlocks(strText,7)!=aRun.aResult) return false;
@@ -164,7 +168,7 @@ int main(int iArgc,char** pszArgv) {
                return Analyze(strText,"Synthetic stress data");
                }
             if(strPath.empty()) {
-               auto const strText=FixtureText();
+               auto const strText=HolidayFixture();
                return Analyze(strText,"Synthetic fixture");
                }
             std::u8string const strUtf8(strPath.begin(),strPath.end());
@@ -255,9 +259,32 @@ int main(int iArgc,char** pszArgv) {
                   ImGui::EndTabItem();
                   }
                if(ImGui::BeginTabItem("Part Two")) {
-                  ImGui::TextUnformatted("Awaiting the second part specification.");
-                  ImGui::TextWrapped("The current input and frequency ranking are shared. "
-                     "No second-part rule or answer is assumed.");
+                  ImGui::SeparatorText("Three least frequent IDs");
+                  if(aRun->aLeast.optResult) {
+                     auto const& aLeast=*aRun->aLeast.optResult;
+                     if(ImGui::BeginTable("Rare IDs",3,ImGuiTableFlags_Borders|ImGuiTableFlags_RowBg)) {
+                        ImGui::TableSetupColumn("Rank");
+                        ImGui::TableSetupColumn("ID");
+                        ImGui::TableSetupColumn("Frequency");
+                        ImGui::TableHeadersRow();
+                        for(std::size_t uI=0;uI<3;++uI) {
+                           auto const& aEntry=aLeast.arrTop[uI];
+                           ImGui::TableNextRow();
+                           ImGui::TableNextColumn();ImGui::Text("%zu",uI+1);
+                           ImGui::TableNextColumn();ImGui::Text("%llu",static_cast<unsigned long long>(aEntry.uId));
+                           ImGui::TableNextColumn();ImGui::Text("%llu",static_cast<unsigned long long>(aEntry.uCount));
+                           }
+                        ImGui::EndTable();
+                        }
+                     auto const strAnswer=std::format("{}",aLeast.uProduct);
+                     auto const strFormula=std::format("{} x {} x {} = {}",
+                        aLeast.arrTop[0].uId,aLeast.arrTop[1].uId,aLeast.arrTop[2].uId,strAnswer);
+                     ImGui::SeparatorText("Part Two answer");
+                     ImGui::TextWrapped("%s",strFormula.c_str());
+                     ImGui::TextColored(ImVec4{0.25F,0.9F,0.65F,1.0F},"%s",strAnswer.c_str());
+                     if(ImGui::Button("Copy Part Two answer")) ImGui::SetClipboardText(strAnswer.c_str());
+                     }
+                  else ImGui::TextWrapped("Part Two unavailable: %s",aRun->aLeast.strError.c_str());
                   ImGui::EndTabItem();
                   }
                if(ImGui::BeginTabItem("Performance")) {

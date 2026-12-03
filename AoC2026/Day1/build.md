@@ -117,3 +117,13 @@ button for the exact decimal answer. Part Two is a reserved tab with no assumed
 rule or generated answer. The existing input, validated full ranking and
 strategy comparison remain available for the eventual second part. No solver
 or benchmark behavior has changed. Native GUI verification is pending.
+
+## Both answers
+
+Part Two selects the three least frequent IDs from the already validated full
+ranking. It uses checked multiplication and rejects ties across the third/fourth
+boundary, without invalidating a valid Part One. Synthetic stress profiles may
+have tied rare frequencies and thus deliberately have no unique Part Two.
+The default independent six-category fixture has products 9361 and 171749.
+The GUI verification checks both endpoints against all eight full solvers.
+Existing Compute/Full benchmark definitions retain their original scope.
