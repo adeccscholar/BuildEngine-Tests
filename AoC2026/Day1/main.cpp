@@ -3,6 +3,8 @@
 #include "../Common/Input.h"
 #include "../Common/Measure.h"
 #include "ParallelSolver.h"
+#include "Synthetic.h"
+#include <oneapi/tbb/task_arena.h>
 #include <implot.h>
 #include <array>
 #include <climits>
@@ -23,32 +25,16 @@ namespace {
    using namespace aoc::day1;
    struct Run {
       Result aResult;
-      double flStandard {},flParallel {},flIndexed {};
+      std::array<double,arrStrategies.size()> arrCompute{},arrFull{};
+      std::size_t uBlockBytes{};
+      int iThreads{};
+      std::string strSource;
       std::size_t uBytes {},uRepeats {1};
       std::size_t uLines {};
       Frequency uOther {};
       std::array<double,64> arrTop{},arrRest{};
       std::size_t uVisible {};
       };
-   std::string MakeSynthetic(std::size_t uRecords) {
-      if(uRecords<14) throw std::invalid_argument("At least 14 synthetic records required");
-      std::string strText;
-      if(uRecords>strText.max_size()/22) throw std::length_error("Synthetic input too large");
-      strText.reserve(uRecords*12);
-      // Three deliberately dominant categories; independent deterministic tail.
-      for(std::size_t uI=0;uI<uRecords;++uI) {
-         auto const uSlot=uI%10;
-         auto const uId=uSlot<4 ? 101u : uSlot<7 ? 203u : uSlot<9 ? 307u :
-            1000u+((uI/10)%4096u);
-         char arrDigits[32];
-         auto const [pEnd,aError]=std::to_chars(arrDigits,arrDigits+sizeof(arrDigits),uId);
-         if(aError!=std::errc{}) throw std::logic_error("Synthetic conversion failed");
-         strText.append(arrDigits,pEnd);
-         strText.push_back('\n');
-         }
-      return strText;
-      }
-
    std::string FixtureText() {
       std::string strText;
       for(auto svLine:arrSynthetic) {
@@ -58,30 +44,45 @@ namespace {
       return strText;
       }
 
-   Run Calculate(std::string_view svText,std::size_t uRepeats=1) {
-      if(!uRepeats) throw std::invalid_argument("Zero repetitions");
-      auto Standard=[&]() {return Solve(Strategy::StandardIndexed,svText);};
-      auto Indexed=[&]() {return Solve(Strategy::FlatIndexed,svText);};
-      auto Blocks=[&]() {return Solve(Strategy::FlatBlocks,svText);};
-      // Untimed warm-up and correctness checks for all three paths.
-      auto aReference=Standard();
-      if(Indexed()!=aReference || Blocks()!=aReference)
-         throw std::logic_error("Solver disagreement");
-      std::array<std::vector<double>,3> arrTimes;
-      for(auto& vecTimes:arrTimes) vecTimes.reserve(uRepeats);
+   Run Calculate(std::string_view svText,std::size_t uRepeats=1,
+      std::size_t uBlockBytes=16u*1024u,int iThreads=1) {
+      if(!uRepeats || !uBlockBytes || iThreads<1)
+         throw std::invalid_argument("Invalid benchmark configuration");
+      oneapi::tbb::task_arena aArena(iThreads);
+      auto const aReference=Solve<true>(Strategy::StandardIndexed,svText);
+      auto const aTop=FinishTop(aReference.vecRanked);
+      Run aRun;
+      aRun.uBlockBytes=uBlockBytes;
+      aRun.iThreads=iThreads;
+      std::array<std::vector<double>,arrStrategies.size()> arrComputeTimes,arrFullTimes;
+      for(std::size_t uI=0;uI<arrStrategies.size();++uI) {
+         auto const aStrategy=arrStrategies[uI].first;
+         if(aArena.execute([&]{return Solve<true>(aStrategy,svText,uBlockBytes);})!=aReference ||
+            aArena.execute([&]{return Solve<false>(aStrategy,svText,uBlockBytes);})!=aTop)
+            throw std::logic_error("Solver disagreement: "+std::string(arrStrategies[uI].second));
+         arrComputeTimes[uI].reserve(uRepeats);
+         arrFullTimes[uI].reserve(uRepeats);
+         }
       for(std::size_t uI=0;uI<uRepeats;++uI) {
-         // Rotate order to avoid a fixed first/last solver advantage.
-         for(std::size_t uJ=0;uJ<3;++uJ) {
-            auto const uMode=(uI+uJ)%3;
-            auto [aResult,flTime]=aoc::Measure([&]() -> Result {
-               switch(uMode) {
-                  case 0:return Standard();
-                  case 1:return Indexed();
-                  default:return Blocks();
-                  }
-               });
-            if(aResult!=aReference) throw std::logic_error("Solver disagreement");
-            arrTimes[uMode].push_back(flTime);
+         for(std::size_t uJ=0;uJ<arrStrategies.size();++uJ) {
+            auto const uMode=(uI+uJ)%arrStrategies.size();
+            auto const aStrategy=arrStrategies[uMode].first;
+            auto Compute=[&] {
+               auto [aResult,flTime]=aoc::Measure([&]{
+                  return aArena.execute([&]{return Solve<false>(aStrategy,svText,uBlockBytes);});
+                  });
+               if(aResult!=aTop) throw std::logic_error("Compute disagreement");
+               arrComputeTimes[uMode].push_back(flTime);
+               };
+            auto Full=[&] {
+               auto [aResult,flTime]=aoc::Measure([&]{
+                  return aArena.execute([&]{return Solve<true>(aStrategy,svText,uBlockBytes);});
+                  });
+               if(aResult!=aReference) throw std::logic_error("Full disagreement");
+               arrFullTimes[uMode].push_back(flTime);
+               };
+            if(uI%2) {Full();Compute();}
+            else {Compute();Full();}
             }
          }
       auto Median=[](std::vector<double>& vecTimes) -> double {
@@ -89,11 +90,11 @@ namespace {
          auto const uMid=vecTimes.size()/2;
          return vecTimes.size()%2 ? vecTimes[uMid] : (vecTimes[uMid-1]+vecTimes[uMid])/2;
          };
-      Run aRun;
-      aRun.aResult=std::move(aReference);
-      aRun.flStandard=Median(arrTimes[0]);
-      aRun.flIndexed=Median(arrTimes[1]);
-      aRun.flParallel=Median(arrTimes[2]);
+      for(std::size_t uI=0;uI<arrStrategies.size();++uI) {
+         aRun.arrCompute[uI]=Median(arrComputeTimes[uI]);
+         aRun.arrFull[uI]=Median(arrFullTimes[uI]);
+         }
+      aRun.aResult=aReference;
       aRun.uBytes=svText.size();
       aRun.uRepeats=uRepeats;
       aRun.uLines=adecc::domain::CountLines(svText);
@@ -115,7 +116,7 @@ namespace {
       if(SolveBlocks(strCRLF,5)!=aRun.aResult) return false;
       strCRLF.resize(strCRLF.size()-2);
       if(SolveBlocks(strCRLF,5)!=aRun.aResult) return false;
-      auto const strLarge=MakeSynthetic(500000);
+      auto const strLarge=GenerateSynthetic(500000,256,Distribution::Concentrated);
       auto const aLarge=Calculate(strLarge);
       if(aLarge.uLines!=500000 || aLarge.aResult.uProduct!=6294421) return false;
       return aRun.aResult.uProduct==6294421 && aRun.aResult.vecRanked.size()==4 &&
@@ -137,18 +138,43 @@ int main(int iArgc,char** pszArgv) {
       std::string strError;
       int iSyntheticRecords=1000000;
       int iRepeats=5;
+      int iUnique=256;
+      int iDistribution=1;
+      int iBlock=16;
+      int const iMaxThreads=std::max(1,oneapi::tbb::this_task_arena::max_concurrency());
+      int iThreads=std::min(16,iMaxThreads);
+      bool bFullTiming=false;
       auto Start=[&](std::string strPath,bool bStress=false) {
          strError.clear();
-         aJob=std::async(std::launch::async,[strPath=std::move(strPath),bStress,uRecords=static_cast<std::size_t>(iSyntheticRecords),uRepeats=static_cast<std::size_t>(iRepeats)] {
-            if(bStress) {auto const strText=MakeSynthetic(uRecords);return Calculate(strText,uRepeats);}
-            if(strPath.empty()) {auto const strText=FixtureText();return Calculate(strText,uRepeats);}
-            // ImGui supplies UTF-8 bytes. Preserve the existing UTF-8
-            // interpretation using the C++20 char8_t path constructor.
+         aRun.reset();
+         aJob=std::async(std::launch::async,[strPath=std::move(strPath),bStress,
+            uRecords=static_cast<std::size_t>(iSyntheticRecords),
+            uUnique=static_cast<std::size_t>(iUnique),
+            aDistribution=static_cast<Distribution>(iDistribution),
+            uBlockBytes=static_cast<std::size_t>(iBlock)*1024u,
+            uRepeats=static_cast<std::size_t>(iRepeats),iThreads] {
+            auto Analyze=[&](std::string_view svText,std::string strSource) -> Run {
+               auto aResult=Calculate(svText,uRepeats,uBlockBytes,iThreads);
+               aResult.strSource=std::move(strSource);
+               return aResult;
+               };
+            if(bStress) {
+               auto const strText=GenerateSynthetic(uRecords,uUnique,aDistribution);
+               return Analyze(strText,"Synthetic stress data");
+               }
+            if(strPath.empty()) {
+               auto const strText=FixtureText();
+               return Analyze(strText,"Synthetic fixture");
+               }
             std::u8string const strUtf8(strPath.begin(),strPath.end());
             aoc::Input aInput{std::filesystem::path{strUtf8}};
-            return Calculate(aInput.Buffer(),uRepeats);
+            return Analyze(aInput.Buffer(),strPath);
             });
          };
+      if(iArgc>1) {
+         std::string_view const svPath=pszArgv[1];
+         if(svPath.size()<arrPath.size()) std::copy(svPath.begin(),svPath.end(),arrPath.begin());
+         }
       Start(iArgc>1?pszArgv[1]:"");
       while(aApp.Running()) {
          if(aJob.valid() && aJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
@@ -163,10 +189,16 @@ int main(int iArgc,char** pszArgv) {
          ImGui::InputText("Input file",arrPath.data(),arrPath.size());
          ImGui::BeginDisabled(aJob.valid());
          ImGui::InputInt("Synthetic records",&iSyntheticRecords,100000,1000000);
-         iSyntheticRecords=std::clamp(iSyntheticRecords,14,10000000);
+         iSyntheticRecords=std::clamp(iSyntheticRecords,16,10000000);
+         ImGui::InputInt("Unique IDs",&iUnique);
+         iUnique=std::clamp(iUnique,4,std::min(65536,iSyntheticRecords-12));
+         ImGui::Combo("Distribution",&iDistribution,"Near uniform\0Concentrated\0Sparse\0");
+         ImGui::InputInt("Block size (KiB)",&iBlock);
+         iBlock=std::clamp(iBlock,4,4096);
+         ImGui::SliderInt("oneTBB arena slots",&iThreads,1,iMaxThreads);
          ImGui::InputInt("Repetitions",&iRepeats);
          iRepeats=std::clamp(iRepeats,1,30);
-         if(ImGui::Button("Analyze file")) Start(arrPath.data());
+         if(ImGui::Button("Analyze file") && arrPath[0]) Start(arrPath.data());
          ImGui::SameLine();
          if(ImGui::Button("Synthetic data")) Start("");
          ImGui::SameLine();
@@ -180,14 +212,52 @@ int main(int iArgc,char** pszArgv) {
                static_cast<unsigned long long>(aRun->uLines),
                static_cast<unsigned long long>(aResult.vecRanked.size()),
                static_cast<unsigned long long>(aResult.uProduct));
-            ImGui::Text("Median (%llu runs): Standard %.3f ms | Indexed %.3f ms | Text blocks %.3f ms",
-               static_cast<unsigned long long>(aRun->uRepeats),aRun->flStandard,aRun->flIndexed,aRun->flParallel);
-            ImGui::Text("Input bytes: %llu | File loading and rendering excluded",static_cast<unsigned long long>(aRun->uBytes));
+            ImGui::TextWrapped("Source: %s",aRun->strSource.c_str());
+            ImGui::Text("Median of %llu runs | Block: %llu KiB | Arena: %d slots",
+               static_cast<unsigned long long>(aRun->uRepeats),
+               static_cast<unsigned long long>(aRun->uBlockBytes/1024),aRun->iThreads);
+            ImGui::Text("Input bytes: %llu | File loading and rendering excluded",
+               static_cast<unsigned long long>(aRun->uBytes));
+            ImGui::TextUnformatted("All eight strategies: exact full and compute results agree.");
             ImGui::Text("Top 3: %llu / %llu / %llu | Records outside chart: %llu",
                static_cast<unsigned long long>(aResult.vecRanked[0].uId),
                static_cast<unsigned long long>(aResult.vecRanked[1].uId),
                static_cast<unsigned long long>(aResult.vecRanked[2].uId),
                static_cast<unsigned long long>(aRun->uOther));
+            if(ImGui::BeginTabBar("Result views")) {
+               if(ImGui::BeginTabItem("Performance")) {
+                  ImGui::Checkbox("Full ranking timing",&bFullTiming);
+                  auto const& arrTimes=bFullTiming?aRun->arrFull:aRun->arrCompute;
+                  double const flMax=*std::ranges::max_element(arrTimes);
+                  auto const uBest=static_cast<std::size_t>(std::ranges::min_element(arrTimes)-arrTimes.begin());
+                  ImGui::Text("Fastest: %s | %.6f ms",arrStrategies[uBest].second.data(),arrTimes[uBest]);
+                  if(ImGui::BeginTable("Strategy timings",5,ImGuiTableFlags_RowBg|ImGuiTableFlags_BordersInnerV)) {
+                     ImGui::TableSetupColumn("Strategy");
+                     ImGui::TableSetupColumn("Median (ms)");
+                     ImGui::TableSetupColumn("Relative runtime");
+                     ImGui::TableSetupColumn("Speedup");
+                     ImGui::TableSetupColumn("M records/s");
+                     ImGui::TableHeadersRow();
+                     for(std::size_t uI=0;uI<arrStrategies.size();++uI) {
+                        ImGui::TableNextRow();ImGui::TableNextColumn();
+                        ImGui::TextUnformatted(arrStrategies[uI].second.data());
+                        ImGui::TableNextColumn();ImGui::Text("%.6f",arrTimes[uI]);
+                        ImGui::TableNextColumn();
+                        ImGui::ProgressBar(flMax>0?static_cast<float>(arrTimes[uI]/flMax):0.0F,{-1,0},"");
+                        ImGui::TableNextColumn();
+                        if(arrTimes[uI]>0) ImGui::Text("%.2fx",arrTimes[0]/arrTimes[uI]);
+                        else ImGui::TextUnformatted("n/a");
+                        ImGui::TableNextColumn();
+                        if(arrTimes[uI]>0) ImGui::Text("%.3f",static_cast<double>(aRun->uLines)/(1000.0*arrTimes[uI]));
+                        else ImGui::TextUnformatted("n/a");
+                        }
+                     ImGui::EndTable();
+                     }
+                  ImGui::TextWrapped("Interactive wall-clock medians, not Google Benchmark results. "
+                     "Rendering continues while analysis runs; use the console benchmark for controlled measurements.");
+                  ImGui::EndTabItem();
+                  }
+               if(ImGui::BeginTabItem("Frequency distribution")) {
             if(ImPlot::BeginPlot("Frequency ranking",{-1,340})) {
                ImPlot::SetupAxes("Rank (zero-based)","Frequency");
                ImPlot::PlotBars("Top three",aRun->arrTop.data(),static_cast<int>(aRun->uVisible),0.8);
@@ -206,6 +276,10 @@ int main(int iArgc,char** pszArgv) {
                   ImGui::TableNextColumn(); ImGui::Text("%llu",static_cast<unsigned long long>(a.uCount));
                   }
                ImGui::EndTable();
+               }
+                  ImGui::EndTabItem();
+                  }
+               ImGui::EndTabBar();
                }
             }
          ImGui::End();

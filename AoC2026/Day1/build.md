@@ -93,3 +93,18 @@ command-line bytes remains unchanged. The ImPlot inline dllimport warnings are
 corrected in the BuildEngine-Admin ImPlot 1.1 package adapter, not suppressed in
 this consumer. Refresh the managed ImPlot package before rebuilding the GUI.
 Native warning-free verification is pending.
+
+## Final interactive result presentation
+
+All eight existing strategies are now available in the GUI using the same
+solver dispatch as the console benchmark. Each run validates complete rankings
+and top-three results and measures both modes independently. The performance
+view switches between Compute and Full medians, shows relative runtime bars,
+speedup against StandardIndexed and throughput. The frequency tab retains
+ImPlot and the virtualized exact table. The GUI uses the same deterministic
+synthetic generator as Google Benchmark. Default stress parameters are one
+million records, 256 unique IDs, concentrated distribution, 16 KiB blocks,
+up to 16 arena slots and five repetitions. File inputs stay local. GUI timings
+are separate interactive wall-clock measurements, not imported Google Benchmark
+results; rendering can influence them. No solver changes or additional parser
+optimizations are made. Native GUI build and visual verification pending.
