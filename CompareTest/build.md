@@ -85,3 +85,15 @@ enumeration reduce overhead. Deletion uses std::filesystem only and requires a
 controlled working tree without junctions, mount points or nonstandard reparse points.
 The original CP1252/CRLF bytes and strict reference check remain mandatory.
 Protocol and overview names use portableio_. Native execution pending.
+
+## Boost mapped output revision
+
+The full report uses Boost.Iostreams mapped_file_sink and oneTBB disjoint
+buffer copies. Small partial reports and independent street files retain binary
+standard streams. Directory removal uses dynamic oneTBB subtree tasks and
+std::filesystem::remove; files are enumerated before removal, with batches
+for large leaf directories. The controlled-tree precondition remains unchanged.
+The existing 250 ms inter-operation pauses and 20 x 200 ms inter-run cooldown
+remain unchanged. Strict byte and tree comparison remains mandatory. Protocol
+and overview names use boostio_. Mapped output has buffered filesystem semantics,
+not a physical durability guarantee. Native BCC64X execution is pending.

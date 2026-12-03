@@ -3,6 +3,7 @@
 #pragma once
 #include "MyProcess.h"
 #include <adecc/cpp_buildengine_libs/parallel_file_io_tbb.h>
+#include <adecc/cpp_buildengine_libs/mapped_file_boost.h>
 #include <adecc/cpp_domain/text_blocks.h>
 #include <file_range.h>
 #include <numeric>
@@ -58,7 +59,8 @@ namespace compare_fast {
             strBuffer.append("\260\r\n");
             }
          });
-      adecc::buildengine::WriteOrderedBuffers(aPath,vecBuffers);
+      if constexpr(Partial) adecc::buildengine::WriteOrderedBuffers(aPath,vecBuffers);
+      else adecc::buildengine::WriteMappedBuffers(aPath,vecBuffers);
       }
 
    /// \brief Load independent street files without per-record index allocation.
