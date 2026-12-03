@@ -46,7 +46,7 @@ adecc_test_install(pdfium-page-scroll-test RUNTIME_CLOSURE
 
 # Skia 153 publishes its runtime ICU data beside the configuration DLLs.
 # The generic DLL stager does not stage .dat files; refresh it on every build.
-set(ADECC_PDFIUM_ICU_DATA "${SKIA_PACKAGE}/bin/win64/${BUILDENGINE_CONFIGURATION}/icudtl.dat")
+set(ADECC_PDFIUM_ICU_DATA "${SKIA_PACKAGE}/bin/Win64x/${BUILDENGINE_CONFIGURATION}/icudtl.dat")
 if(NOT EXISTS "${ADECC_PDFIUM_ICU_DATA}")
    message(FATAL_ERROR "Required Skia 153 runtime data missing: ${ADECC_PDFIUM_ICU_DATA}")
 endif()
