@@ -13,8 +13,15 @@ cmake --install ../build/Test/AoC2026/Day1/Release/cmake
 ..\build\Test\AoC2026\Day1\Release\aoc2026-day1.exe
 ```
 
-An independently constructed synthetic fixture is embedded. Keep original puzzle inputs outside the checkout; never commit them. Enter a local input path in the GUI or supply it as the first command-line argument. F1 opens About; F11 toggles fullscreen.
+An independently constructed synthetic fixture is embedded. Use `AoC2026/Data/Test/Day1.dat` and `AoC2026/Data/Work/Day1.dat` for local test and working data. Both directories are ignored; never commit their data files. Enter a local input path in the GUI or supply it as the first command-line argument. F1 opens About; F11 toggles fullscreen.
 
 Timings are individual observations, not statistical benchmarks. Both solvers receive the same stable line views. Input and rendering are excluded. The initial implementation ranks all distinct IDs; the visual snapshot contains at most 64 categories and a remainder total. Skia, repeated benchmark runs, alternate parsers and large-data stress tests remain future work.
 
 Native BCC64X build and graphical execution not yet verified.
+
+From the Tests checkout root, select the local dataset explicitly:
+
+```bat
+..\build\Test\AoC2026\Day1\Release\aoc2026-day1.exe AoC2026\Data\Test\Day1.dat
+..\build\Test\AoC2026\Day1\Release\aoc2026-day1.exe AoC2026\Data\Work\Day1.dat
+```

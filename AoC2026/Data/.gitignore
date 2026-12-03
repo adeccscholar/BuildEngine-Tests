@@ -1,0 +1,6 @@
+*
+!/.gitignore
+!/Test/
+!/Work/
+!/Test/.gitkeep
+!/Work/.gitkeep
