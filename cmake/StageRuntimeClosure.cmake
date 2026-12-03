@@ -26,7 +26,7 @@ foreach(_root IN LISTS _roots)
       message(FATAL_ERROR "Missing active BuildEngine package: ${_root}")
    endif()
    foreach(_bin IN ITEMS
-      "${_root}/bin/win64/${ADECC_RUNTIME_CONFIGURATION}"
+      "${_root}/bin/Win64x/${ADECC_RUNTIME_CONFIGURATION}"
       "${_root}/bin")
       if(IS_DIRECTORY "${_bin}")
          list(APPEND _search "${_bin}")

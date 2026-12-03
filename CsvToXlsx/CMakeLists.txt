@@ -10,7 +10,7 @@ foreach(_id IN ITEMS openxlsx pugixml libzip boost zlib xz zstd openssl brotli)
    adecc_package_current_root(${_key}_PACKAGE "${_id}")
 endforeach()
 
-set(OpenXLSX_DIR "${OPENXLSX_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/OpenXLSX")
+set(OpenXLSX_DIR "${OPENXLSX_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/cmake/OpenXLSX")
 find_package(OpenXLSX CONFIG REQUIRED PATHS "${OpenXLSX_DIR}" NO_DEFAULT_PATH)
 
 set(_csv_sources CsvReader.cpp Convert.cpp)

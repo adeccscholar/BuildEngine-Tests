@@ -8,13 +8,13 @@ foreach(_id IN ITEMS libpq libpqxx openssl zlib brotli zstd)
  adecc_package_current_root(${_key}_PACKAGE "${_id}")
 endforeach()
 set(PostgreSQL_INCLUDE_DIR "${LIBPQ_PACKAGE}/include")
-set(PostgreSQL_LIBRARY "${LIBPQ_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/libpq.lib")
+set(PostgreSQL_LIBRARY "${LIBPQ_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libpq.lib")
 find_package(PostgreSQL REQUIRED)
 # Use the precise exported CMake config directory verified by the
 # BuildEngine-Admin libpqxx consumer smoke. The package is installed under
-# lib/win64/<configuration>/cmake/libpqxx, not at the package root.
+# lib/Win64x/<configuration>/cmake/libpqxx, not at the package root.
 set(_pqxx_config_dir
- "${LIBPQXX_PACKAGE}/lib/win64/${BUILDENGINE_CONFIGURATION}/cmake/libpqxx")
+ "${LIBPQXX_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/cmake/libpqxx")
 if(NOT EXISTS "${_pqxx_config_dir}/libpqxx-config.cmake" AND
    NOT EXISTS "${_pqxx_config_dir}/libpqxxConfig.cmake")
  message(FATAL_ERROR
