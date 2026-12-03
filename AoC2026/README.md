@@ -40,3 +40,5 @@ adecc/cpp_domain/grid_2d.h in the core submodule.
 ## Local data
 
 Use `Data/Test/Day1.dat` for local test data and `Data/Work/Day1.dat` for working input. Continue with `Day2.dat`, etc. Only the empty-directory placeholders and the ignore policy are tracked. All data files in both directories remain local; they are not installed or published.
+
+Day2: [Winter Field Runner](Day2/build.md), inspired by [the external puzzle for December 2, 2026](https://adventofcode.com/2026/day/2). Single showcase executable; no separate analysis or benchmark target.

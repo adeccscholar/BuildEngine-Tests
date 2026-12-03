@@ -1,0 +1,44 @@
+# Winter Field Runner
+
+An independent SDL2 / Skia winter farm visualization of a periodic six-state
+forward route. Source inspiration: https://adventofcode.com/2026/day/2.
+No source puzzle examples, supplied artwork or personal input are included.
+
+For color indices a and b, one transition is b-a+6*(b<=a). Summing telescopes
+to final_index+6*wrap_count. A constexpr byte-to-color lookup and one
+allocation-free sequential pass compute the exact uint64_t distance, including
+same-color full laps. No modulo, sorting, heap allocation or per-instruction
+timing in the solver. This is a deliberately selected simple fast algorithm,
+not a measured claim of universal superiority. The GUI asynchronously runs
+the solver once; only the solver duration is displayed. The surrounding ASCII
+whitespace is trimmed; invalid interior characters are rejected.
+
+The first 96 moves form a bounded exact animation preview. Longer programs
+then jump explicitly to the exact final position, and the full result is
+available throughout. Snow, farm buildings, trees, colored markers, the robot
+and its watering animation are drawn procedurally. The displayed route is
+not an allocation of the entire traversed distance. The graphics helpers
+are independent of Day 1. Part Two is not assumed or implemented.
+
+From the BuildEngine-Tests checkout root:
+
+```bat
+git pull --ff-only
+git submodule update --init --recursive
+cmake -P bootstrap/Bootstrap.cmake
+cmake -S AoC2026/Day2 -B ../build/Test/AoC2026/Day2/Release/cmake -G Ninja -C bootstrap/BuildEngineInit.cmake -DCMAKE_BUILD_TYPE=Release -DBUILDENGINE_CONFIGURATION=Release -DCMAKE_INSTALL_PREFIX=../build/Test/AoC2026/Day2/Release
+cmake --build ../build/Test/AoC2026/Day2/Release/cmake --parallel 4
+ctest --test-dir ../build/Test/AoC2026/Day2/Release/cmake --output-on-failure
+cmake --install ../build/Test/AoC2026/Day2/Release/cmake
+..\build\Test\AoC2026\Day2\Release\aoc2026-day2-showcase.exe AoC2026\Data\Work\Day2.dat
+```
+
+Without a path, the application uses its independent synthetic route. T loads
+local test data, W working data, S the demo, R replays, Space pauses, C copies
+the exact distance, F1 opens About, F11 toggles fullscreen, Esc exits.
+Local files can also be dropped onto the window. All data files stay ignored.
+
+The headless verification checks all 36 transitions and all 1296 four-letter
+programs against an independent step-by-step simulation, plus malformed input,
+empty input and trimming. Native BCC64X build, DLL staging and visual
+acceptance remain pending.
