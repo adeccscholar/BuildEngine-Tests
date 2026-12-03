@@ -78,13 +78,12 @@ namespace aoc::day3 {
    \returns Exact total, counts by side, and bounded representative examples.
    \throw std::overflow_error Count exceeds uint64_t.
    */
-   inline Result Solve(Forest const& aGrid) {
+   inline Result Solve(Forest const& aGrid,PackedForest const& aBits) {
       Result aResult;
       auto const uW=aGrid.Width(),uH=aGrid.Height();
       if(!uW || !uH) return aResult;
       auto const uLimit=std::min(uW,uH);
       aResult.vecBySide.resize(uLimit);
-      PackedForest const aBits(aGrid);
       aResult.uTrees=oneapi::tbb::parallel_reduce(
          oneapi::tbb::blocked_range<std::size_t>(0,uH),std::uint64_t{0},
          [&](oneapi::tbb::blocked_range<std::size_t> const& aRange,std::uint64_t uSum) {
@@ -137,6 +136,11 @@ namespace aoc::day3 {
             }
          }
       return aResult;
+      }
+
+   inline Result Solve(Forest const& aGrid) {
+      PackedForest const aBits(aGrid);
+      return Solve(aGrid,aBits);
       }
 
    /** \brief Independent scalar reference, used only in verification. */

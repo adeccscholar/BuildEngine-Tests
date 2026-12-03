@@ -52,8 +52,12 @@ namespace {
          return ReadForest(aInput.Buffer());
          };
       auto aGrid=Load();
-      auto [aResult,flMs]=aoc::Measure([&]{return Solve(aGrid);});
-      Snapshot aData{std::move(aGrid),std::move(aResult),flMs,strPath.empty()?"Independent synthetic forest":std::move(strPath)};
+      PackedForest const aBits(aGrid);
+      auto [aResult,flMs]=aoc::Measure([&]{return Solve(aGrid,aBits);});
+      auto [aRotated,flRotatedMs]=aoc::Measure([&]{return SolveRotated(aGrid,aBits);});
+      auto const uTotal=AddChecked(aResult.uSquares,aRotated.uSquares);
+      Snapshot aData{std::move(aGrid),std::move(aResult),flMs,std::move(aRotated),flRotatedMs,uTotal,
+         strPath.empty()?"Independent synthetic forest":std::move(strPath)};
       BuildOverview(aData);
       return aData;
       }
@@ -63,7 +67,7 @@ namespace {
       }
 
    int Run(int iArgc,char** pszArgv) {
-      if(iArgc==2 && std::string_view(pszArgv[1])=="--verify") return Verify()?0:1;
+      if(iArgc==2 && std::string_view(pszArgv[1])=="--verify") return Verify() && VerifyRotated()?0:1;
       SDL_SetMainReady();
       Require(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_TIMER)==0);
       struct SdlGuard {~SdlGuard(){Typeface().reset();SDL_Quit();}} aGuard;
@@ -88,6 +92,12 @@ namespace {
       std::string strStatus;
       bool bDirty=true,bRunning=true,bFullscreen=false,bExamples=true,bDrag=false;
       std::size_t uSelected=0;
+      unsigned uMode=2;
+      auto SampleCount=[&]() -> std::size_t {
+         if(!optData) return 0;
+         return (uMode==1?0:optData->aResult.vecExamples.size())+
+            (uMode==0?0:optData->aRotated.vecExamples.size());
+         };
       std::uint64_t uRequest=0,uActive=0;
       std::optional<std::string> optPending;
       std::string strLastPath;
@@ -145,16 +155,20 @@ namespace {
                      case SDLK_r:Start(strLastPath);break;
                      case SDLK_h:aCamera={};break;
                      case SDLK_f:bExamples=!bExamples;break;
+                     case SDLK_TAB:uMode=(uMode+1)%3;uSelected=0;break;
                      case SDLK_RIGHT:
-                        if(optData && !optData->aResult.vecExamples.empty())
-                           uSelected=(uSelected+1)%optData->aResult.vecExamples.size();
+                        if(auto const uCount=SampleCount();uCount)
+                           uSelected=(uSelected+1)%uCount;
                         break;
                      case SDLK_LEFT:
-                        if(optData && !optData->aResult.vecExamples.empty())
-                           uSelected=(uSelected+optData->aResult.vecExamples.size()-1)%optData->aResult.vecExamples.size();
+                        if(auto const uCount=SampleCount();uCount)
+                           uSelected=(uSelected+uCount-1)%uCount;
                         break;
-                     case SDLK_c:
+                     case SDLK_1:
                         if(optData) SDL_SetClipboardText(std::format("{}",optData->aResult.uSquares).c_str());
+                        break;
+                     case SDLK_2:case SDLK_c:
+                        if(optData) SDL_SetClipboardText(std::format("{}",optData->uTotal).c_str());
                         break;
                      case SDLK_F11:
                         if(SDL_SetWindowFullscreen(pWindow.get(),bFullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP)==0)
@@ -164,7 +178,7 @@ namespace {
                         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"Mistwood Square Explorer",
                            "BuildEngine / adecc Scholar\nGrid2D + oneTBB + SDL2 + Skia\n"
                            "T/W: local files. S: demo. R: reload. Wheel/drag: zoom/pan. H: fit.\n"
-                           "F: toggle samples. Arrows: select sample. C: copy answer.",pWindow.get());
+                           "F: toggle samples. Tab: axis / rotated / all. Arrows: select sample. 1/2: copy answers.",pWindow.get());
                         break;
                      default:break;
                      }
@@ -178,7 +192,7 @@ namespace {
                if(uActive==uRequest) {
                   optData=std::move(aData);
                   strStatus=std::format("Load {} complete / {} x {} / {} trees / {} squares",
-                     uRequest,optData->aGrid.Width(),optData->aGrid.Height(),optData->aResult.uTrees,optData->aResult.uSquares);
+                     uRequest,optData->aGrid.Width(),optData->aGrid.Height(),optData->aResult.uTrees,optData->uTotal);
                   SDL_SetWindowTitle(pWindow.get(),("Mistwood | "+optData->strSource).c_str());
                   }
                }
@@ -197,7 +211,7 @@ namespace {
             }
          if(!bDirty) {SDL_Delay(20);continue;}
          bDirty=false;
-         Draw(*spSurface->getCanvas(),optData?&*optData:nullptr,aCamera,strStatus,bExamples,uSelected);
+         Draw(*spSurface->getCanvas(),optData?&*optData:nullptr,aCamera,strStatus,bExamples,uSelected,uMode);
          SkPixmap aPixels;
          if(!spSurface->peekPixels(&aPixels)) throw std::runtime_error("Skia pixel access failed");
          Require(SDL_UpdateTexture(pTexture.get(),nullptr,aPixels.addr(),static_cast<int>(aPixels.rowBytes()))==0);

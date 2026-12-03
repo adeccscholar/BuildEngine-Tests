@@ -1,5 +1,5 @@
 #pragma once
-#include "Solver.h"
+#include "Rotated.h"
 #include "../Common/SkiaPrimitives.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkFontMgr.h"
@@ -52,6 +52,9 @@ namespace aoc::forest_scene {
       Forest aGrid;
       Result aResult;
       double flMs{};
+      RotatedResult aRotated;
+      double flRotatedMs{};
+      std::uint64_t uTotal{};
       std::string strSource;
       std::size_t uOverviewW{},uOverviewH{};
       std::vector<float> vecDensity;
@@ -82,11 +85,11 @@ namespace aoc::forest_scene {
       };
 
    inline void Draw(SkCanvas& aCanvas,Snapshot const* pData,Camera const& aCamera,
-      std::string_view svStatus,bool bExamples,std::size_t uSelected) {
+      std::string_view svStatus,bool bExamples,std::size_t uSelected,unsigned uMode) {
       aCanvas.clear(0xff0a1e22);
       Rect(aCanvas,0,0,1280,98,0xff102d32);
       Text(aCanvas,"MISTWOOD / SQUARE EXPLORER",24,12,4.6F,uIce,1100);
-      Text(aCanvas,"T Test / W Work / S Demo / R Reload / Wheel Zoom / Drag Pan / H Fit / F Squares / Arrows Sample / C Copy / F11",24,66,2.1F,uWhite,1232);
+      Text(aCanvas,"T Test / W Work / S Demo / R Reload / Wheel Zoom / Drag Pan / H Fit / F Squares / Tab Mode / Arrows Sample / 1 2 Copy / F11",24,66,2.1F,uWhite,1232);
       Text(aCanvas,svStatus,24,105,2.2F,uGold,1230);
       if(!pData) return;
       auto const& a=*pData;
@@ -143,43 +146,72 @@ namespace aoc::forest_scene {
          SkPaint aPaint;
          aPaint.setAntiAlias(true);
          aPaint.setStyle(SkPaint::kStroke_Style);
-         for(std::size_t uI=0;uI<a.aResult.vecExamples.size();++uI) {
-            auto const& aSquare=a.aResult.vecExamples[uI];
-            float const flX=static_cast<float>(flLeft+(aSquare.aOrigin.x+.5)*flCell);
-            float const flY=static_cast<float>(flTop+(aSquare.aOrigin.y+.5)*flCell);
-            float const flSide=static_cast<float>(aSquare.uSide*flCell);
-            aPaint.setColor(uI==uSelected?uGold:0x7087e7d0);
-            aPaint.setStrokeWidth(uI==uSelected?3.0F:1.0F);
-            aCanvas.drawRect(SkRect::MakeXYWH(flX,flY,flSide,flSide),aPaint);
-            }
+         std::size_t uIndex=0;
+         auto Outline=[&](std::array<GridPoint,4> const& arrCorners,SkColor uColor) {
+            bool const bSelected=uIndex++==uSelected;
+            aPaint.setColor(bSelected?uGold:uColor);
+            aPaint.setStrokeWidth(bSelected?3.0F:1.0F);
+            SkPathBuilder aPath;
+            for(std::size_t uI=0;uI<arrCorners.size();++uI) {
+               auto const& aCorner=arrCorners[uI];
+               float const flX=static_cast<float>(flLeft+(aCorner.x+.5)*flCell);
+               float const flY=static_cast<float>(flTop+(aCorner.y+.5)*flCell);
+               if(!uI) aPath.moveTo(flX,flY);
+               else aPath.lineTo(flX,flY);
+               }
+            aPath.close();
+            aCanvas.drawPath(aPath.detach(),aPaint);
+            };
+         if(uMode!=1)
+            for(auto const& aSquare:a.aResult.vecExamples) {
+               auto const [uX,uY]=aSquare.aOrigin;
+               auto const uD=aSquare.uSide;
+               Outline({{{uX,uY},{uX+uD,uY},{uX+uD,uY+uD},{uX,uY+uD}}},0x7087e7d0);
+               }
+         if(uMode!=0)
+            for(auto const& aSquare:a.aRotated.vecExamples)
+               Outline(aSquare.Corners(),0x90f4a8f4);
          }
       aCanvas.restore();
       Rect(aCanvas,936,145,324,540,0xff102d32,12);
-      Text(aCanvas,"EXACT SQUARE COUNT",952,162,2.5F,uIce,292);
-      Text(aCanvas,std::format("{}",a.aResult.uSquares),952,198,5.2F,uGold,292);
-      Text(aCanvas,std::format("{} x {} cells",a.aGrid.Width(),a.aGrid.Height()),952,260,2.4F,uWhite,292);
-      Text(aCanvas,std::format("{} trees",a.aResult.uTrees),952,290,2.4F,uWhite,292);
-      Text(aCanvas,std::format("{:.3f} ms / oneTBB",a.flMs),952,320,2.4F,uIce,292);
-      Text(aCanvas,flCell<2?"Density overview":"Exact cell view",952,350,2.3F,uIce,292);
-      Text(aCanvas,std::format("Zoom {:.2f}x",aCamera.flZoom),952,380,2.3F,uWhite,292);
-      Text(aCanvas,"SQUARES BY SIDE LENGTH",952,416,2.2F,uGold,292);
-      auto const& vec=a.aResult.vecBySide;
-      auto const uMax=vec.empty()?0:*std::ranges::max_element(vec);
+      Text(aCanvas,"PART ONE / AXIS ALIGNED",952,158,2.1F,uIce,292);
+      Text(aCanvas,std::format("{}",a.aResult.uSquares),952,181,4.0F,uGold,292);
+      Text(aCanvas,"PART TWO / ALL ROTATIONS",952,222,2.1F,uIce,292);
+      Text(aCanvas,std::format("{}",a.uTotal),952,245,4.5F,0xff8ce6b8,292);
+      Text(aCanvas,std::format("{} rotated only",a.aRotated.uSquares),952,294,2.2F,0xfff4a8f4,292);
+      Text(aCanvas,std::format("{} x {} / {} trees",a.aGrid.Width(),a.aGrid.Height(),a.aResult.uTrees),952,322,2.0F,uWhite,292);
+      Text(aCanvas,std::format("Axis {:.3f} / rotated {:.3f} ms",a.flMs,a.flRotatedMs),952,347,2.0F,uIce,292);
+      Text(aCanvas,flCell<2?"Density overview":"Exact cell view",952,372,2.0F,uIce,292);
+      Text(aCanvas,uMode==0?"Axis overlay":uMode==1?"Rotated overlay":"All overlays",952,397,2.1F,uGold,292);
+      Text(aCanvas,"COUNTS BY BOUNDING EXTENT",952,423,2.0F,uGold,292);
+      auto const& vec=uMode==1?a.aRotated.vecByExtent:a.aResult.vecBySide;
+      auto Value=[&](std::size_t uI) -> std::uint64_t {
+         return uMode==2?AddChecked(a.aResult.vecBySide[uI],a.aRotated.vecByExtent[uI]):vec[uI];
+         };
+      std::uint64_t uMax=0;
+      for(std::size_t uI=0;uI<vec.size();++uI) uMax=std::max(uMax,Value(uI));
       if(uMax && vec.size()>1) {
          constexpr std::size_t uBars=96;
          auto const uN=std::min(uBars,vec.size()-1);
          for(std::size_t uI=0;uI<uN;++uI) {
             auto const uFirst=1+uI*(vec.size()-1)/uN,uLast=1+(uI+1)*(vec.size()-1)/uN;
-            auto const uPeak=*std::max_element(vec.begin()+uFirst,vec.begin()+uLast);
-            float const flH=100.0F*static_cast<float>(static_cast<double>(uPeak)/uMax);
+            std::uint64_t uPeak=0;
+            for(auto uJ=uFirst;uJ<uLast;++uJ) uPeak=std::max(uPeak,Value(uJ));
+            float const flH=88.0F*static_cast<float>(static_cast<double>(uPeak)/uMax);
             Rect(aCanvas,952+292.0F*uI/uN,548-flH,std::max(1.0F,292.0F/uN-1),flH,0xff4bc58a);
             }
          }
-      Text(aCanvas,"Peak count per side bin",952,555,1.9F,uIce,292);
-      Text(aCanvas,std::format("{} sample overlays / not exhaustive",a.aResult.vecExamples.size()),952,590,2.1F,uWhite,292);
-      if(!a.aResult.vecExamples.empty()) {
-         auto const& aSquare=a.aResult.vecExamples[std::min(uSelected,a.aResult.vecExamples.size()-1)];
+      Text(aCanvas,"Peak count per extent bin",952,555,1.9F,uIce,292);
+      auto const uAxisCount=uMode==1?0:a.aResult.vecExamples.size();
+      auto const uRotatedCount=uMode==0?0:a.aRotated.vecExamples.size();
+      Text(aCanvas,std::format("{} sample overlays / not exhaustive",uAxisCount+uRotatedCount),952,590,2.0F,uWhite,292);
+      if(uSelected<uAxisCount) {
+         auto const& aSquare=a.aResult.vecExamples[uSelected];
          Text(aCanvas,std::format("Sample {} / side {}",uSelected+1,aSquare.uSide),952,620,2.1F,uGold,292);
+         }
+      else if(uSelected-uAxisCount<uRotatedCount) {
+         auto const& aSquare=a.aRotated.vecExamples[uSelected-uAxisCount];
+         Text(aCanvas,std::format("Sample {} / a={} b={}",uSelected+1,aSquare.uA,aSquare.uB),952,620,2.1F,uGold,292);
          }
       Text(aCanvas,a.strSource,952,655,1.8F,uIce,292);
       }

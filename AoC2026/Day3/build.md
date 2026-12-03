@@ -26,9 +26,9 @@ Zoom switches to exact visible cells, pan moves the camera, bounded
 sample outlines illustrate squares without allocating all matches.
 The histogram uses maximum count per side bin, not a sum.
 The scene is rendered only on events or calculation completion. Solver
-timing includes bit packing/counting/samples, excludes input and overview.
+timings include counting/samples, exclude shared bit packing, input and overview.
 Skia Segoe UI uses the established DirectWrite path with bitmap fallback.
-Part Two is reserved until the actual specification arrives.
+Part Two counts squares at all lattice rotations, including the Part One result.
 
 From the Tests checkout root:
 
@@ -60,3 +60,20 @@ The map is cleared on request, failures are visible, and the window title
 shows the absolute source path on successful load. Density tiles use the same
 integer cell boundaries for aggregation and rendering. Native reload behavior
 still requires Windows verification.
+
+## Part Two
+
+For positive a,b, the bounding square has extent d=a+b. Its four vertices
+relative to the bounding origin are (b,0), (d,b), (a,d), (0,a).
+This is a unique representation of each non-axis-aligned lattice square.
+Four shifted occupancy rows are intersected and popcount counts matches.
+The packed index is built once and shared by both parts. Part Two equals
+Part One plus the rotated-only count, with checked uint64_t accumulation.
+The worst-case word work for rotations is O(W*H*min(W,H)^2/64), with
+ceil rounding; actual performance depends on dimensions and occupancy.
+The UI shows both exact answers, separate timings, and up to 256 samples per
+category. Tab selects axis / rotated / all, 1 copies Part One, 2 or C copies
+Part Two. Histogram bins represent bounding extent, not Euclidean side length.
+Verification exhausts all 4096 occupancy patterns of a 4x3 rectangle, compares
+an independent scalar reference around word boundaries, checks a cross-word
+rotated square and a dense rectangular analytical count. Native tests pending.
