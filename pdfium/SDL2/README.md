@@ -90,7 +90,7 @@ expected to be imported by the current PDFium package; its supported
 runtime binaries include `libabseil_dll.dll` and `skia.dll`.
 No system PATH or alternate installed-library directory
 is consulted. Skia's `icudtl.dat` is additionally copied from the
-configuration-specific `skia/153/bin/win64/<configuration>` directory,
+configuration-specific `skia/153/bin/Win64x/<configuration>` directory,
 since the generic PE-DLL staging step does not handle data files.
 
 **Tests:** In addition to the interactive `pdfium-sdl2-viewer`, this

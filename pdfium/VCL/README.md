@@ -73,7 +73,7 @@ the IDE's MSBuild options, or use the RAD Studio MSBuild environment:
     msbuild PDFiumVCL.cbproj /p:Platform=Win64x /p:Config=Release /p:StackRoot=D:\local\embarcadero\test_v3
 
 PDFiumVCL.cbproj uses the exact file
-$(StackRoot)\install\packages\pdfium\2025.11.19\lib\win64\$(Config)\pdfium.lib
+$(StackRoot)\install\packages\pdfium\2025.11.19\lib\Win64x\$(Config)\pdfium.lib
 and $(StackRoot)\install\packages\pdfium\2025.11.19\include.
 DynamicRTL=true matches the BCC64X third-party runtime contract.
 VCL runtime packages come from the RAD Studio installation.
@@ -116,7 +116,7 @@ created above):
 
 ```bat
 cmake "-DADECC_RUNTIME_ROOTS_FILE:FILEPATH=D:/path/to/roots.txt" "-DADECC_RUNTIME_CONFIGURATION=Release" "-DADECC_RUNTIME_OUTPUT_DIR=D:/local/embarcadero/test_v3/tests/pdfium/VCL/Win64x/Release" -P "D:/local/embarcadero/test_v3/admin/cmake/consumer/BuildEngineStageRuntime.cmake"
-cmake -E copy_if_different "D:/local/embarcadero/test_v3/install/packages/skia/153/bin/win64/Release/icudtl.dat" "D:/local/embarcadero/test_v3/tests/pdfium/VCL/Win64x/Release/icudtl.dat"
+cmake -E copy_if_different "D:/local/embarcadero/test_v3/install/packages/skia/153/bin/Win64x/Release/icudtl.dat" "D:/local/embarcadero/test_v3/tests/pdfium/VCL/Win64x/Release/icudtl.dat"
 ```
 
 For Debug, substitute `Debug` consistently in the MSBuild configuration,

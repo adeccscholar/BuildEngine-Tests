@@ -115,7 +115,7 @@ A subsequent build failed at `StageRuntimeClosure.cmake:111` because
 `dxil.dll` was declared as an unconditional dynamic seed, while no
 matching DLL was found in the active package runtime roots. The
 BuildEngine catalog declares the standalone validator under
-`dxil-validator/1.9.2609/bin/win64/{Configuration}/dxil.dll`;
+`dxil-validator/1.9.2609/bin/Win64x/{Configuration}/dxil.dll`;
 this package is deliberately distinct from the DXC compiler.
 
 The version-bound DXC loader patch explicitly loads
