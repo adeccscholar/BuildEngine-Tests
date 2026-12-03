@@ -30,7 +30,7 @@ cmake -S AoC2026/Day2 -B ../build/Test/AoC2026/Day2/Release/cmake -G Ninja -C bo
 cmake --build ../build/Test/AoC2026/Day2/Release/cmake --parallel 4
 ctest --test-dir ../build/Test/AoC2026/Day2/Release/cmake --output-on-failure
 cmake --install ../build/Test/AoC2026/Day2/Release/cmake
-..\build\Test\AoC2026\Day2\Release\aoc2026-day2-showcase.exe AoC2026\Data\Work\Day2.dat
+..\build\Test\AoC2026\Day2\Release\aoc2026-day2-showcase.exe AoC2026\Data\Work\Day2.json
 ```
 
 Without a path, the application uses its independent synthetic route. T loads
@@ -55,3 +55,21 @@ The exact program length is displayed and only the visible editor segment is
 rendered. Manual input is copied into the worker job and never persisted.
 The solver and its measured interval remain unchanged. Native editor and
 clipboard behavior still require Windows verification.
+
+## JSON route input
+
+Both local files now contain a JSON object with required string fields `waypoints`
+and `program`. For example, an independently constructed route is:
+
+```json
+{"waypoints":"roygbv","program":"yrovggoryvrb"}
+```
+
+A complete repeated pattern is normalized to its shortest exact period. The
+first red waypoint is the origin. Repeated colors in a period are supported;
+requests for absent colors fail explicitly. The standard six-color fast path
+is unchanged; other periods use a precomputed next-occurrence table. Both
+sequences are editable in the GUI and loaded from JSON together. No literal
+ellipsis is accepted. JSON parsing and track preparation are excluded from
+solver timing. The managed nlohmann-json package is header-only. Tests cover
+JSON and nonuniform routes; native execution is pending.

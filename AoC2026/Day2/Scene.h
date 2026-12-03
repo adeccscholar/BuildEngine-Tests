@@ -1,5 +1,5 @@
 #pragma once
-#include "Solver.h"
+#include "Track.h"
 #include "../Common/SkiaPrimitives.h"
 #include <format>
 #include <string>
@@ -16,7 +16,8 @@ namespace aoc::farm {
       Result aResult;
       std::vector<Move> vecPreview;
       double flMs{};
-      std::string strSource;
+      std::string strSource,strPeriod;
+      ProgramInput aInput;
       };
    inline constexpr std::array<SkColor,6> arrColors{
       0xffe64f55,0xffffa34e,0xffffdc61,0xff55d390,0xff59aaff,0xffad83f4};
@@ -45,28 +46,32 @@ namespace aoc::farm {
          }
       };
 
-   /** \brief Draw a bounded view of the editor and its run button. */
-   inline void DrawEditor(SkCanvas& aCanvas,ProgramEditor const& aEditor,bool bBusy,float flTime) {
-      Rect(aCanvas,36,151,1000,40,aEditor.bActive?0xff6090ac:0xff38566a,7);
-      Rect(aCanvas,38,153,996,36,0xff0c2234,6);
-      constexpr std::size_t uVisible=68;
+   /** \brief Draw a bounded view of one editable field. */
+   inline void DrawEditor(SkCanvas& aCanvas,ProgramEditor const& aEditor,
+      std::string_view svLabel,float flY,float flTime) {
+      Rect(aCanvas,36,flY,1000,40,aEditor.bActive?0xff6090ac:0xff38566a,7);
+      Rect(aCanvas,38,flY+2,996,36,0xff0c2234,6);
+      Text(aCanvas,svLabel,48,flY+11,2.1F,uIce,132);
+      constexpr std::size_t uVisible=57;
       auto const uOffset=aEditor.uCursor>=uVisible?aEditor.uCursor-uVisible+1:0;
       std::string_view const svVisible=std::string_view(aEditor.strProgram).substr(uOffset,uVisible);
-      if(aEditor.bSelectAll) Rect(aCanvas,48,158,static_cast<float>(svVisible.size())*14.4F,25,0xff355e85,3);
-      if(svVisible.empty()) Text(aCanvas,"ENTER PROGRAM HERE",48,162,2.4F,uIce,980);
-      else {
-         for(std::size_t uI=0;uI<svVisible.size();++uI) {
-            unsigned const uColor=arrDecode[static_cast<unsigned char>(svVisible[uI])];
-            Text(aCanvas,svVisible.substr(uI,1),48+static_cast<float>(uI)*14.4F,162,2.4F,arrColors[uColor],14.4F);
-            }
+      if(aEditor.bSelectAll) Rect(aCanvas,190,flY+7,static_cast<float>(svVisible.size())*14.4F,25,0xff355e85,3);
+      if(svVisible.empty()) Text(aCanvas,"ENTER SEQUENCE",190,flY+11,2.4F,uIce,830);
+      else for(std::size_t uI=0;uI<svVisible.size();++uI) {
+         unsigned const uColor=arrDecode[static_cast<unsigned char>(svVisible[uI])];
+         Text(aCanvas,svVisible.substr(uI,1),190+static_cast<float>(uI)*14.4F,flY+11,2.4F,
+            uColor<6?arrColors[uColor]:uWhite,14.4F);
          }
       if(aEditor.bActive && !aEditor.bSelectAll && std::fmod(flTime,1.0F)<0.6F)
-         Rect(aCanvas,48+static_cast<float>(aEditor.uCursor-uOffset)*14.4F,158,2,25,uWhite);
-      Rect(aCanvas,1048,151,196,40,bBusy?0xff45515c:0xff216653,7);
-      Text(aCanvas,bBusy?"BUSY":"RUN / ENTER",1062,162,2.6F,uWhite,170);
-      Rect(aCanvas,36,196,760,28,0xd90c2234,4);
-      Text(aCanvas,aEditor.strError.empty()?std::format("PROGRAM {} CHARACTERS / CTRL V PASTE / CTRL A SELECT ALL",aEditor.strProgram.size()):aEditor.strError,
-         45,203,2.1F,aEditor.strError.empty()?uIce:0xffffa34e,740);
+         Rect(aCanvas,190+static_cast<float>(aEditor.uCursor-uOffset)*14.4F,flY+7,2,25,uWhite);
+      }
+
+   inline void DrawRun(SkCanvas& aCanvas,ProgramEditor const& aEditor,bool bBusy) {
+      Rect(aCanvas,1048,151,196,84,bBusy?0xff45515c:0xff216653,7);
+      Text(aCanvas,bBusy?"BUSY":"RUN / ENTER",1062,180,2.6F,uWhite,170);
+      Rect(aCanvas,36,240,760,28,0xd90c2234,4);
+      Text(aCanvas,aEditor.strError.empty()?std::format("{} CHARACTERS / CTRL V PASTE / CTRL A SELECT ALL",aEditor.strProgram.size()):aEditor.strError,
+         45,247,2.1F,aEditor.strError.empty()?uIce:0xffffa34e,740);
       }
 
    /** \brief Draw a snow-covered pine, independent of the route model. */
@@ -138,7 +143,7 @@ namespace aoc::farm {
          auto const uWaypoint=uLeft+uI;
          float const flX=64+uI*86.0F;
          Rect(aCanvas,flX-29,441,58,12,0xff58717a,4);
-         Circle(aCanvas,flX,436,17,arrColors[uWaypoint%6]);
+         Circle(aCanvas,flX,436,17,arrColors[arrDecode[static_cast<unsigned char>(pSnapshot->strPeriod[uWaypoint%pSnapshot->strPeriod.size()])]]);
          Text(aCanvas,std::format("{}",uWaypoint),flX-28,470,1.8F,uWhite,70);
          }
       float const flRobotX=64+flProgress*86.0F;
