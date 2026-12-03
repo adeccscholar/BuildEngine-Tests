@@ -4,6 +4,7 @@
 #include "MyProcess.h"
 #include <adecc/cpp_buildengine_libs/parallel_file_io_tbb.h>
 #include <adecc/cpp_buildengine_libs/mapped_file_boost.h>
+#include <adecc/cpp_buildengine_libs/file_descriptor_boost.h>
 #include <adecc/cpp_buildengine_libs/parallel_filesystem_boost_tbb.h>
 #include <adecc/cpp_domain/text_blocks.h>
 #include <file_range.h>
@@ -113,15 +114,16 @@ namespace compare_fast {
       vecSources.reserve(uFiles);
       for(auto& vecGroup:vecGroups)
          for(auto& aSource:vecGroup) vecSources.push_back(std::move(aSource));
+      oneapi::tbb::enumerable_thread_specific<boost::iostreams::file_descriptor_source> aReaders;
       adecc::buildengine::ParallelIndices(vecSources.size(),[&](std::size_t uI) {
          auto& aSource=vecSources[uI];
          auto const uSize=bfs::file_size(aSource.aPath);
          if(uSize>static_cast<unsigned long long>(std::numeric_limits<std::streamsize>::max()) ||
             uSize>aSource.strContent.max_size()) throw std::length_error("Directory file too large");
-         std::ifstream aFile(ToStandardPath(aSource.aPath),std::ios::binary);
-         aFile.exceptions(std::ios::failbit|std::ios::badbit);
-         aSource.strContent.resize(static_cast<std::size_t>(uSize));
-         if(uSize) aFile.read(aSource.strContent.data(),static_cast<std::streamsize>(uSize));
+         auto& aDevice=aReaders.local();
+         adecc::buildengine::OpenBinarySource(aDevice,aSource.aPath);
+         adecc::buildengine::ReadExactBytes(aDevice,aSource.strContent,static_cast<std::size_t>(uSize));
+         aDevice.close();
          aSource.uCount=adecc::domain::CountLines(aSource.strContent);
          });
       std::vector<std::size_t> vecOffsets(vecSources.size()+1);
@@ -310,6 +312,7 @@ inline void WriteDirectoryFast(
    // Each worker formats and writes the file in the same task. Reuse its
    // buffer and keep timings thread-local; no per-file shared atomics.
    struct Worker {
+      boost::iostreams::file_descriptor_sink aDevice;
       std::string strBuffer;
       DirectoryWriteStats::duration_ty aSerialize{},aOpen{},aWrite{},aClose{};
       std::size_t uBytes{};
@@ -343,16 +346,15 @@ inline void WriteDirectoryFast(
       auto aNow=clock_ty::now();
       aWorker.aSerialize+=aNow-aPhase;
       aPhase=aNow;
-      std::ofstream aFile(ToStandardPath(aGroup.file),std::ios::binary);
-      aFile.exceptions(std::ios::failbit|std::ios::badbit);
+      adecc::buildengine::OpenBinarySink(aWorker.aDevice,aGroup.file);
       aNow=clock_ty::now();
       aWorker.aOpen+=aNow-aPhase;
       aPhase=aNow;
-      aFile.write(strBuffer.data(),static_cast<std::streamsize>(strBuffer.size()));
+      adecc::buildengine::WriteExactBytes(aWorker.aDevice,strBuffer);
       aNow=clock_ty::now();
       aWorker.aWrite+=aNow-aPhase;
       aPhase=aNow;
-      aFile.close();
+      aWorker.aDevice.close();
       aWorker.aClose+=clock_ty::now()-aPhase;
       aWorker.uBytes+=strBuffer.size();
       });

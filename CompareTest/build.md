@@ -133,3 +133,16 @@ measurements and summed per-worker serialization/open/write/close durations
 outside the measured operation. Instrumentation overhead is included in the
 operation time. Directory counts are creation requests, not successful creates.
 Statistics use boostdirect_. Native BCC64X execution pending.
+
+## Reusable Boost.Iostreams devices
+
+Street files use worker-local file_descriptor_source and file_descriptor_sink
+objects. Each file is opened, read or written in binary mode, and explicitly
+closed before the device is reused. Short transfers are checked and retried;
+premature EOF or lack of progress fails the run. The existing per-worker string
+buffer, filesystem operations, mapped full report, small partial report stream,
+parallel scheduling, timing instrumentation, reference checks and cooldowns
+remain unchanged. Device reuse does not retain open handles across files or
+promise reuse of Boost's internal allocations. The input file size is still
+obtained with Boost.Filesystem. Statistics use boostdevice_.
+Native BCC64X execution pending.
