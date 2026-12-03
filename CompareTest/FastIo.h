@@ -9,9 +9,9 @@
 #include <file_range.h>
 #include <numeric>
 #include <adecc/cpp_domain/text_format.h>
-#include <oneapi/tbb/parallel_pipeline.h>
-#include <oneapi/tbb/info.h>
-#include <memory>
+#include <oneapi/tbb/enumerable_thread_specific.h>
+#include <chrono>
+#include <cstdint>
 #include <span>
 
 namespace compare_fast {
@@ -157,11 +157,27 @@ namespace compare_fast {
          });
       }
 
+   /// \brief Phase statistics for one directory output operation.
+   /// \details Wall-clock phases and summed worker durations are distinct.
+   struct DirectoryWriteStats {
+      using clock_ty=std::chrono::steady_clock;
+      using duration_ty=clock_ty::duration;
+      duration_ty aSort{},aGroup{},aPaths{},aCreate{},aOutput{};
+      duration_ty aSerialize{},aOpen{},aWrite{},aClose{};
+      std::size_t uFiles{},uDirectories{},uBytes{};
+      };
+
+   inline double Milliseconds(DirectoryWriteStats::duration_ty aDuration) {
+      return std::chrono::duration<double,std::milli>(aDuration).count();
+      }
+
 template <typename ty>
    requires std::floating_point<ty>
 inline void WriteDirectoryFast(
    fs::path const& strPath,
-   data_vector<ty>& vData) {
+   data_vector<ty>& vData,DirectoryWriteStats& aStats) {
+   using clock_ty=DirectoryWriteStats::clock_ty;
+   aStats={};
    using iterator_ty=typename data_vector<ty>::const_iterator;
 
    struct directory_group {
@@ -202,7 +218,10 @@ inline void WriteDirectoryFast(
       };
 
    if(vData.empty()) return;
+   auto aStart=clock_ty::now();
    oneapi::tbb::parallel_sort(vData.begin(),vData.end(),compare);
+   aStats.aSort=clock_ty::now()-aStart;
+   aStart=clock_ty::now();
 
    std::vector<directory_group> positions;
 
@@ -230,6 +249,8 @@ inline void WriteDirectoryFast(
             }
          });
 
+   aStats.aGroup=clock_ty::now()-aStart;
+   aStart=clock_ty::now();
    auto const emitGroup = [&](iterator_ty first, iterator_ty last) {
       auto const& address = first->first;
       if(!pPrevious || pPrevious->City()!=address.City() ||
@@ -258,6 +279,9 @@ inline void WriteDirectoryFast(
       return;
       }
 
+   aStats.aPaths=clock_ty::now()-aStart;
+   aStats.uFiles=positions.size();
+   aStart=clock_ty::now();
    // Create parent directories once, in parent-before-child order.
    // Shared parents must not race through recursive create_directories.
    std::vector<bfs::path> vecParents;
@@ -265,6 +289,7 @@ inline void WriteDirectoryFast(
    for(auto const& aPath:vecDirectories) vecParents.push_back(aPath.parent_path().parent_path());
    std::ranges::sort(vecParents);
    vecParents.erase(std::unique(vecParents.begin(),vecParents.end()),vecParents.end());
+   aStats.uDirectories+=vecParents.size();
    adecc::buildengine::ParallelIndices(vecParents.size(),[&](std::size_t uI) {
       bfs::create_directory(vecParents[uI]);
       });
@@ -272,68 +297,73 @@ inline void WriteDirectoryFast(
    for(auto const& aPath:vecDirectories) vecParents.push_back(aPath.parent_path());
    std::ranges::sort(vecParents);
    vecParents.erase(std::unique(vecParents.begin(),vecParents.end()),vecParents.end());
+   aStats.uDirectories+=vecParents.size();
    adecc::buildengine::ParallelIndices(vecParents.size(),[&](std::size_t uI) {
       bfs::create_directory(vecParents[uI]);
       });
+   aStats.uDirectories+=vecDirectories.size();
    adecc::buildengine::ParallelIndices(vecDirectories.size(),[&](std::size_t uI) {
       bfs::create_directory(vecDirectories[uI]);
       });
    });
-   // A bounded, continuous pipeline: no batch barriers and no separate
-   // I/O arena for file writes. Every token owns one independent file buffer.
-   struct Output {
-      std::size_t uIndex{};
-      std::string strContent;
+   aStats.aCreate=clock_ty::now()-aStart;
+   // Each worker formats and writes the file in the same task. Reuse its
+   // buffer and keep timings thread-local; no per-file shared atomics.
+   struct Worker {
+      std::string strBuffer;
+      DirectoryWriteStats::duration_ty aSerialize{},aOpen{},aWrite{},aClose{};
+      std::size_t uBytes{};
       };
-   std::size_t uNext=0;
-   auto const uConcurrency=static_cast<std::size_t>(
-      std::max(1,oneapi::tbb::info::default_concurrency()));
-   auto const uTokens=std::min(positions.size(),uConcurrency*4u);
-   oneapi::tbb::parallel_pipeline(uTokens,
-      oneapi::tbb::make_filter<void,std::size_t>(
-         oneapi::tbb::filter_mode::serial_in_order,
-         [&](oneapi::tbb::flow_control& aControl) -> std::size_t {
-            if(uNext==positions.size()) {
-               aControl.stop();
-               return 0;
-               }
-            return uNext++;
-            }) &
-      oneapi::tbb::make_filter<std::size_t,Output>(
-         oneapi::tbb::filter_mode::parallel,
-         [&](std::size_t uI) -> Output {
-            auto const& aGroup=positions[uI];
-            Output aOutput{uI,{}};
-            auto& strBuffer=aOutput.strContent;
-            strBuffer.reserve(static_cast<std::size_t>(aGroup.last-aGroup.first)*70u);
-            for(auto aIt=aGroup.first;aIt!=aGroup.last;++aIt) {
-               auto const& [aAddress,aResult]=*aIt;
-               strBuffer.append(aAddress.StreetNumber());
-               strBuffer.push_back(';');
-               strBuffer.append(aAddress.ZipCode());
-               strBuffer.push_back(';');
-               strBuffer.append(aAddress.UrbanUnitOld());
-               strBuffer.push_back(';');
-               append_Double_to_String_short(strBuffer,aAddress.Latitude(),9);
-               strBuffer.push_back(';');
-               append_Double_to_String_short(strBuffer,aAddress.Longitude(),9);
-               strBuffer.push_back(';');
-               append_Double_to_String_short(strBuffer,aResult.first,3);
-               strBuffer.push_back(';');
-               append_Double_to_String_short(strBuffer,aResult.second,3);
-               strBuffer.append("\r\n");
-               }
-                  return aOutput;
-            }) &
-      oneapi::tbb::make_filter<Output,void>(
-         oneapi::tbb::filter_mode::parallel,
-         [&](Output aOutput) {
-            auto const& strBuffer=aOutput.strContent;
-            std::ofstream aFile(ToStandardPath(positions[aOutput.uIndex].file),std::ios::binary);
-            aFile.exceptions(std::ios::failbit|std::ios::badbit);
-            aFile.write(strBuffer.data(),static_cast<std::streamsize>(strBuffer.size()));
-            aFile.close();
-            }));
+   oneapi::tbb::enumerable_thread_specific<Worker> aWorkers;
+   aStart=clock_ty::now();
+   adecc::buildengine::ParallelIndices(positions.size(),[&](std::size_t uI) {
+      auto const& aGroup=positions[uI];
+      auto& aWorker=aWorkers.local();
+      auto& strBuffer=aWorker.strBuffer;
+      auto aPhase=clock_ty::now();
+      strBuffer.clear();
+      strBuffer.reserve(static_cast<std::size_t>(aGroup.last-aGroup.first)*70u);
+      for(auto aIt=aGroup.first;aIt!=aGroup.last;++aIt) {
+         auto const& [aAddress,aResult]=*aIt;
+         strBuffer.append(aAddress.StreetNumber());
+         strBuffer.push_back(';');
+         strBuffer.append(aAddress.ZipCode());
+         strBuffer.push_back(';');
+         strBuffer.append(aAddress.UrbanUnitOld());
+         strBuffer.push_back(';');
+         append_Double_to_String_short(strBuffer,aAddress.Latitude(),9);
+         strBuffer.push_back(';');
+         append_Double_to_String_short(strBuffer,aAddress.Longitude(),9);
+         strBuffer.push_back(';');
+         append_Double_to_String_short(strBuffer,aResult.first,3);
+         strBuffer.push_back(';');
+         append_Double_to_String_short(strBuffer,aResult.second,3);
+         strBuffer.append("\r\n");
+         }
+      auto aNow=clock_ty::now();
+      aWorker.aSerialize+=aNow-aPhase;
+      aPhase=aNow;
+      std::ofstream aFile(ToStandardPath(aGroup.file),std::ios::binary);
+      aFile.exceptions(std::ios::failbit|std::ios::badbit);
+      aNow=clock_ty::now();
+      aWorker.aOpen+=aNow-aPhase;
+      aPhase=aNow;
+      aFile.write(strBuffer.data(),static_cast<std::streamsize>(strBuffer.size()));
+      aNow=clock_ty::now();
+      aWorker.aWrite+=aNow-aPhase;
+      aPhase=aNow;
+      aFile.close();
+      aWorker.aClose+=clock_ty::now()-aPhase;
+      aWorker.uBytes+=strBuffer.size();
+      });
+   aStats.aOutput=clock_ty::now()-aStart;
+   for(auto const& aWorker:aWorkers) {
+      aStats.aSerialize+=aWorker.aSerialize;
+      aStats.aOpen+=aWorker.aOpen;
+      aStats.aWrite+=aWorker.aWrite;
+      aStats.aClose+=aWorker.aClose;
+      aStats.uBytes+=aWorker.uBytes;
+      }
    }
 
    /// \brief Check exact bytes, file sets, and subdirectory sets.

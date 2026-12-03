@@ -15,6 +15,9 @@ void Rechentest(fs::path const& directory, int iCount) {
    static const int    time_prec = 6;           // 3
 
    data_vector<double> vData;
+#if defined(COMPARE_USE_BLOCK_READER)
+   compare_fast::DirectoryWriteStats aDirectoryStats;
+#endif
    data_vector<double>::iterator it;
    Location<double> point = { 52.520803, 13.40945 };
    static const std::string strFilename = "berlin_infos.dat";
@@ -95,7 +98,7 @@ void Rechentest(fs::path const& directory, int iCount) {
                   // -----------------------------------------------------------------------------
                   { "write dir"s, "write data to directory "s, "datasets wrote to directories"s,
 #if defined(COMPARE_USE_BLOCK_READER)
-                        [&] { compare_fast::WriteDirectoryFast(directory,vData); },
+                        [&] { compare_fast::WriteDirectoryFast(directory,vData,aDirectoryStats); },
 #else
                         std::bind(WriteToDirectory<double>, std::cref(directory), std::ref(vData)),
 #endif
@@ -153,7 +156,7 @@ void Rechentest(fs::path const& directory, int iCount) {
 
    TTestData<double> test;
 #if defined(COMPARE_USE_BLOCK_READER)
-   test.strTest = std::format("comparisons test (Boost filesystem + continuous pipeline I/O, {} byte blocks)", COMPARE_BLOCK_BYTES);
+   test.strTest = std::format("comparisons test (Boost filesystem + direct parallel I/O, {} byte blocks)", COMPARE_BLOCK_BYTES);
 #else
    test.strTest = "comparisons test"s;
 #endif
@@ -171,7 +174,7 @@ void Rechentest(fs::path const& directory, int iCount) {
    test.start_time = std::chrono::system_clock::now();
    std::string strTimeStamp = get_current_timestamp(test.start_time);
 #if defined(COMPARE_USE_BLOCK_READER)
-   auto const strPrefix = std::format("boostpipe_{}_", COMPARE_BLOCK_BYTES);
+   auto const strPrefix = std::format("boostdirect_{}_", COMPARE_BLOCK_BYTES);
 #else
    auto const strPrefix = ""s;
 #endif
@@ -225,6 +228,20 @@ void Rechentest(fs::path const& directory, int iCount) {
             else  std::cout << "          ";
 
             std::cout << std::format("{:<30} in {:9.{}f} sec\n", std::get<2>(test_func), runtime.count() / time_factor, time_prec);
+#if defined(COMPARE_USE_BLOCK_READER)
+            if(std::get<0>(test_func)=="write dir") {
+               using compare_fast::Milliseconds;
+               auto const& a=aDirectoryStats;
+               std::cout << std::format(
+                  "   [directory I/O] files={}, directory creation requests={}, bytes={}\n"
+                  "   wall ms: sort={:.3f}, group={:.3f}, paths={:.3f}, create={:.3f}, output={:.3f}\n"
+                  "   summed worker ms: serialize={:.3f}, open={:.3f}, write={:.3f}, close={:.3f}\n",
+                  a.uFiles,a.uDirectories,a.uBytes,
+                  Milliseconds(a.aSort),Milliseconds(a.aGroup),Milliseconds(a.aPaths),
+                  Milliseconds(a.aCreate),Milliseconds(a.aOutput),Milliseconds(a.aSerialize),
+                  Milliseconds(a.aOpen),Milliseconds(a.aWrite),Milliseconds(a.aClose));
+               }
+#endif
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
          }
          catch (std::exception& ex) {

@@ -121,3 +121,15 @@ live tokens per default concurrency slot, bounded by file count. Formatting and
 independent binary writes overlap without batch barriers. Full report mapping,
 byte-exact checks, CP1252/CRLF and cooldowns are unchanged. Statistics use boostpipe_.
 Native BCC64X execution pending.
+
+## Direct parallel Boost.Filesystem output
+
+The pipeline is replaced by one parallel_for over independent street files.
+Each worker serializes and writes in the same task, reusing its own string
+buffer via enumerable_thread_specific. Boost.Filesystem, mapped report output,
+direct record sorting, unrestricted reads, bounded directory creation/deletion,
+reference checks and cooldowns are unchanged. Each run prints wall-clock phase
+measurements and summed per-worker serialization/open/write/close durations
+outside the measured operation. Instrumentation overhead is included in the
+operation time. Directory counts are creation requests, not successful creates.
+Statistics use boostdirect_. Native BCC64X execution pending.
