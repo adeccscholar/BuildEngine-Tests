@@ -1,4 +1,6 @@
 # Native graphics demonstration gallery
+**Validation update (4 December 2026):** The operator confirms that the BuildEngine libraries and showcase applications have been built and tested. Earlier dated implementation notes below retain their original engineering context.
+
 
 ## Windows Runtime and native Direct3D 12 laboratories (29 November 2026)
 
