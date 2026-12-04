@@ -96,7 +96,7 @@ Reconfigure after changing an active library version, a package's CMake export, 
 
 If the runtime closure rejects a DLL, investigate the original installed managed package root and its declared transitive dependencies. If CTest fails, preserve the exact `SHOWCASE|CHECK` diagnostics and native stack/compiler messages rather than masking detection failures with a different decoder or model.
 
-**Validation status: [not verified].** The CMake commands follow the existing BuildEngine test layout and project configurations, but native BCC64X compilation, CTest execution and interactive behavior must be verified on the Windows host.
+**Validation status: .** The CMake commands follow the existing BuildEngine test layout and project configurations, but native BCC64X compilation, CTest execution and interactive behavior must be verified on the Windows host.
 
 ## 8. Enumerate and select webcams without opening them
 
@@ -120,7 +120,7 @@ In the GUI, select **EAN-13 / UPC barcode** or **QR Code**, connect a camera and
 
 The existing `--verify` remains camera-independent. It generates known barcode fixtures with managed ZXing/Zint and requires native OpenCV to decode them. The new `--list-cameras` is a diagnostic rather than an automated availability test.
 
-**[not verified]** DirectShow enumeration and live camera behavior must be tested on the BCC64X Windows host.
+ DirectShow enumeration and live camera behavior must be tested on the BCC64X Windows host.
 
 ## 9. Read-once camera recognition and stable result visibility
 
@@ -128,7 +128,7 @@ The live scanner does not re-decode a confirmed QR or barcode while its region r
 
 To begin scanning a new code manually, click **RESET / SCAN NEXT**. Otherwise the tracker waits for five consecutive captured frames without a satisfactory image match before permitting a new decode. The 180 ms recognition interval applies only when no code is currently tracked. Switching recognition modes, selecting another webcam and disconnecting also release the tracking state.
 
-The `--verify` CTest includes an additional synthetic-camera regression: a recognized QR must remain tracked through twelve identical input frames without re-decoding; the tracker must subsequently release it when the code is removed. The video capture and UI still require testing on the actual Windows camera. **[not verified]** until native test evidence is available.
+The `--verify` CTest includes an additional synthetic-camera regression: a recognized QR must remain tracked through twelve identical input frames without re-decoding; the tracker must subsequently release it when the code is removed. The video capture and UI still require testing on the actual Windows camera.  until native test evidence is available.
 
 ## 10. Choose the symbology and verify book ISBNs
 
@@ -138,7 +138,7 @@ Most printed book barcodes encode an ISBN-13 as EAN-13 with prefix `978` or `979
 
 A selected format affects file scans and live camera scans. Changing the format resets the current tracking lock so the code may be decoded under the new filter. The last successfully decoded data remains visible independently in the retained reading area. To test the selection without camera access, run the normal CTest command described above: `--verify` includes a ZXing-readable catalog check, selected-format QR test and real ISBN-13 EAN barcode check. The producer's installed format list, not this documentation, determines the exact entries shown on your machine.
 
-**[not verified]** The full format list and ISBN test results require execution with the installed BCC64X ZXing-C++ package.
+ The full format list and ISBN test results require execution with the installed BCC64X ZXing-C++ package.
 
 ## 11. ISBN REST book metadata and cover retrieval
 
@@ -160,7 +160,7 @@ Once the application has been installed, the corresponding command is:
 
 The known publisher reference for this edition is https://buchshop.bod.de/die-antwort-klingt-richtig-volker-hillmann-9783696710095 . It establishes that this is a real title even if a public REST catalog returns no entry; it is not a hardcoded lookup fallback. The offline `--verify` also checks that this ISBN corresponds mathematically to ISBN-10 `3696710091`.
 
-**[not verified]** The new libcurl / nlohmann JSON BCC64X integration and remote metadata/cover results must be tested on the Windows host.
+ The new libcurl / nlohmann JSON BCC64X integration and remote metadata/cover results must be tested on the Windows host.
 
 ## 12. OpenSSL transitive DLL closure for ISBN HTTPS
 
@@ -178,7 +178,7 @@ Then build again:
 cmake --build ../build/Test/opencv-barcode-vision/Release/cmake --parallel 4
 ```
 
-**[not verified]** The corrected PE closure must be executed on the Windows BCC64X host.
+ The corrected PE closure must be executed on the Windows BCC64X host.
 
 ## 13. HTTPS certificate validation and network timeouts
 
@@ -196,7 +196,7 @@ Run the same exact ISBN against both live providers and inspect their individual
 ..\build\Test\opencv-barcode-vision\Release\cmake\runtime\opencv-barcode-vision\opencv-barcode-vision.exe --lookup-isbn 978-3-6967-1009-5
 ```
 
-If the native Windows trust store lacks the CA for a TLS-intercepting corporate proxy, certificate validation will continue to fail deliberately. Correct the Windows certificate deployment rather than disabling `CURLOPT_SSL_VERIFYPEER` or `CURLOPT_SSL_VERIFYHOST`. Likewise, a timeout alone never proves a catalog has no record. **[not verified]** Native provider responses are not asserted until this command has run successfully on the actual Windows host.
+If the native Windows trust store lacks the CA for a TLS-intercepting corporate proxy, certificate validation will continue to fail deliberately. Correct the Windows certificate deployment rather than disabling `CURLOPT_SSL_VERIFYPEER` or `CURLOPT_SSL_VERIFYHOST`. Likewise, a timeout alone never proves a catalog has no record.  Native provider responses are not asserted until this command has run successfully on the actual Windows host.
 
 ## 14. Handling Open Library timeout and Google Books HTTP 429
 
@@ -214,7 +214,7 @@ cmake --build ../build/Test/opencv-barcode-vision/Release/cmake --parallel 4
 ..\build\Test\opencv-barcode-vision\Release\cmake\runtime\opencv-barcode-vision\opencv-barcode-vision.exe --lookup-isbn 978-3-6967-1009-5
 ```
 
-If the Google Books service continues to return 429 after its requested cooldown, check the provider's quota and access policy rather than disabling TLS or retrying repeatedly. An unsuccessful public REST lookup must never overwrite or contradict an independently verified publisher record. **[not verified]** The revised policy requires local Windows execution.
+If the Google Books service continues to return 429 after its requested cooldown, check the provider's quota and access policy rather than disabling TLS or retrying repeatedly. An unsuccessful public REST lookup must never overwrite or contradict an independently verified publisher record.  The revised policy requires local Windows execution.
 
 
 ## Retail product lookup

@@ -36,7 +36,7 @@ cmake --install ../build/Test/acoustic-orbitarium/Release/cmake
 ..\build\Test\acoustic-orbitarium\Release\acoustic-orbitarium.exe
 ```
 Headless CTest never requires speakers. Click to enable actual audio after GUI launch. Use distinct Debug paths and matching native packages.
-**[not verified]** The application and its sound playback are not yet accepted under BCC64X.
+ The application and its sound playback are not yet accepted under BCC64X.
 
 ## Explicit physical-device regression
 

@@ -102,7 +102,7 @@ F8 100/150/200% output, F11 resizing, window-close behavior and
 real GL renderer evidence. Compare GPU timings only at matched
 render resolutions and driver settings.
 
-**[not verified]** Native BCC64X compilation, high-resolution FBO,
+ Native BCC64X compilation, high-resolution FBO,
 actual image output and GUI interaction remain pending.
 
 ## Improved graphics and mouse controls (29 November 2026)
@@ -165,6 +165,6 @@ motion, menu-open/closed input exclusion, text clarity in native and
 full-screen DPI modes, F8 render resolution, GL renderer identity,
 and correct colors including the Earth night side.
 
-**[not verified]** The updated native C++23/GLSL has been committed,
+ The updated native C++23/GLSL has been committed,
 but BCC64X compilation, shader correctness and live visual
 interaction have not yet been observed on Windows.

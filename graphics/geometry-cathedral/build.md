@@ -36,7 +36,7 @@ cmake --install ../build/Test/geometry-cathedral/Release/cmake
 ..\build\Test\geometry-cathedral\Release\geometry-cathedral.exe
 ```
 Debug requires its own configured directory and managed Debug DLL closure. Native GUI F11 and F1 follow the common showcase policy.
-**[not verified]** Awaiting genuine BCC64X application execution.
+ Awaiting genuine BCC64X application execution.
 
 ## Graphics backend and interaction
 

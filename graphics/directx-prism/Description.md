@@ -79,7 +79,7 @@ events and submitted ImGui's draw data: a completed OpenGL time query did
 not prove that a window frame had actually been presented. The newly
 separated oneTBB/SDL-WGL Softpipe preview path described below is intended
 to address this; its first visible frame and UI responsiveness remain
-**[not verified]** until a new native visual test.
+ until a new native visual test.
 
 ### What this image does and does not validate
 
@@ -130,7 +130,7 @@ flowchart LR
 
 `--verify` is headless and validates DirectXMath. `--verify-gl` opens a real desktop GL context and validates completion of GPU frames and a timer result. The `--benchmark-gl` mode records a warm-up followed by GPU-timer samples, reporting median and p95; it is the reproducible performance reference for later acceleration experiments. The current default interactive run requests `d3d12`; `softpipe` remains an explicitly selectable CPU reference. `--mesa-backend=d3d12 --mesa-adapter=nvidia` (or `intel`) requests the experimental Gallium GPU route. The actual renderer must be inspected before claiming hardware execution.
 
-The native C++Builder 13 BCC64X GPU test and benchmark are **verified for the operator-tested Intel UHD and NVIDIA RTX 4000 Ada adapters**. Zink/Vulkan remains [not verified].
+The native C++Builder 13 BCC64X GPU test and benchmark are **verified for the operator-tested Intel UHD and NVIDIA RTX 4000 Ada adapters**. Zink/Vulkan remains .
 
 [Build commands](build.md) · [Microsoft integration retrospective](/news/2026-11-28/) · [Showcase gallery](/showcases/)
 
@@ -153,7 +153,7 @@ The interface now exposes the requested backend and adapter separately from the 
 
 ### Latest GPU caption and backend contracts
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are . Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
 
 ## Fixed Zink/Vulkan benchmarking (2026-11-28)
 
@@ -170,7 +170,7 @@ No Vulkan timing can be inferred from the existing D3D12 numbers.
 
 See the separate comparison protocol in the parent GPU_ACCELERATION.md.
 
-**[not verified]** Native Zink execution and benchmark evidence pending.
+ Native Zink execution and benchmark evidence pending.
 
 
 ## Visible diagnostic console application
@@ -184,7 +184,7 @@ The detailed diagnostic log traces the SDL/Mesa/WGL/GLEW/ImGui start sequence,
 render, swap, Vulkan device discovery and completed benchmarks.
 
 See the current one-line commands in build.md. Vulkan/Zink native shader
-execution remains [not verified] until an actual GPU run succeeds.
+execution remains  until an actual GPU run succeeds.
 
 ## Native Zink evidence: NVIDIA and Intel ICD isolation (2026-11-28)
 
@@ -212,7 +212,7 @@ WGL initialization independently.
 
 The GPU probe now validates a hardware Vulkan device name against the
 actual GL_RENDERER before it can report a Zink PASS, as the full-scene
-benchmark already does. The benchmark remains [not verified] until
+benchmark already does. The benchmark remains  until
 native 200-sample GPU timing completes.
 
 ## Common-scene benchmark matrix
@@ -227,7 +227,7 @@ as TIMEOUT, never substituted with the measurement from another GPU.
 Every trial produces an individual diagnostic log and a CSV row. The
 comparison report combines only complete measured runs. The currently
 confirmed Zink NVIDIA shader/readback is PASS, whereas a Zink 200-sample
-performance result is still [not verified]. See build.md for the CLI.
+performance result is still . See build.md for the CLI.
 
 ## Google Benchmark on the installed graphics stack
 
@@ -242,7 +242,7 @@ does not invalidate the legitimate CPU Softpipe wall-time reference.
 
 All five cases are sequential, isolated and independently supervised.
 Operator-verified NVIDIA Zink shader/readback is PASS; the full Google
-Benchmark comparison is still [not verified].
+Benchmark comparison is still .
 
 ## First measured quick-profile results
 
@@ -255,7 +255,7 @@ Zink NVIDIA advantage is specific to one trial and this workload.
 The new --benchmark-cases=hardware|cpu|all suite selector allows
 separate hardware and CPU runs for long workloads. It does not change
 the rendering shader or measurement contract. Selection remains
-[nicht verifiziert] until native execution.
+ until native execution.
 
 ## Updated native performance comparison
 
@@ -324,7 +324,7 @@ calculations run on the CPU and neither probe a GPU nor verify Direct3D 12
 rendering. The GUI now displays a persistent PASS/FAIL result and writes
 `SHOWCASE|GUI_MATH` diagnostics.
 
-**[not verified]** BCC64X compilation, SDL/WGL context sharing across
+ BCC64X compilation, SDL/WGL context sharing across
 threads, correctness of the first displayed Softpipe texture, and responsive
 interaction while the worker renders still require a native Windows
 acceptance run. If the managed Mesa WGL backend serializes operations

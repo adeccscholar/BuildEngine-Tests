@@ -46,7 +46,7 @@ and returns nonzero if any instance fails, if its runtime name is
 empty, or if it exposes no inspectable interfaces. The UI refreshes
 on R without restarting its apartment.
 
-**[not verified]** Native BCC64X build and Windows Server 2025
+ Native BCC64X build and Windows Server 2025
 execution have not been performed in this development session.
 Class availability and expected interface enumeration remain
 runtime acceptance criteria, not predeclared successes.
@@ -71,6 +71,6 @@ Actual missing WinRT classes are marked FAIL; no simulation of Windows
 Runtime object availability is used. The GUI uses OS comctl32.dll with
 no new BuildEngine-managed library dependencies.
 
-**[not verified]** BCC64X compilation, Windows 11 GUI appearance, CLI
+ BCC64X compilation, Windows 11 GUI appearance, CLI
 class activations and reduced Windows Server execution still require
 native acceptance. Source integration is complete, not runtime verified.

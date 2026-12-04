@@ -13,4 +13,4 @@
 | Dear ImGui | active | Interactive UI and draw lists |
 | SDL2 | active | Native event loop and rendering |
 
-This is declarative dependency metadata. The installed package CycloneDX reports and native executable PE import audit are the authoritative binary evidence. **[not verified]** The new executable runtime closure has not yet been inspected.
+This is declarative dependency metadata. The installed package CycloneDX reports and native executable PE import audit are the authoritative binary evidence.  The new executable runtime closure has not yet been inspected.

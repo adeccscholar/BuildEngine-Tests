@@ -50,7 +50,7 @@ a native D3D12 device and supported display driver is required.
 The headless test checks only shader-artifact presence and nonzero
 size; it does not establish interactive GPU rendering correctness.
 
-**[not verified]** Run BCC64X compilation and capture an actual image
+ Run BCC64X compilation and capture an actual image
 from the NVIDIA and Intel desktops before accepting the presentation.
 
 ### Optional GPU acceptance on an interactive desktop
@@ -106,7 +106,7 @@ After syncing `main`, rerun the one-line CMake **configure**
 command before the build so Ninja receives the new tool-runtime
 dependency graph.
 
-**[not verified]** The updated staging workflow has not yet been
+ The updated staging workflow has not yet been
 executed on the BCC64X Windows development workstation.
 
 ## DXIL validator is not a mandatory DXC tool-runtime seed (29 November 2026)
@@ -132,7 +132,7 @@ longer confused with a required loader dependency. This is limited
 to the DXC *build-tool* staging; other graphics applications may
 still require a separate DXIL validator runtime.
 
-**[not verified]** Successful native DXC invocation and Shader Model 6
+ Successful native DXC invocation and Shader Model 6
 compilation remain subject to the next BCC64X build.
 
 ## SPIRV-Tools-opt missing from the tool runtime (29 November 2026)
@@ -159,7 +159,7 @@ The catalog source itself remains unchanged. Its embedded literal
 backslash-n characters should be corrected independently by the
 BuildEngine-Admin owner when project-file changes are authorized.
 
-**[not verified]** Correct transitive roots and native DLL staging still
+ Correct transitive roots and native DLL staging still
 require CMake configure and BCC64X execution on the development host.
 
 ## Native IDxcCompiler3 compilation path (29 November 2026)
@@ -196,7 +196,7 @@ describing `tools/dxc/dxc.exe` is retained above only as incident
 history. The real native D3D12 renderer and its HLSL entry points are
 unchanged.
 
-**[not verified]** The newly built helper, DXC compilation and final
+ The newly built helper, DXC compilation and final
 D3D12 rendering still require BCC64X/Windows execution. The existing
 DXC Shader Foundry is evidence for the API approach, not proof that the
 new target has already passed.
@@ -218,7 +218,7 @@ BCC64X toolchain. The application uses `IDXGIFactory4`,
 so no DXGI 1.6 header is necessary. No Windows Kits, Visual Studio,
 PATH lookup or copied SDK headers are introduced.
 
-**[not verified]** Header availability and subsequent native BCC64X
+ Header availability and subsequent native BCC64X
 compilation still require execution on the target host.
 
 ## Installed executable does not open (29 November 2026)
@@ -226,7 +226,7 @@ compilation still require execution on the target host.
 The development-host build now compiles and installs, but the interactive
 executable was reported not to start. No native failure code or runtime
 diagnostic was supplied, so the exact original startup failure remains
-**[not verified]**.
+.
 
 Review of the source exposed a concrete D3D12 graphics-pipeline defect:
 the zero-initialized render-target blend descriptors contained invalid
@@ -272,7 +272,7 @@ stage. If the file is not created, investigate PE loader/import
 closure and exact installation path before guessing about DXIL or
 GPU support.
 
-**[not verified]** The fixed PSO and startup diagnostic instrumentation
+ The fixed PSO and startup diagnostic instrumentation
 still require native BCC64X compilation and interactive GPU acceptance.
 
 ## GUI entry point corrected after successful native GPU probe
@@ -303,7 +303,7 @@ then build, install and launch the GUI. The new GUI launch should
 write `SHOWCASE|PHASE|register-Win32-window` to the installed
 `neon-rift-arena-diagnostic.log`, followed by D3D12 initialization.
 
-**[not verified]** A native rebuild and interactive launch of the
+ A native rebuild and interactive launch of the
 corrected GUI still require the development workstation.
 
 ## NVIDIA selection and Jolt physics (29 November 2026)
@@ -344,7 +344,7 @@ shockwave. F1, F11, Space and energy Up/Down remain available.
 Graphics performance is the rolling **wall-clock** frame average;
 it is not misrepresented as a calibrated GPU timestamp.
 
-**[not verified]** Confirm native build/CTest, install, live picking,
+ Confirm native build/CTest, install, live picking,
 colliding objects, vendor ID and stable simulation on the hardware.
 
 ## Physics and camera acceptance (29 November 2026)
@@ -385,7 +385,7 @@ additional uniforms require a constant buffer rather than more root
 constants. This is a documented interface constraint, not a tuning
 recommendation.
 
-**[not verified]** The newly integrated camera, contact events,
+ The newly integrated camera, contact events,
 root-constant layout and native DXGI resize have not yet undergone
 the next BCC64X/GPU acceptance run.
 
@@ -418,7 +418,7 @@ contacts should bounce and produce genuine Jolt contact flashes.
 The orbital controller restores energy deliberately, so this
 is not a closed, conservative astrophysical simulation.
 
-**[not verified]** Rebuild and execution on BCC64X have not yet run
+ Rebuild and execution on BCC64X have not yet run
 for this revision.
 
 
@@ -451,7 +451,7 @@ shockwave events and real Jolt collisions. Adjust the 0-100 master
 volume slider and select Off to confirm immediate mute and device
 shutdown. Missing audio hardware must not prevent GPU rendering.
 
-**[not verified]** Device playback, GUI control layout and BCC64X
+ Device playback, GUI control layout and BCC64X
 compilation remain subject to native testing.
 
 
@@ -497,5 +497,5 @@ use the mouse on the lower viewport to check picking after resize.
 When a requested adapter is unsupported, verify restoration rather
 than process termination.
 
-**[not verified]** Windows BCC64X compilation and interactive
+ Windows BCC64X compilation and interactive
 desktop validation remain outstanding for this revision.

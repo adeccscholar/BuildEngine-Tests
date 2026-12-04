@@ -58,7 +58,7 @@ requires successful D3D12 device/command queue/PSO initialization,
 actual displayed frames, usable input, no GPU fence timeouts and a
 native screenshot.
 
-**[not verified]** Full BCC64X compilation, managed DXC publication,
+ Full BCC64X compilation, managed DXC publication,
 native GPU image, driver compatibility, fidelity and frame performance
 have not been validated in this session. The earlier cinematic
 GeoSpatial mockup is not a screenshot of this program.
@@ -103,7 +103,7 @@ The display is intentionally still single-threaded; this change
 does not claim oneTBB-based parallel physics, GPU compute physics
 or physically simulated energy-torus contacts.
 
-**[not verified]** Native Jolt linkage, live GPU adapter selection,
+ Native Jolt linkage, live GPU adapter selection,
 shader constants, correct 3D picking, collisions and visual appearance
 require execution and screenshot capture on the BCC64X Windows host.
 
@@ -143,7 +143,7 @@ Its 64 root constants exactly fill the maximum permitted D3D12
 switch to a managed constant-buffer resource instead of increasing
 the root signature size.
 
-**[not verified]** This change has not been compiled or run on the
+ This change has not been compiled or run on the
 BCC64X Windows workstation. Validate CMake, Jolt, DXC, native D3D12
 rendering and interactive picking before treating visuals as accepted.
 
@@ -183,7 +183,7 @@ restitution, not a color-only animation. The existing
 
 These numerical constants are **initial tuning parameters**, not
 measured results. Actual responsiveness, stable orbits, and
-contact rebound are **[not verified]** until native execution.
+contact rebound are  until native execution.
 
 
 ## Sound design: miniaudio 0.11.26 (29 November 2026)
@@ -220,7 +220,7 @@ The device-free headless regression validates 3 profiles by 3 event
 types for finite, bounded, nonzero PCM, stereo panning and distinct
 synthesis profiles. Tests do not require speaker hardware.
 
-**[not verified]** Native BCC64X compilation, speaker playback and
+ Native BCC64X compilation, speaker playback and
 toolbar layout across Windows DPI settings still require actual
 execution on the development workstation.
 
@@ -262,7 +262,7 @@ The **Sound** dropdown and **Volume** slider are permanently visible
 in the toolbar's second row. Sound is still Off by default and
 speaker device creation remains explicit via user selection.
 
-**[not verified]** Native window layout, D3D12 child-window
+ Native window layout, D3D12 child-window
 swapchain creation, GPU switching, adapter rollback and audio
 controls have not been tested on the Windows desktop. A successful
 compile or CLI shader test alone is insufficient to accept this UI.

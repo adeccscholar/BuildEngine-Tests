@@ -11,7 +11,7 @@ Windows-provided d3d12.dll and dxgi.dll are loaded at runtime;
 the application does not ship these OS components. The exact
 transitive/runtime SBOM requires PE scanning and native confirmation.
 
-**[not verified]** DLL closure, compiler availability and GPU binary acceptance.
+ DLL closure, compiler availability and GPU binary acceptance.
 
 ## Managed physical simulation extension
 

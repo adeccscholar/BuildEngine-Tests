@@ -40,4 +40,4 @@ cmake --install ../build/Test/hdr-photon-observatory/Release/cmake
 
 For Debug, use a separate Debug build tree, matching `BUILDENGINE_CONFIGURATION=Debug` and managed Debug import libraries. Never substitute a system-installed Ceres, OpenEXR, Abseil or Imath.
 
-The native Ceres optimization and OpenEXR file round trip are actual executable assertions; no simulated PASS messages are accepted. **[not verified]** Native compilation, CTest execution, runtime closure and interactive graphics are pending Windows BCC64X validation.
+The native Ceres optimization and OpenEXR file round trip are actual executable assertions; no simulated PASS messages are accepted.  Native compilation, CTest execution, runtime closure and interactive graphics are pending Windows BCC64X validation.

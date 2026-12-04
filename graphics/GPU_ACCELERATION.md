@@ -43,7 +43,7 @@ The new measurements in DirectX Prism are a reference instrument for the same Me
 
 ## Verifiability
 
-DirectX Prism's Intel UHD and NVIDIA RTX 4000 Ada D3D12 shader paths are now **operator-verified on BCC64X**, with successful 30-frame checks and numeric GPU-pass benchmarks. The other showcases' new UI integrations require independent native execution and remain [not verified]. A full library FSM run and native visual acceptance are separate evidence.
+DirectX Prism's Intel UHD and NVIDIA RTX 4000 Ada D3D12 shader paths are now **operator-verified on BCC64X**, with successful 30-frame checks and numeric GPU-pass benchmarks. The other showcases' new UI integrations require independent native execution and remain . A full library FSM run and native visual acceptance are separate evidence.
 
 ## Operator-verified Intel versus NVIDIA D3D12 reference — 2026-11-28
 
@@ -58,7 +58,7 @@ The NVIDIA-to-Intel **GPU-pass duration ratio** is **32.24× by median** and **3
 
 ### Vulkan / Zink is a separate unverified configuration
 
-Mesa Zink translates OpenGL to Vulkan and can use the NVIDIA Vulkan ICD. The updated Mesa 26.2.1 source contract requests `-Dgallium-drivers=softpipe,d3d12,zink`, using the new pinned `vulkan-loader@1.4.368` package; the Mesa Vulkan ICD driver list remains empty because NVIDIA supplies its own device ICD. Native compilation, the actual Vulkan device, GPU shader correctness and benchmark are **[not verified]**. There is no measured Vulkan/Zink benchmark for this workstation. The existing D3D12 results must never be presented as Vulkan performance.
+Mesa Zink translates OpenGL to Vulkan and can use the NVIDIA Vulkan ICD. The updated Mesa 26.2.1 source contract requests `-Dgallium-drivers=softpipe,d3d12,zink`, using the new pinned `vulkan-loader@1.4.368` package; the Mesa Vulkan ICD driver list remains empty because NVIDIA supplies its own device ICD. Native compilation, the actual Vulkan device, GPU shader correctness and benchmark are . There is no measured Vulkan/Zink benchmark for this workstation. The existing D3D12 results must never be presented as Vulkan performance.
 
 ## UI backend selectors and caption timing
 
@@ -69,7 +69,7 @@ VTK's system-OpenGL build is not automatically interchangeable with the managed 
 
 ### Latest GPU caption and backend contracts
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are . Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
 
 ## Fixed-workload Vulkan/Zink comparison — 2026-11-28
 
@@ -100,7 +100,7 @@ The pre-existing Intel/NVIDIA results use an earlier sampling protocol and
 must not be compared directly with this new fixed-workload protocol.
 A Vulkan device inventory is not a Vulkan render-time benchmark.
 
-**[not verified]** The new Zink path and native BCC64X benchmark still require
+ The new Zink path and native BCC64X benchmark still require
 a desktop run on the actual machine. No Vulkan timings are claimed.
 
 
@@ -124,7 +124,7 @@ Use directx-prism-cli.exe --verify-gl before running
 directx-prism-cli.exe --benchmark-gl, and inspect
 directx-prism-diagnostic.log if either fails. A successful Vulkan physical
 device inventory is not evidence that the Zink graphics pipeline is working.
-**[not verified]** Native Zink pipeline and GPU performance remain pending.
+ Native Zink pipeline and GPU performance remain pending.
 
 
 ### Bounded diagnostic execution for Zink startup
@@ -142,7 +142,7 @@ directx-prism-cli.exe: a real 16 x 16 GLSL draw/readback with detailed
 context and GPU synchronization checkpoints. A failure in the context cannot
 be fixed by changing GPU benchmark statistics. Read the last incomplete
 SHOWCASE|GL_STARTUP / SHOWCASE|PROBE step from the diagnostic log.
-**[not verified]** These changes have not been run on the target Windows host.
+ These changes have not been run on the target Windows host.
 
 
 ### Mesa Zink WGL load boundary
@@ -152,7 +152,7 @@ window and GL context creation. A scoped Zink-only native loader preflight
 now distinguishes loading libgallium_wgl.dll, loading opengl32.dll and
 resolving SDL's WGL exports. The staged application-local files are used
 and retained until the SDL GL context has been destroyed. Existing D3D12
-and Softpipe paths remain unchanged. Zink remains [not verified] until
+and Softpipe paths remain unchanged. Zink remains  until
 native execution confirms the exact blocking module and first GPU pass.
 
 
@@ -166,7 +166,7 @@ local Mesa/Vulkan runtimes and performs native context creation, activation
 and GL_RENDERER interrogation without SDL or ImGui. Each native boundary
 has a flushed begin/ok checkpoint. Run this before repeating a full Zink
 benchmark; no Vulkan performance claims follow from the device inventory
-alone. Native acceptance remains [not verified].
+alone. Native acceptance remains .
 
 ### Confirmed native WGL blocker and independent ICD verification
 
@@ -178,7 +178,7 @@ using Mesa, SDL, GL, external Vulkan SDK binaries, or PATH fallback.
 Run --probe-vulkan-device=intel and --probe-vulkan-device=nvidia in
 separate CLI processes before investigating Vulkan ICD/Gallium integration.
 Physical-device enumeration success alone does not establish vkCreateDevice.
-Native logical-device results are [not verified].
+Native logical-device results are .
 
 ### Verified Vulkan ICD creation versus blocked Zink activation
 
@@ -195,7 +195,7 @@ manifest names and then **validates the actual enumerated vendor IDs**.
 The guessed manifest names must not be presented as operator-confirmed;
 an unsuccessful selection gate invalidates that vendor-specific test.
 No new GPU-performance measurements or fixes to Mesa itself are claimed.
-Native results [not verified].
+Native results .
 
 ### Native ICD-isolated Zink results (2026-11-28)
 
@@ -217,7 +217,7 @@ independently without modifying known-good NVIDIA or D3D12 paths.
 Next NVIDIA-only acceptance: --probe-gpu (16x16 GLSL shader and readback),
 then fixed 200-sample --benchmark-gl, both with --zink-icd=nvidia.
 GPU probe now checks the actual Zink renderer against a real Vulkan
-physical hardware device name. The full GPU benchmark is [not verified].
+physical hardware device name. The full GPU benchmark is .
 
 ### Reproducible five-variant comparison suite (2026-11-28)
 
@@ -241,7 +241,7 @@ VSync must be disabled or the comparison rejects the run.
 Start with --benchmark-suite --benchmark-trials=1, then run three trials
 per case for a more stable comparison. Existing historical timings remain
 historical and cannot be compared quantitatively with the new protocol.
-Native suite compilation and full output remain [not verified].
+Native suite compilation and full output remain .
 
 ### Google Benchmark and GPU timer separation (2026-11-28)
 
@@ -261,7 +261,7 @@ If Softpipe does not expose a usable GPU timer, its real synchronized wall
 measurements still provide a legitimate CPU reference. Historical GPU-pass
 figures cannot be compared directly with this new wall-time metric.
 
-**[not verified]** BCC64X native build and execution of the adapted CLI
+ BCC64X native build and execution of the adapted CLI
 require operator acceptance before publishing a quantitative speedup.
 
 ### Benchmark execution visibility and workload profiles
@@ -283,7 +283,7 @@ for the original workload. Profiles are distinct experimental workloads:
 do not compare durations between them. Softpipe's GPU timer queries are
 disabled in this framework; wall durations remain actual synchronized
 renderpass measurements. Results.csv and comparison.csv record the profile.
-Both new profiles require native validation [not verified].
+Both new profiles require native validation .
 
 ### First verified Google Benchmark quick run — 2026-11-28
 
@@ -316,7 +316,7 @@ Run quick hardware at three trials and full hardware at one trial:
 
 Do not compare quick synchronized wall-time measurements with earlier
 640x360 GPU-timer durations. Quick results are operator-verified; the new
-selection filter and future full-profile results remain [not verified].
+selection filter and future full-profile results remain .
 
 ### Repeated Quick measurements and first Full hardware run (2026-11-28)
 
@@ -412,7 +412,7 @@ An optional DirectX Prism CLI inventory supports the
 Each runs in an independently bounded process and reports device extensions,
 features, limits, formats and precise Vulkan API checkpoints. Missing
 features do not block the BuildEngine. The capability subset is not a
-complete Zink requirements profile; native results remain [not verified].
+complete Zink requirements profile; native results remain .
 
 ### Softpipe interactive responsiveness versus benchmark throughput
 
@@ -430,7 +430,7 @@ benchmark remains untouched; the interactive preview is a different
 workload and cannot be compared directly with the reference benchmark
 numbers.
 
-**[not verified]** Real BCC64X compilation, first-frame image visibility,
+ Real BCC64X compilation, first-frame image visibility,
 native SDL/WGL context sharing and UI responsiveness remain subject to a
 visual workstation acceptance test.
 
@@ -450,7 +450,7 @@ application. They do not, by themselves, establish statistical significance
 between hardware APIs, because thermal and power-state drift and sequential
 backend run ordering remain possible confounders.
 
-**[not verified]** The new CSV exports are committed but await a BCC64X
+ The new CSV exports are committed but await a BCC64X
 trial and inspection of the generated evidence files.
 
 DXC Shader Foundry now shares DirectX Prism's **interactive-only**
