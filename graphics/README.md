@@ -11,7 +11,7 @@ These applications are **independent**, not wrappers around DirectX Prism,
 Mesa OpenGL or an installed Windows Kits toolchain. The WinRT ABI program uses genuine native Windows common controls, but
 does not claim to be a generated C++/WinRT projection client. The native D3D12 project uses the managed DXC COM compiler API,
 not the dxc.exe CLI loader or an unmanaged external compiler.
-Both remain **[not verified]** until first BCC64X/Windows execution.
+Both remain  until first BCC64X/Windows execution.
 
 
 This directory groups twelve independent **interactive Windows C++23/BCC64X applications**, each with readable controls, animated scenarios, a headless correctness test and optional independent presentation artifacts.
@@ -25,7 +25,7 @@ The integration milestone enables a second experimental journey. These are new, 
 | [DirectX Prism](directx-prism/Description.md) | A luminous 3D torus ray marcher, spectral fields and adjustable camera | Real DirectXMath 3.21 SIMD matrix/inverse checks and interactive camera math | Native Mesa OpenGL 3.3 FBO, actual renderer string, nonblocking GPU timer and a `--benchmark-gl` path |
 | [DXC Shader Foundry](dxc-shader-foundry/Description.md) | An animated shader vault with native compiler diagnostics | Actual managed `IDxcCompiler3` HLSL to DXIL 6.0 compile and byte-size test | Independent original GLSL 3.3 scene, explicitly **not** falsely labelled DXIL execution |
 
-**Run both on an interactive Windows desktop.** Headless numerical/compiler CTests do not require a graphics desktop. `F1` About and `F11` fullscreen use the existing OpenGLShowcase. Native GPU capability and actual frame timing must be demonstrated, not inferred from a successful library build. DirectX Prism is operator-verified on Intel UHD and NVIDIA RTX 4000 Ada over Mesa D3D12, including 30-frame GPU verification and native GPU benchmarks. DXC Shader Foundry's new backend UI remains [not verified].
+**Run both on an interactive Windows desktop.** Headless numerical/compiler CTests do not require a graphics desktop. `F1` About and `F11` fullscreen use the existing OpenGLShowcase. Native GPU capability and actual frame timing must be demonstrated, not inferred from a successful library build. DirectX Prism is operator-verified on Intel UHD and NVIDIA RTX 4000 Ada over Mesa D3D12, including 30-frame GPU verification and native GPU benchmarks. DXC Shader Foundry's new backend UI remains .
 
 [Measured acceleration protocol](GPU_ACCELERATION.md) · [Microsoft integration retrospective](/news/2026-11-28/)
 
@@ -77,7 +77,7 @@ Other exhibits use iterated nonlinear maps, signal synthesis, computer vision or
 
 Each application builds independently with CMake/Ninja, uses installed BuildEngine DLLs, and provides one-line build commands in its own `build.md`. The graphic is part of the native application, **not** a browser rendering of pre-generated SVGs. The central server can additionally display independently generated SVGs when available.
 
-**[not verified]** The revised interactive GUI code requires native Windows BCC64X compilation and a visual desktop verification. Existing library smoke tests remain unchanged.
+ The revised interactive GUI code requires native Windows BCC64X compilation and a visual desktop verification. Existing library smoke tests remain unchanged.
 
 ## Backend selection across OpenGL showcases — 28 November 2026
 
@@ -93,14 +93,14 @@ Seven OpenGL applications have now been updated to present native backend select
 | [OpenMP Galaxy](../openmp-galaxy/Description.md) | Win32 comboboxes on SDL2 | Deferred star draw GPU pass; CPU simulation benchmarks remain separate |
 | [GeoSpatial Terrain](../geospatial-skia/Description.md) | Win32 comboboxes on SDL2 | Deferred terrain draw GPU pass |
 
-The separate GeoSpatial Skia/GDI window does not use OpenGL. [VTK Visualization](../vtk-visualization/Description.md) deliberately uses system OpenGL and requires its own staged Mesa/VTK ABI and renderer compatibility proof before a real backend switch could be offered. The updated managed Mesa package contract requests Softpipe, D3D12 and Zink with a pinned Vulkan Loader; the native Zink build and Vulkan GPU benchmark remain **[not verified]**.
+The separate GeoSpatial Skia/GDI window does not use OpenGL. [VTK Visualization](../vtk-visualization/Description.md) deliberately uses system OpenGL and requires its own staged Mesa/VTK ABI and renderer compatibility proof before a real backend switch could be offered. The updated managed Mesa package contract requests Softpipe, D3D12 and Zink with a pinned Vulkan Loader; the native Zink build and Vulkan GPU benchmark remain .
 
 The verified DirectX Prism median GPU-pass durations were Intel UHD 5.062 ms (105 samples) and NVIDIA RTX 4000 Ada 0.157 ms (210 samples), a 32.24× ratio for this shader workload. These figures must not be recycled as other projects' benchmark results.
 
 
 ### Latest GPU caption and backend contracts
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are . Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
 
 ## Current Vulkan/Zink benchmark milestone (2026-11-28)
 
@@ -112,7 +112,7 @@ Vulkan adapter selection is automatic; DXGI device-name overrides remain D3D12
 specific. Historical D3D12 benchmarks do not establish Vulkan performance.
 See GPU_ACCELERATION.md and directx-prism/build.md.
 
-**[not verified]** Native BCC64X Vulkan/Zink GPU evidence is still outstanding.
+ Native BCC64X Vulkan/Zink GPU evidence is still outstanding.
 
 
 ### DirectX Prism GPU-test visibility
@@ -122,7 +122,7 @@ share the same source and dependency closure. Use directx-prism-cli.exe for
 headless checks, Vulkan ICD inventory and Zink/Direct3D 12/Softpipe GPU
 benchmarks; directx-prism.exe is retained for interactive windows. The
 console target waits in cmd.exe and reports an exit code while the diagnostic
-log now records every SDL/WGL startup phase. Native execution [not verified].
+log now records every SDL/WGL startup phase. Native execution .
 
 ## Next desktop acceptance: interactive Softpipe and measured evidence
 
@@ -130,7 +130,7 @@ DirectX Prism and DXC Shader Foundry now use a oneTBB-scheduled, secondary
 shared OpenGL context for the **interactive** Softpipe 160 x 90 ray-marched
 preview. The UI presents a preparation panel before the first software
 frame completes. GPU and compiler verification paths continue unchanged.
-The new worker/context integration is **[not verified]** until an operator
+The new worker/context integration is  until an operator
 has compiled and visually accepted both applications on BCC64X.
 
 The DirectX Prism suite additionally exports per-iteration wall-time and

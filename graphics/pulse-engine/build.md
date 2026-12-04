@@ -30,4 +30,4 @@ cmake --install ../build/Test/pulse-engine/Release/cmake
 ..\build\Test\pulse-engine\Release\pulse-engine.exe --verify
 ```
 
-The verification mode works without a sound card. The interactive playback option explicitly opens the operating system's default audio device. Match Debug and Release packages and caches; do not mix CRT and DLL variants. **[not verified]** Windows BCC64X build and device acceptance are pending.
+The verification mode works without a sound card. The interactive playback option explicitly opens the operating system's default audio device. Match Debug and Release packages and caches; do not mix CRT and DLL variants.  Windows BCC64X build and device acceptance are pending.

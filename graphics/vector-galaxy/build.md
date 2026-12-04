@@ -32,4 +32,4 @@ cmake --install ../build/Test/vector-galaxy/Release/cmake
 
 For Debug builds use an independent directory, `-DCMAKE_BUILD_TYPE=Debug`, and `-DBUILDENGINE_CONFIGURATION=Debug` and do not mix binary variants.
 
-**[not verified]** Native BCC64X build and desktop run are pending.
+ Native BCC64X build and desktop run are pending.

@@ -36,7 +36,7 @@ cmake --install ../build/Test/tensor-nebula/Release/cmake
 ..\build\Test\tensor-nebula\Release\tensor-nebula.exe
 ```
 Use separate Debug paths and matching packages. No alternate compiler or package probing.
-**[not verified]** Pending BCC64X native execution.
+ Pending BCC64X native execution.
 
 ## Managed OpenGL / GLEW / official ImGui backend
 
@@ -110,7 +110,7 @@ Launch the Debug observatory:
 
 The real screenshot button captures the current offscreen OpenGL framebuffer as tensor-nebula-capture.bmp. It does not render synthetic image evidence. F1 shows About and F11 toggles fullscreen through the shared OpenGLShowcase adapter.
 
-**[not verified]** No native BCC64X build or OpenGL desktop acceptance has been executed as part of this update.
+ No native BCC64X build or OpenGL desktop acceptance has been executed as part of this update.
 
 
 ## Managed Mesa renderer selection (experimental)
@@ -149,7 +149,7 @@ The executable loads the managed Mesa WGL library. Gallium backend choices are a
 
 The Mesa 26.2.1 XML integration currently attempts `softpipe,d3d12`; Zink remains a separately staged integration blocked by Vulkan Loader/Detours and native build evidence. The application offers it for explicit diagnostics, **not** as a working verified feature.
 
-**[not verified]** D3D12 compilation, Windows native adapter selection, physical GPU execution, and Zink are not yet verified with BCC64X.
+ D3D12 compilation, Windows native adapter selection, physical GPU execution, and Zink are not yet verified with BCC64X.
 
 ## Interactive Softpipe worker regression (28 November 2026)
 
@@ -191,5 +191,5 @@ must advance with completed GL samples. The BMP capture must contain the
 actual visible scientific field. F1, F11 and backend restart must work.
 Closing the application must drain the worker without deadlocking.
 
-**[not verified]** New native BCC64X build, cross-context rendering,
+ New native BCC64X build, cross-context rendering,
 actual image and UI latency are still awaiting desktop acceptance.

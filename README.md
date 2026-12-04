@@ -6,12 +6,12 @@ Two new independent Windows C++23/BCC64X showcase projects were added:
 exercises real WinRT activation and introspection; the latter renders
 a native D3D12 gaming scene with managed DXC-compiled shaders.
 They have dedicated CMake, build guides, SBOM scope, license and
-showcase manifests. **[not verified]** No native build, GPU result,
+showcase manifests.  No native build, GPU result,
 actual screenshot or benchmark pass is asserted.
 
 ## 22 November 2026: three native science observatories
 
-The new showcase wave consists of independent C++23/BCC64X projects. Each application has a real installed-library API path, a headless `--verify` acceptance route, its own CMake build, source manifest, full mathematical description and two original SVG concepts. **[not verified]** Native showcase builds and screenshots are pending; the library FSM 141/141 result does not establish interactive showcase acceptance.
+The new showcase wave consists of independent C++23/BCC64X projects. Each application has a real installed-library API path, a headless `--verify` acceptance route, its own CMake build, source manifest, full mathematical description and two original SVG concepts.  Native showcase builds and screenshots are pending; the library FSM 141/141 result does not establish interactive showcase acceptance.
 
 | Showcase | Native libraries demonstrated | Independent acceptance |
 
@@ -23,7 +23,7 @@ The new showcase wave consists of independent C++23/BCC64X projects. Each applic
 
 | [Acoustic Orbitarium](graphics/acoustic-orbitarium/) | OpenAL Soft 1.25.2, SDL2/ImGui | device-free OpenAL API; actual audio device only by explicit GUI request |
 
-Tensor Nebula now renders an actual CPU-computed 512 x 288 through 1024 x 576 xtensor field through an OpenGL R32F texture, continuous GLSL color, contour and relief shading, plus a depth-tested 3D wave landscape. It uses the existing `OpenGLShowcase.h` F1/F11 handler and the exact managed Mesa/GLEW/official ImGui backend DLL. CPU `--verify` is headless; OpenGL `--verify-gl` and its CTest are optional. See its MathJax/Mermaid [scientific description](graphics/tensor-nebula/Description.md) and individually copyable one-line [build instructions](graphics/tensor-nebula/build.md). Native testing remains **[not verified]**.
+Tensor Nebula now renders an actual CPU-computed 512 x 288 through 1024 x 576 xtensor field through an OpenGL R32F texture, continuous GLSL color, contour and relief shading, plus a depth-tested 3D wave landscape. It uses the existing `OpenGLShowcase.h` F1/F11 handler and the exact managed Mesa/GLEW/official ImGui backend DLL. CPU `--verify` is headless; OpenGL `--verify-gl` and its CTest are optional. See its MathJax/Mermaid [scientific description](graphics/tensor-nebula/Description.md) and individually copyable one-line [build instructions](graphics/tensor-nebula/build.md). Native testing remains .
 
 Each project follows the shared `bootstrap/BuildEngineInit.cmake` and `cmake/BuildEngineTests.cmake` contract. The projects do not use MSVC, system dependency fallback or borrowed SDK trees. F1/About and F11/fullscreen use the existing `NativeShowcase` adapter.
 
@@ -215,7 +215,7 @@ Release/Debug package artifacts exist, and that the BuildEngine rendering
 stack has been rebuilt and installed. Do **not** silently use another VTK,
 oneTBB, OpenMP, or OpenGL installation from the workstation.
 
-**[not verified]** The expanded native BCC64X rendering build, actual GPU
+ The expanded native BCC64X rendering build, actual GPU
 screenshots, and reported performance measurements have not yet been
 validated against a completed Windows test run. Declared CTest cases are
 not proof of a successful native execution.
@@ -249,7 +249,7 @@ ctest --test-dir ../build/Test/neon-physics-arena/Release/cmake --output-on-fail
 cmake --install ../build/Test/neon-physics-arena/Release/cmake
 ```
 
-**[not verified]** Native Windows/BCC64X compilation, the physical simulation,
+ Native Windows/BCC64X compilation, the physical simulation,
 rendering and all CTest results are pending first host execution. See the
 [full build and run instructions](neon-physics-arena/build.md).
 
@@ -325,6 +325,6 @@ SQL Server and PostgreSQL require running database services and a dedicated
 
 ## Native graphics presentation showcases (November 2026)
 
-The [graphics group](graphics/README.md) now includes three independent BCC64X C++23 demonstrations: [ImGui Neon Constellation](graphics/imgui-neon-lab/Description.md), [ImPlot Signal Theater](graphics/implot-signal-theater/Description.md) and [Matplot++ Chaos Atlas](graphics/matplot-chaos-atlas/Description.md). Each project includes a `build.md` with configure, compile, CTest, install and presentation commands, plus a license and a declared CycloneDX 1.6 SBOM. These standalone tests generate offline SVG presentations. **[not verified]** A successful native Windows execution and visual review are pending.
+The [graphics group](graphics/README.md) now includes three independent BCC64X C++23 demonstrations: [ImGui Neon Constellation](graphics/imgui-neon-lab/Description.md), [ImPlot Signal Theater](graphics/implot-signal-theater/Description.md) and [Matplot++ Chaos Atlas](graphics/matplot-chaos-atlas/Description.md). Each project includes a `build.md` with configure, compile, CTest, install and presentation commands, plus a license and a declared CycloneDX 1.6 SBOM. These standalone tests generate offline SVG presentations.  A successful native Windows execution and visual review are pending.
 
 The legacy `tests/pdf-image-extraction` duplicate was retired in favor of the existing root-level `pdf-image-extraction` project. Its old generated Ninja and executable artifacts must not be tracked.

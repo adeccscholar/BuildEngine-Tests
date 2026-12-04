@@ -6,4 +6,4 @@
 | Dear ImGui 1.93.0 | Native waveform visualization and controls |
 | SDL2 (active) | Native window, events and rendering |
 
-This is a declared dependency inventory, not an independently verified generated binary SBOM. **[not verified]** BuildEngine CTest and installed runtime closure are pending.
+This is a declared dependency inventory, not an independently verified generated binary SBOM.  BuildEngine CTest and installed runtime closure are pending.

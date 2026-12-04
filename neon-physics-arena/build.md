@@ -74,7 +74,7 @@ Expected CMake packages:
 `install/packages/sdl3/3.4.20/lib/cmake/SDL3/SDL3Config.cmake` and
 `install/packages/box2d/3.2.0/lib/cmake/box2d/box2dConfig.cmake`, with exact variant DLL and import paths.
 
-**[not verified]** Native test results are not claimed until the Windows host completes this workflow.
+ Native test results are not claimed until the Windows host completes this workflow.
 
 ## Applications and operator instructions
 
@@ -102,4 +102,4 @@ ctest --test-dir ../build/Test/neon-physics-arena/Release/cmake -R NeonPhysicsDi
 ..\build\Test\neon-physics-arena\Release\neon-physics-duel.exe
 ```
 
-Expected managed Jolt installation: `install/packages/jolt-physics/5.7.0`, matching the selected Release/Debug variant, with `libJolt*.dll`, import libraries and public headers. **[not verified]** The new dual-engine executable needs a fresh native build and CTest run.
+Expected managed Jolt installation: `install/packages/jolt-physics/5.7.0`, matching the selected Release/Debug variant, with `libJolt*.dll`, import libraries and public headers.  The new dual-engine executable needs a fresh native build and CTest run.

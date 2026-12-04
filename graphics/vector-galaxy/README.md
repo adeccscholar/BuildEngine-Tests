@@ -17,4 +17,4 @@ cmake --install ../build/Test/vector-galaxy/Release/cmake
 
 The headless `--verify` target checks that hnswlib returns the requested 21 distinct indexed points and libigl returns finite mesh normals for all 851 vertices. The interactive GUI is not required for CTest.
 
-**[not verified]** Native compilation, graphical rendering, performance, and installed executable execution have not yet been verified on the Windows BCC64X host.
+ Native compilation, graphical rendering, performance, and installed executable execution have not yet been verified on the Windows BCC64X host.
