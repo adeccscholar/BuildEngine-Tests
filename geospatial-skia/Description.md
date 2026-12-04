@@ -222,7 +222,7 @@ The shader uses indexed triangles from the existing 256 × 192 field,
 so neither the Gaussian smoother nor its oneTBB/OpenMP scheduling
 is changed.
 
-**[not verified]** Native BCC64X compilation, GLSL compilation on
+ Native BCC64X compilation, GLSL compilation on
 each Mesa backend, rendering screenshots, and GPU timings require
 execution on the Windows development machine. This documentation
 does not claim the concept illustration was reproduced pixel-for-pixel.
@@ -252,7 +252,7 @@ density values displayed in the sidebar are computed from the
 immutable density mesh; the sample count is taken from the actual
 input-coordinate buffer.
 
-**[not verified]** The updated project requires native BCC64X
+ The updated project requires native BCC64X
 compilation, GLSL 3.30 shader checks and screenshots on the
 development workstation before visual acceptance. The earlier
 concept render remains a design target, not evidence of achieved
@@ -362,7 +362,7 @@ data, serial/parallel load and raster
 results. Neither is a replacement for
 an actual native GPU image.
 
-**[not verified]** The new 3D UI,
+ The new 3D UI,
 Shaders, async test and native BCC64X
 compile have not been run on the
 operator's Windows workstation.

@@ -35,4 +35,4 @@ The common SDL2 / ImGui OpenGL3 adapter renders projected geometry; this is a pa
 
 The headless doctest checks validate planar topology, Voronoi dual existence, squared distance, closed 3D convex hull topology, surface measures, real tetrahedral OBJ import and the architectural mesh. The CTest path does not create an OpenGL context.
 
-**[not verified]** Native BCC64X compilation, actual renderer behavior, visual acceptance and CTest execution are pending.
+ Native BCC64X compilation, actual renderer behavior, visual acceptance and CTest execution are pending.

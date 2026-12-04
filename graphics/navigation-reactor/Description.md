@@ -168,7 +168,7 @@ navigation mesh. The floating-point terrain model and
 slope/obstacle equations below describe **those same vertex
 coordinates**, not a decorative substitute.
 
-**[not verified]** Native BCC64X compilation and interactive
+ Native BCC64X compilation and interactive
 acceptance of the hamburger menu, viewport-only mouse behavior,
 hardware 150/200% render targets, the Softpipe context handoff
 and per-backend response times remain pending. The existing
@@ -286,7 +286,7 @@ without blocking the navigation controls, and the
 window title must display the rolling mean of at most
 64 completed OpenGL timer-query results.
 
-**[not verified]** The new oneTBB CPU worker and shared-context
+ The new oneTBB CPU worker and shared-context
 Softpipe renderer have not yet passed a native BCC64X desktop
 build or visual acceptance. WGL sharing, GPU resource lifetime
 and responsiveness must be checked on a real Windows session.
@@ -297,7 +297,7 @@ This is perspective 3D rendering through the existing native ImGui/SDL2 geometry
 
 ## Verification
 
-`navigation-reactor.exe --verify` checks the original Recast slope response, triangle count and rasterization, plus a complete Detour path on a deterministic terrain. It does not inspect pixels or mouse behaviour. Windows BCC64X compilation, screenshot/visual acceptance and real runtime execution are **[not verified]** until performed on the host.
+`navigation-reactor.exe --verify` checks the original Recast slope response, triangle count and rasterization, plus a complete Detour path on a deterministic terrain. It does not inspect pixels or mouse behaviour. Windows BCC64X compilation, screenshot/visual acceptance and real runtime execution are  until performed on the host.
 
 ## Dependency decisions
 
@@ -315,7 +315,7 @@ The GPU renderer uses a dedicated FBO with depth attachment, GPU vertex buffers 
 
 Detour `findStraightPath` returns a small set of funnel corners that form an efficient navigation corridor; these are not a dense terrain-following polyline. Drawing them as long, straight 3D segments can create visually floating chords through mountainous relief. Navigation Reactor samples each Detour segment at half the Recast heightfield cell size and calls `dtNavMeshQuery::closestPointOnPoly` for **each polygon reference in the actual path corridor**, selecting the nearest acceptable projected surface point. It does not call `findNearestPoly` for this surface reconstruction. Points that cannot be mapped within the horizontal clearance threshold cause an **incomplete route**, never a fabricated visual path. The same surface samples drive the GPU path and animated agent, as well as the raster view.
 
-The headless `--verify` mode checks dense route samples, bounded horizontal step distances, native Detour detail triangles, corridor membership and the oneTBB coalescing request worker. These checks do not establish graphics correctness, collision avoidance by a moving agent, or a particular GPU frame rate. **[not verified]** until native BCC64X execution.
+The headless `--verify` mode checks dense route samples, bounded horizontal step distances, native Detour detail triangles, corridor membership and the oneTBB coalescing request worker. These checks do not establish graphics correctness, collision avoidance by a moving agent, or a particular GPU frame rate.  until native BCC64X execution.
 
 ## Native Detour mesh and corridor overlay (20 November 2026)
 
@@ -323,7 +323,7 @@ The showcase now exports triangles from the **actual Detour detail mesh** (`dtMe
 
 Surface samples are no longer projected to arbitrary nearby polygons: every sample is evaluated against the **returned path-corridor polygon references only**, using `dtNavMeshQuery::closestPointOnPoly`. If a point cannot be placed within the horizontal clearance, the route is incomplete. Route and moving agent use that same validated sequence. This establishes geometric corridor membership; more advanced agent-radius clearance and dynamic-obstacle avoidance are not claimed.
 
-The UI includes independent `NavMesh polygons` and `Detour corridor` checkboxes. Both `--verify` and `--verify-gl` include native detail triangle/corridor consistency evidence. GPU test requires a real SDL2/Mesa display context. **[not verified]** until native Windows BCC64X execution.
+The UI includes independent `NavMesh polygons` and `Detour corridor` checkboxes. Both `--verify` and `--verify-gl` include native detail triangle/corridor consistency evidence. GPU test requires a real SDL2/Mesa display context.  until native Windows BCC64X execution.
 
 ### Preview of the desktop application (concept)
 
@@ -338,9 +338,9 @@ The application uses the managed Dear ImGui backend selector in the collapsible 
 
 Mesa 26.2.1 requests `softpipe,d3d12,zink` and stages the managed Vulkan Loader 1.4.368. The separate DirectX Prism suite has verified D3D12 on Intel/NVIDIA and Zink on NVIDIA; its Intel Zink startup remains blocked. None of these results verifies this showcase's GPU output or measured timings. Explicit DXGI adapter selection applies only to D3D12; Zink uses the default Vulkan device.
 
-The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain **[not verified] on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
+The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain  on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
 
 
 ### Latest GPU caption and backend contracts
 
-The live caption is the rolling arithmetic mean of up to 64 completed GL draw operations. A backend change resets history by starting a new process. The interactive Softpipe implementation now uses a second shared SDL/WGL context scheduled through oneTBB and a double-buffered texture handoff. Native image visibility, responsiveness and backend-comparable benchmark measurements remain **[not verified]** until this showcase is tested on Windows.
+The live caption is the rolling arithmetic mean of up to 64 completed GL draw operations. A backend change resets history by starting a new process. The interactive Softpipe implementation now uses a second shared SDL/WGL context scheduled through oneTBB and a double-buffered texture handoff. Native image visibility, responsiveness and backend-comparable benchmark measurements remain  until this showcase is tested on Windows.

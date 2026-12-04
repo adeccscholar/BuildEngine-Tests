@@ -175,4 +175,4 @@ The optional viewer-only build and runtime details are documented in [build.md](
 
 **Evidence status:** Build definitions and declared dependencies have
 been reviewed. Native Windows BCC64X build, executable loading, pixel tests
-and interactive rendering remain **[not verified]**.
+and interactive rendering remain .

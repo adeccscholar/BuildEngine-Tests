@@ -272,7 +272,7 @@ result publication without a graphics desktop.
 See [Description.md](Description.md) for source-derived
 math and exact dependency responsibilities and
 [build.md](build.md) for one-line BCC64X commands
-and native UI acceptance. **[not verified]** The
+and native UI acceptance.  The
 new 3D viewer and CTest still require Windows
 BCC64X compilation and runtime verification.
 
@@ -291,5 +291,5 @@ The generated cinematic concept image is an artistic target, **not** a
 screenshot or an accepted native build. The application does not implement
 its fictitious geographic basemap, coordinate rulers, or scale bar. Native
 BCC64X compilation, Mesa D3D12/Zink/Softpipe shader acceptance, GPU timing
-and screenshot comparisons remain **[not verified]**.
+and screenshot comparisons remain .
 

@@ -24,4 +24,4 @@ Acceptance requires: an interactive slider and window resize remain responsive w
 
 ## Existing oneTBB use
 
-`TensorNebula/AsyncField.h` now uses a managed `oneapi::tbb::task_group` and bounded arena for numerical field calculation, replacing its prior `std::jthread`. This is the **CPU simulation split**, not the separate GL-context presentation pipeline described above. The latter remains **[not verified]** and must be implemented and tested separately before promising fluid Softpipe presentation.
+`TensorNebula/AsyncField.h` now uses a managed `oneapi::tbb::task_group` and bounded arena for numerical field calculation, replacing its prior `std::jthread`. This is the **CPU simulation split**, not the separate GL-context presentation pipeline described above. The latter remains  and must be implemented and tested separately before promising fluid Softpipe presentation.

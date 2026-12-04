@@ -61,7 +61,7 @@ The EAN/UPC test is a specific valid **EAN-13** sample; OpenCV does not promise 
 
 Run `--verify` to generate EAN-13 and QR pixels with ZXing/Zint and require OpenCV itself to decode the original expected content. Reported results use `SHOWCASE|CHECK` and `SHOWCASE|RESULT`. The test does not need camera access or an external sample file.
 
-**[not verified]** Native Windows BCC64X compilation and EAN/QR recognition success are pending.
+ Native Windows BCC64X compilation and EAN/QR recognition success are pending.
 
 ## Step-by-step image processing pipeline
 
@@ -83,7 +83,7 @@ Connected video frames are captured through native OpenCV `videoio`, optionally 
 
 The optional `--list-cameras` command enumerates registered devices in a textual diagnostic format, without opening any webcam. It is intentionally separate from the camera-independent `--verify` test, so a CI environment without a camera can still exercise the managed ZXing/Zint-to-OpenCV barcode pipeline. Discovery does not validate camera availability; real acquisition must be verified with a connected camera on Windows.
 
-**[not verified]** The native BCC64X build, DirectShow enumeration order for the user's six configured devices, capture availability, and live recognition quality require validation on the Windows host.
+ The native BCC64X build, DirectShow enumeration order for the user's six configured devices, capture availability, and live recognition quality require validation on the Windows host.
 
 ## Recognition latch: read once, track until removal
 
@@ -93,7 +93,7 @@ Recognition is **latched** during tracking: the detector is not called again on 
 
 The tracking model assumes the symbol retains approximately the same scale and perspective across adjacent frames. Major motion, blur, lighting shifts, occlusion or camera format changes can interrupt a template match. This is not a promise of full six-degree-of-freedom marker tracking. More advanced feature tracking can be substituted in the tracking component without changing the OpenCV decoding interface.
 
-The headless `--verify` now tests the latch with an actual ZXing-generated QR symbol: it must remain tracked through twelve identical camera-frame updates and re-arm only after several blank frames. This test does not require a connected camera and does not claim that live capture performance is verified. **[not verified]** until the local Windows BCC64X build and test execution pass.
+The headless `--verify` now tests the latch with an actual ZXing-generated QR symbol: it must remain tracked through twelve identical camera-frame updates and re-arm only after several blank frames. This test does not require a connected camera and does not claim that live capture performance is verified.  until the local Windows BCC64X build and test execution pass.
 
 ## Selectable barcode symbologies and ISBN recognition
 
@@ -105,7 +105,7 @@ Choosing a particular format restricts the ZXing decoder using `ReaderOptions::s
 
 The **Generate + Detect** fixture controls still create only EAN-13 and QR test images through the existing managed ZXing/Zint writer. The wider format combo box is a decoder selection, not an assertion that every readable format can also be generated. This distinction preserves the independent cross-library OpenCV tests while exposing the broader ZXing-C++ reading functionality.
 
-The headless integration test checks runtime format enumeration, QR decoding with an explicitly selected ZXing format, a real `978` EAN-13 test image, ISBN-13 check-digit validation and the ISBN-10 conversion `9780306406157` → `0306406152`. **[not verified]** until native BCC64X execution.
+The headless integration test checks runtime format enumeration, QR decoding with an explicitly selected ZXing format, a real `978` EAN-13 test image, ISBN-13 check-digit validation and the ISBN-10 conversion `9780306406157` → `0306406152`.  until native BCC64X execution.
 
 ## ISBN lookup: public catalog metadata and book cover
 
@@ -117,13 +117,13 @@ The lookup queries **Open Library's ISBN Books API** using `/api/books?bibkeys=I
 
 The concrete acceptance ISBN **978-3-6967-1009-5** normalizes to `9783696710095` and validates as a Bookland EAN/ISBN-13. Its derived ISBN-10 is `3696710091`. The official BoD publisher record independently confirms **Die Antwort klingt richtig**, by **Volker Hillmann**, published by **BoD – Books on Demand** on **26 August 2026**, 168 pages: https://buchshop.bod.de/die-antwort-klingt-richtig-volker-hillmann-9783696710095 . This publisher information is a manually verified external reference, **not** a claim that either Open Library or Google Books currently contains the same edition.
 
-The camera-independent `--verify` checks the exact ISBN-13 validation and ISBN-10 conversion without any remote dependency. For a genuine live REST integration check, run `--lookup-isbn 978-3-6967-1009-5`. It prints structured publisher-independent catalog evidence and cover availability and returns a nonzero exit code when neither public catalog reports an exact match. Network lookup success and cover availability remain **[not verified]** until tested on the Windows BCC64X host.
+The camera-independent `--verify` checks the exact ISBN-13 validation and ISBN-10 conversion without any remote dependency. For a genuine live REST integration check, run `--lookup-isbn 978-3-6967-1009-5`. It prints structured publisher-independent catalog evidence and cover availability and returns a nonzero exit code when neither public catalog reports an exact match. Network lookup success and cover availability remain  until tested on the Windows BCC64X host.
 
 ## Windows TLS trust and remote-catalog failure diagnostics (20 November 2026)
 
 In the first real ISBN lookup, Open Library timed out and Google Books rejected the TLS peer certificate. Neither condition establishes that the ISBN is absent. The managed curl 8.23.0 package is built against OpenSSL, so it must explicitly request the native Windows CA certificate store with `CURLOPT_SSL_OPTIONS = CURLSSLOPT_NATIVE_CA`. Strict `CURLOPT_SSL_VERIFYPEER=1` and `CURLOPT_SSL_VERIFYHOST=2` are retained. This is a legitimate curl/OpenSSL feature, not a certificate-check bypass. The certificate store must still contain a valid trust chain for each endpoint. An enterprise proxy with an untrusted interception certificate will continue to fail as intended.
 
-Each provider now records its own response outcome. Open Library uses a bounded 1.5-second connection timeout and a 3-second total deadline before the Google Books fallback is attempted. Errors differentiate network timeout, TLS certificate validation failure, HTTP response failure, and absence of an exact matching record. The UI and `--lookup-isbn` diagnostic print independent **Open Library** and **Google Books** statuses. A timeout or certificate failure is not rendered as "book not listed". The network path remains asynchronous in the interactive application. **[not verified]** until BCC64X Windows execution.
+Each provider now records its own response outcome. Open Library uses a bounded 1.5-second connection timeout and a 3-second total deadline before the Google Books fallback is attempted. Errors differentiate network timeout, TLS certificate validation failure, HTTP response failure, and absence of an exact matching record. The UI and `--lookup-isbn` diagnostic print independent **Open Library** and **Google Books** statuses. A timeout or certificate failure is not rendered as "book not listed". The network path remains asynchronous in the interactive application.  until BCC64X Windows execution.
 
 No CA bundle is downloaded, no TLS verification is disabled, and no provider metadata is fabricated when both catalogs are unavailable.
 
@@ -135,7 +135,7 @@ After an Open Library timeout, new requests skip that provider for 60 seconds ra
 
 The cache and throttling state are **per process**. Restarting the executable resets both; an API key, persistent library database or external cache service is not silently introduced. Rate limits imposed by a remote provider cannot be bypassed by code. A permanent quota restriction or denied unauthenticated access requires a supported provider access arrangement rather than faster repeated calls. Strict TLS verification and the existing managed libcurl/OpenSSL package boundaries remain in force.
 
-**[not verified]** Native BCC64X runtime behavior and live provider responses still require testing on the Windows host.
+ Native BCC64X runtime behavior and live provider responses still require testing on the Windows host.
 
 
 ## Optional retail product lookup

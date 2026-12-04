@@ -54,7 +54,7 @@ Optional audible output uses a real `ma_device` callback that reads from the sam
 
 `pulse-engine.exe --verify` generates real float samples without opening a device. It checks for finite amplitude, nonzero audio and distinct waveform shapes. Audible quality and Windows device latency require a separate desktop and audio verification.
 
-**[not verified]** Native BCC64X build, audio output, desktop rendering and first CTest results remain pending.
+ Native BCC64X build, audio output, desktop rendering and first CTest results remain pending.
 
 ### Preview of the desktop application (concept)
 

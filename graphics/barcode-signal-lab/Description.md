@@ -56,7 +56,7 @@ The twelve selectable formats represent explicit tested use cases, not a promise
 
 The `--verify` CTest runs all twelve format round-trips and checks the Zint DLL capability, image dimensions and successful returned payloads. It prints `SHOWCASE|CHECK` and `SHOWCASE|RESULT` evidence. Invalid payloads are reported instead of silently generating another barcode.
 
-**[not verified]** The modified reader/writer DLL, native barcode laboratory compilation, screenshot and full multi-format CTest still require Windows BCC64X execution.
+ The modified reader/writer DLL, native barcode laboratory compilation, screenshot and full multi-format CTest still require Windows BCC64X execution.
 
 ## Writer backend and executable identity
 
@@ -68,7 +68,7 @@ If a running application still reports "no write backend" or mentions independen
 
 The editable content field is presented with a dedicated heading and a wide text box. Press Enter or **ENCODE + SCAN** to generate a barcode and immediately decode it. The view displays the exact last successfully encoded payload, returned decoded texts and PASS/FAIL status *above* the barcode; editing input alone never changes the claimed encoded value. Generation errors clear the previous result. The visualization is limited to a 480 by 300 pixel panel (or narrower as available) rather than the previous 1080 by 440 panel, keeping the input and readback on screen for QR Code as well as linear symbols. The symbol itself is scaled proportionally.
 
-**[not verified]** Native visual placement and the 12-format Windows test still require a local BCC64X run.
+ Native visual placement and the 12-format Windows test still require a local BCC64X run.
 
 ### Preview of the desktop application (concept)
 

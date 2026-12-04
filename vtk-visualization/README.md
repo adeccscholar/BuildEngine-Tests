@@ -98,7 +98,7 @@ The VTK package now consumes managed `jsoncpp@1.9.6`, `verdict@1.4.5`, `scn@4.0.
 
 The underlying VTK modules include `FiltersGeneral`, `FiltersFlowPaths`, `FiltersModeling`, `InteractionWidgets` and `RenderingContext2D`. The headless `--verify` validates analytical reference geometry; `--verify-scenes` validates actual FlyingEdges and StreamTracer output across the four mathematical scenes. `--screenshot` requires a functioning OpenGL context, and `--diagnose-gl` reports the actual graphics driver.
 
-**Validation boundary (30 November 2026):** VTK itself has compiled and published in Debug and Release after the externalization fixes. The last inspected installed-package smoke run failed on missing external CMake targets, which have since been declared in all four smoke contracts. Full smoke acceptance, revised showcase staging and graphics execution remain **[not verified]**.
+**Validation boundary (30 November 2026):** VTK itself has compiled and published in Debug and Release after the externalization fixes. The last inspected installed-package smoke run failed on missing external CMake targets, which have since been declared in all four smoke contracts. Full smoke acceptance, revised showcase staging and graphics execution remain .
 
 ## Win32 fullscreen fix (29 November 2026)
 
@@ -129,7 +129,7 @@ initial normal window uses 88% of the primary monitor work
 area, capped at 1800x980, so the title and taskbar remain
 accessible on smaller laptops.
 
-**[not verified]** BCC64X compilation and true Win32 interaction
+ BCC64X compilation and true Win32 interaction
 on the development workstation still require native execution.
 Full-window rendering can remain temporarily synchronous and
 expensive on software OpenGL; this fix does not claim to have

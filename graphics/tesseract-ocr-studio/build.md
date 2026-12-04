@@ -96,7 +96,7 @@ Reconfigure after changing an active library version, a package's CMake export, 
 
 If the runtime closure rejects a DLL, investigate the original installed managed package root and its declared transitive dependencies. If CTest fails, preserve the exact `SHOWCASE|CHECK` diagnostics and native stack/compiler messages rather than masking detection failures with a different decoder or model.
 
-**Validation status: [not verified].** The CMake commands follow the existing BuildEngine test layout and project configurations, but native BCC64X compilation, CTest execution and interactive behavior must be verified on the Windows host.
+**Validation status: .** The CMake commands follow the existing BuildEngine test layout and project configurations, but native BCC64X compilation, CTest execution and interactive behavior must be verified on the Windows host.
 
 ## 8. Camera selection, live image and frozen OCR capture
 
@@ -148,7 +148,7 @@ Launch the interactive application:
 ..\build\Test\tesseract-ocr-studio\Release\tesseract-ocr-studio.exe
 ```
 
-**[not verified]** BCC64X compilation and the live camera controls require execution on the actual Windows machine. The earlier OCR fixture-word-spacing correction also still requires CTest confirmation.
+ BCC64X compilation and the live camera controls require execution on the actual Windows machine. The earlier OCR fixture-word-spacing correction also still requires CTest confirmation.
 
 ## 9. Recognize a complete camera document or multiple paragraphs
 
@@ -190,7 +190,7 @@ Launch the interactive studio:
 ..\build\Test\tesseract-ocr-studio\Release\tesseract-ocr-studio.exe
 ```
 
-**[not verified]** The installed native German language model and camera-page OCR behavior require BCC64X Windows execution. A blank OCR result must remain a failing user-visible recognition outcome, not be rewritten to an expected phrase.
+ The installed native German language model and camera-page OCR behavior require BCC64X Windows execution. A blank OCR result must remain a failing user-visible recognition outcome, not be rewritten to an expected phrase.
 
 ## 10. Flatten a curved photographed book page
 
@@ -198,4 +198,4 @@ In camera mode, select the desired document quadrilateral or manual text rectang
 
 The existing **RECOGNIZE FRAME**, **SCAN SELECTION** and frozen capture workflow remain unchanged. The new `--verify` step also performs a deterministic, camera-independent OpenCV geometry check, requiring an observed synthetic 25-pixel (or greater) bow to become no more than 4 pixels.
 
-**[not verified]** The synthetic geometry regression and real printed-page improvements await native BCC64X test execution. This manually guided curve model cannot automatically infer the physical surface of an arbitrary open book.
+ The synthetic geometry regression and real printed-page improvements await native BCC64X test execution. This manually guided curve model cannot automatically infer the physical surface of an arbitrary open book.

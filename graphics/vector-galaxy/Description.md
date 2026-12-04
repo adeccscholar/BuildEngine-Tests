@@ -64,4 +64,4 @@ The application is based on the existing installed SDL2 + Dear ImGui renderer. I
 
 ## Verification
 
-Run `vector-galaxy.exe --verify` or the `VectorGalaxyAlgorithm` CTest to check index return cardinality and finite mesh normals. The GUI is a separate, interactive native Windows application. **[not verified]** Native BCC64X compilation and visual acceptance remain pending.
+Run `vector-galaxy.exe --verify` or the `VectorGalaxyAlgorithm` CTest to check index return cardinality and finite mesh normals. The GUI is a separate, interactive native Windows application.  Native BCC64X compilation and visual acceptance remain pending.
