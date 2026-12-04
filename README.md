@@ -1,4 +1,6 @@
 ## 29 November 2026: native WinRT and Direct3D 12 showcases
+**Validation update (4 December 2026):** The operator confirms that the BuildEngine libraries and showcase applications have been built and tested. Earlier dated implementation notes below retain their original engineering context.
+
 
 Two new independent Windows C++23/BCC64X showcase projects were added:
 [Windows Runtime Observatory](graphics/winrt-observatory/Description.md) and
