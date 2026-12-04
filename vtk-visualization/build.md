@@ -1,6 +1,6 @@
 # VTK Scientific Theater | Build and acceptance (30 November 2026)
 
-The showcase consumes **the installed BuildEngine VTK 9.7.2 package**, never an ad-hoc VTK build or Windows SDK replacement. The current producer was rebuilt in both Debug and Release with the seven external third-party modules enabled. Its four installed-package smoke tests failed at CMake target resolution in the last inspected run; the corresponding CMake package paths were subsequently added to all four smoke configurations. **A green consumer-smoke run and an end-to-end showcase runtime remain [not verified].**
+The showcase consumes **the installed BuildEngine VTK 9.7.2 package**, never an ad-hoc VTK build or Windows SDK replacement. The current producer was rebuilt in both Debug and Release with the seven external third-party modules enabled. Its four installed-package smoke tests failed at CMake target resolution in the last inspected run; the corresponding CMake package paths were subsequently added to all four smoke configurations. **A green consumer-smoke run and an end-to-end showcase runtime remain .**
 
 ## Package and runtime architecture
 
@@ -88,7 +88,7 @@ Compare with the Zink/Vulkan path (automatic Vulkan adapter selection):
 ..\build\Test\vtk-visualization\Release-Mesa\vtk-visualization.exe --diagnose-gl --backend TBB --gl-driver zink --gl-adapter auto
 ```
 
-**[not verified]** A successful VTK render context, actual NVIDIA/Intel selection and frame rates must be confirmed on the native desktop. The diagnostic rejects a System32 OpenGL fallback, but it cannot guarantee that the requested GPU is the one selected by the driver.
+ A successful VTK render context, actual NVIDIA/Intel selection and frame rates must be confirmed on the native desktop. The diagnostic rejects a System32 OpenGL fallback, but it cannot guarantee that the requested GPU is the one selected by the driver.
 
 ## Release: system OpenGL baseline (comparison, not primary acceleration)
 

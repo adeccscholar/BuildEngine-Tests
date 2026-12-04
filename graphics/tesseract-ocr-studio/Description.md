@@ -57,7 +57,7 @@ The model path comes from the exact installed active Tesseract package. A missin
 
 `--verify` renders `OCR TEST 4711`, preprocesses it using OpenCV, transfers pixels through Leptonica, and requires Tesseract to recognize the exact string and return a valid confidence. A failing OCR result is an explicit failing test, never reported as success.
 
-**[not verified]** Native Windows BCC64X compilation and exact OCR output are pending.
+ Native Windows BCC64X compilation and exact OCR output are pending.
 
 ## Processing and recognition stages
 
@@ -79,7 +79,7 @@ Live frames are acquired through the installed **OpenCV 5.1 `videoio`** componen
 
 For diagnostic purposes, `--list-cameras` prints the registered DirectShow device indices, friendly names and paths without opening any capture device. The original `--verify` is still **camera-independent** and asserts actual recognized text, confidence and measurable spacing in the synthetic source image. The webcam feature does not reduce that verification coverage.
 
-**[not verified]** The live DirectShow source, GUI rendering and Windows device order have not yet been executed on the BCC64X host.
+ The live DirectShow source, GUI rendering and Windows device order have not yet been executed on the BCC64X host.
 
 ## Multiparagraph document capture, geometry and language selection (20 November 2026)
 
@@ -93,7 +93,7 @@ The old 120-pixel-high grayscale debug strips, formerly rendered from a reduced 
 
 **Language is not a presentation setting**: OCR needs matching traineddata. The UI now offers English `eng`, German `deu` and mixed `deu+eng`. All models are loaded exclusively from the active managed Tesseract `share/tessdata` directory. If the German file has not yet been installed, the UI displays that limitation and selecting it produces a clear error; the application never downloads a model at runtime. The BuildEngine-Admin Tesseract 5.5.4 producer now declares the official German fast model from the same pinned `tessdata_fast` revision as its existing English model. This package must be rebuilt and reinstalled before German OCR becomes available.
 
-The camera-independent `--verify` continues to require exact text output and now also tests manual ROI dimensions and native OpenCV quadrilateral extraction. The headless test does not claim any specific German camera text is recognized without checking it. **[not verified]** New C++ sources, page detection, model provisioning and GUI require native Windows BCC64X tests.
+The camera-independent `--verify` continues to require exact text output and now also tests manual ROI dimensions and native OpenCV quadrilateral extraction. The headless test does not claim any specific German camera text is recognized without checking it.  New C++ sources, page detection, model provisioning and GUI require native Windows BCC64X tests.
 
 ## Curved book-page dewarping with native OpenCV remap (21 November 2026)
 

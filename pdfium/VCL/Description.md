@@ -37,4 +37,4 @@ This independent RAD Studio 13 / Win64x C++23 consumer exercises **PDFium 2025.1
 
 **Program:** `PDFiumVCL`.
 
-See [README.md](README.md), [build.md](build.md), [LICENSE.md](LICENSE.md), and [SBOM.md](SBOM.md). The Windows build, deployment and GUI behavior are **[nicht verifiziert]**.
+See [README.md](README.md), [build.md](build.md), [LICENSE.md](LICENSE.md), and [SBOM.md](SBOM.md). The Windows build, deployment and GUI behavior are .

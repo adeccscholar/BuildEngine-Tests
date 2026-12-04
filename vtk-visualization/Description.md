@@ -470,11 +470,11 @@ The consumer obtains the active VTK version from `adecc_package_current_root` an
 
 **Runtime closure:** `adecc_test_install(... RUNTIME_CLOSURE)` uses CMake's recursive Windows PE dependency resolver, not a package-wide DLL copy. It stages the executable and exact dependency set in `runtime/vtk-visualization`, tracks managed names in `.buildengine-runtime-closure.txt` and prevents stale runtime copies from satisfying imports. A strict migration assertion rejects the six retired shared DLLs `libvtkjsoncpp-9.7.dll`, `libvtkverdict-9.7.dll`, `libvtkscn-9.7.dll`, `libvtkkissfft-9.7.dll`, `libvtkfmt-9.7.dll` and `libvtkloguru-9.7.dll`. PEGTL is header-only. This does not prohibit unrelated private VTK libraries such as `libvtkpng` or `libvtkfreetype`; those are outside this migration.
 
-**Interactive graphics selection:** the Win32 showcase provides a driver combo (D3D12, Zink, Softpipe) and a D3D12 adapter combo (automatic, Intel, NVIDIA). The first managed-Mesa interactive launch shows them before any GL context exists; pressing G in the theater reopens them and starts a fresh process after a confirmed change. This avoids attempting to replace a WGL context underneath VTK. The HUD and title show *requested* versus *actual* renderer identity. Managed-Mesa builds reject a fallback to Windows System32 OpenGL. Hardware selection and GPU timing remain **[not verified]** until run on the development desktop.
+**Interactive graphics selection:** the Win32 showcase provides a driver combo (D3D12, Zink, Softpipe) and a D3D12 adapter combo (automatic, Intel, NVIDIA). The first managed-Mesa interactive launch shows them before any GL context exists; pressing G in the theater reopens them and starts a fresh process after a confirmed change. This avoids attempting to replace a WGL context underneath VTK. The HUD and title show *requested* versus *actual* renderer identity. Managed-Mesa builds reject a fallback to Windows System32 OpenGL. Hardware selection and GPU timing remain  until run on the development desktop.
 
 **GPU separation:** the managed Mesa runtime is a separate explicit CMake configuration and must have its own install root. System OpenGL is the baseline in [build.md](build.md) using `-DVTK_ENABLE_MANAGED_MESA=OFF`; the source option currently defaults to ON, so omission changes the runtime. The managed alternative stages only declared OpenGL, Gallium, DXIL and Vulkan DLLs. `--gl-driver` and `--gl-adapter` influence selection before VTK creates an OpenGL context; actual vendor/renderer/version strings are the evidence. Zink currently uses automatic Vulkan-device selection. OpenGL rendering remains on the interactor thread, irrespective of parallel oneTBB CPU field generation.
 
-**Verified status:** in the 30 November 2026 native log, the externalized VTK producer configured, compiled, installed and published in both Debug and Release. The installed-package smoke checks failed because the external CMake target search paths were missing; those four smoke configurations were updated afterward. The corrected smoke executions, the complete showcase closure and interactive GPU acceptance remain **[not verified]**. The exact build/test procedure and acceptance criteria are documented in [build.md](build.md).
+**Verified status:** in the 30 November 2026 native log, the externalized VTK producer configured, compiled, installed and published in both Debug and Release. The installed-package smoke checks failed because the external CMake target search paths were missing; those four smoke configurations were updated afterward. The corrected smoke executions, the complete showcase closure and interactive GPU acceptance remain . The exact build/test procedure and acceptance criteria are documented in [build.md](build.md).
 
 ## Win32 fullscreen fix (29 November 2026)
 
@@ -503,7 +503,7 @@ never invoked synchronously inside KeyPressEvent.
 5. Verify the four scenes, camera trackball and keyboard controls
    continue to work across the transitions.
 
-**[not verified]** BCC64X build, Windows monitor transitions and
+ BCC64X build, Windows monitor transitions and
 driver behavior require testing on the native development machine.
 
 ## Live graphics provider evidence and performance interpretation
@@ -531,7 +531,7 @@ The same performance analysis must account for three
 simultaneous renderers, scalar sampling, two FlyingEdges
 surfaces, a Runge-Kutta StreamTracer and a Cutter.
 
-Several VTK-private PNG, compression, XML and image DLLs remain intentionally bundled because they are **outside** the seven-module externalization scope. In contrast, the JsonCpp, Verdict, scn, KissFFT, fmt, PEGTL and loguru VTK third-party modules now use independently managed packages. The full package/ABI and DLL validation contract is described above; remaining native showcase execution is **[not verified]**.
+Several VTK-private PNG, compression, XML and image DLLs remain intentionally bundled because they are **outside** the seven-module externalization scope. In contrast, the JsonCpp, Verdict, scn, KissFFT, fmt, PEGTL and loguru VTK third-party modules now use independently managed packages. The full package/ABI and DLL validation contract is described above; remaining native showcase execution is .
 
 ## CPU execution strategies (30 November 2026)
 

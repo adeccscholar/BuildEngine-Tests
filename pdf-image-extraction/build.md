@@ -22,4 +22,4 @@ cmake --install ../build/Test/pdf-image-extraction/Release/cmake
 ctest --test-dir ../build/Test/pdf-image-extraction/Release/cmake --output-on-failure
 ```
 
-Use independent Debug paths and switch both configuration settings to Debug. This project has a registered noninteractive `qpdf-image-extraction` CTest case and uses the BuildEngine QPDF 12.4.2, zlib 1.4 and libjpeg-turbo 3.2.0 package roots. Native Windows testing is [nicht verifiziert].
+Use independent Debug paths and switch both configuration settings to Debug. This project has a registered noninteractive `qpdf-image-extraction` CTest case and uses the BuildEngine QPDF 12.4.2, zlib 1.4 and libjpeg-turbo 3.2.0 package roots. Native Windows testing is .

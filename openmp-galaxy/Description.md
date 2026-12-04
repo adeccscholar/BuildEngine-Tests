@@ -208,7 +208,7 @@ It rejects a maximum velocity or position deviation above
 parameterized six-arm and high-bulge CTests exercise
 the native producer independently of the desktop.
 
-**[not verified]** These modifications are committed
+ These modifications are committed
 but have not yet been compiled or run on BCC64X Windows.
 The mathematical models and API calls are source-inspected;
 live rendering, GPU identity, shader compilation,
