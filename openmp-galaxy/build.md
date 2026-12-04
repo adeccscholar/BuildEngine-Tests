@@ -128,7 +128,7 @@ OpenMP scheduling strategy. The asynchronous test explicitly
 validates two oneTBB-published immutable OpenMP snapshots
 against the serial reference with a finite timeout.
 
-**[not verified]** The source, CMake and test definitions are saved
+ The source, CMake and test definitions are saved
 on main, but neither BCC64X compilation nor desktop tests
 are available from this environment. Inspect and report
 the native build/test result before marking this showcase PASS.

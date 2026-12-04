@@ -221,7 +221,7 @@ latency or a complete CPU-plus-GPU frame time.
 **Visual acceptance:** a persistently black scene is not expected.
 The HLSL compile test, correct OpenGL image, measured GL renderer
 identity and responsive interactive Softpipe controls are distinct
-acceptance criteria. **[not verified]** BCC64X runtime execution
+acceptance criteria.  BCC64X runtime execution
 and cross-context image visibility remain to be verified on Windows.
 
 ## Observable native behavior
@@ -245,7 +245,7 @@ The native DXC runtime uses its managed package and the transitive SPIR-V tools 
 
 `F1` opens About, `F11` toggles fullscreen. The compiler panel displays compilation success/failure, DXIL byte count and elapsed time, and provides **Compile again**. The light stage offers real-time spatial complexity and orbit controls. The actual OpenGL driver string is visible. A Shader Model 6 compilation success is deliberately kept separate from any claim of hardware shader execution.
 
-The new executable and its GPU output remain **[not verified]** pending a real native BCC64X build and interactive Windows desktop check.
+The new executable and its GPU output remain  pending a real native BCC64X build and interactive Windows desktop check.
 
 [Build commands](build.md) · [DXC migration](/package/dxc/1.9.2609/migration) · [Microsoft integration retrospective](/news/2026-11-28/)
 
@@ -253,14 +253,14 @@ The new executable and its GPU output remain **[not verified]** pending a real n
 
 The OpenGL application now includes official Dear ImGui combobox and the existing deferred GPU timer for its independent GLSL visualization. The selectable managed Gallium paths are **Softpipe (CPU reference)** and **D3D12** with automatic, Intel or NVIDIA device preference. The active renderer must still be confirmed using the actual GL renderer string; a requested GPU name by itself is not evidence. Changing a backend starts a new process because existing SDL/WGL contexts cannot safely change Gallium drivers in place. The native window caption displays the most recently *completed GPU draw-pass duration* in milliseconds, or an explicit pending indication before the first sample. This is neither CPU simulation time nor full frame presentation time.
 
-The updated Mesa 26.2.1 build contract now requests `softpipe,d3d12,zink` and includes the version-pinned Vulkan Loader 1.4.368. Zink can be requested as an **experimental** backend, but its BCC64X native build, working Vulkan ICD, rendered output and performance are **[not verified]**. Explicit DXGI device selection works only with D3D12; Zink currently supports automatic Vulkan device selection. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
+The updated Mesa 26.2.1 build contract now requests `softpipe,d3d12,zink` and includes the version-pinned Vulkan Loader 1.4.368. Zink can be requested as an **experimental** backend, but its BCC64X native build, working Vulkan ICD, rendered output and performance are . Explicit DXGI device selection works only with D3D12; Zink currently supports automatic Vulkan device selection. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
 
-The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain **[not verified] on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
+The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain  on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
 
 
 ### Latest GPU caption and backend contracts
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are **[not verified]**. Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The Mesa Zink source contract now includes the managed Vulkan Loader, but successful Vulkan execution and a native benchmark are . Full separation of UI event processing from a Softpipe OpenGL render context requires separate shared WGL contexts with nonblocking completed-frame synchronization; oneTBB owns any asynchronous scheduling, not `std::thread` or `std::async`.
 
 ## Interactive Softpipe UI and render separation (2026-11-28)
 
@@ -276,7 +276,7 @@ The original native HLSL to DXIL compiler check is unchanged. The
 to use the original direct path rather than the interactive preview.
 The new arrangement does not imply that DXIL runs in the GLSL scene.
 
-**[not verified]** Native BCC64X compilation, cross-context texture sharing,
+ Native BCC64X compilation, cross-context texture sharing,
 first visible preview and UI responsiveness require desktop validation.
 The managed Mesa driver may serialize work between shared contexts, so an
 independent worker does not alone guarantee a responsive UI.

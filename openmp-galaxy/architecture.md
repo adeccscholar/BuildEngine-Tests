@@ -1,7 +1,7 @@
 # OpenMP Galaxy — architecture, math and managed graphics
 
 > **Status:** Interactive native C++23 source implemented; BCC64X desktop
-> validation of the new version is **[not verified]**. The numerical
+> validation of the new version is . The numerical
 > benchmark and GUI have distinct acceptance gates.
 >
 > **Important:** the simulation is an analytic softened central potential,
@@ -160,7 +160,7 @@ output for hardware. Close while the OpenMP worker is active
 and ensure bounded shutdown; inspect both Release and Debug
 builds if supported by the current managed packages.
 
-**[not verified]** This document records implemented code and
+ This document records implemented code and
 expected acceptance. It does not assert measured frame rate,
 working hardware backend selection, successful BCC64X build
 or numerical test PASS until the operator supplies native output.

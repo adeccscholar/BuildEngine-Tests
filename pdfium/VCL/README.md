@@ -58,7 +58,7 @@ pressed.
 Navigation is shared with SDL2 through
 `../PDFiumCommon/PageScroll.h`. The pure C++ regression tests are in
 `../PDFiumCommon/PageScrollTest.cpp`. Native C++Builder GUI operation
-remains **[not verified]**.
+remains .
 
 ## Build
 
@@ -135,4 +135,4 @@ distinct current dependencies.
 
 **Verification:** The configured package declarations and VCL
 source/project structure were inspected. Native Win64x compilation,
-deployment and graphical rendering remain **[nicht verifiziert]**.
+deployment and graphical rendering remain .

@@ -37,7 +37,7 @@ Other `libvtk*` libraries still belong to VTK. PNG, JPEG, compression, FreeType,
 
 ## Acceptance and evidence
 
-The 30 November 2026 native VTK producer reached successful Debug/Release builds, installs and publication after the JsonCpp and loguru source adapters. Its four smoke configurations then failed on unresolved external imported CMake targets. The smoke contract was corrected subsequently, but **native consumer and Showcase acceptance remain [not verified]**.
+The 30 November 2026 native VTK producer reached successful Debug/Release builds, installs and publication after the JsonCpp and loguru source adapters. Its four smoke configurations then failed on unresolved external imported CMake targets. The smoke contract was corrected subsequently, but **native consumer and Showcase acceptance remain .
 
 The manifest `.buildengine-runtime-closure.txt` is generated per installed showcase staging target, not a replacement for source/license/SBOM analysis. A verified runtime record should contain exact source paths, SHA256 hashes, actual PE import chains, CMake target origins and the GL vendor/renderer. See [build.md](build.md) for commands and [Description.md](Description.md) for scientific interpretation.
 

@@ -35,7 +35,7 @@ into the common CMake directory. An old shared
 staging approach, but is no longer a selected
 runtime-staging source or target destination.
 
-**[not verified]** Corrected source and CMake
+ Corrected source and CMake
 contract are committed; this does not assert a
 completed native BCC64X build.
 
@@ -181,7 +181,7 @@ smoothing sigma, selected driver and visual effects.
 The software preview and supersampled hardware paths
 have **different pixel workloads**.
 
-**[not verified]** New code and CMake definitions
+ New code and CMake definitions
 have been committed but native BCC64X compilation,
 headless CTest and real desktop GPU image remain
 to be checked on the development workstation.

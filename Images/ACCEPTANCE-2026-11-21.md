@@ -30,7 +30,7 @@ The committed tiles are SVG illustrations made specifically for the showcases. T
 
 The original high-resolution generated PNGs and derivative WebP tiles described in the previous handover are **not asserted to be present in this repository**. Do not point manifests at those files unless they are actually imported. Current SVG links are self-contained and resolve to committed repository files.
 
-Repository verification proves source and metadata presence only. The following checks are still **[not verified]** and must not be reported as successful:
+Repository verification proves source and metadata presence only. The following checks are still  and must not be reported as successful:
 
 - Native Windows BCC64X Debug/Release compilation for all GUI applications.
 - Interactive F1/F11 tests on the actual Windows desktop.

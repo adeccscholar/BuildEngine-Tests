@@ -128,7 +128,7 @@ The navigation regression does not stage PDFium, Skia or SDL2.
 
 **Verification status:** the project wiring and commands are source-reviewed;
 native Windows BCC64X viewer execution and CTest results remain
-**[not verified]** until the tests run locally.
+ until the tests run locally.
 
 ## Application execution and operation
 

@@ -46,7 +46,7 @@ cmake --install ../build/Test/directx-prism/Release/cmake
 
 Use a separate Debug directory and configuration-specific package imports; do not mix Release and Debug artifacts. The headless test is safe without a graphics desktop, while `--verify-gl` requires an interactive OpenGL-capable Windows session.
 
-**[not verified]** Native BCC64X compile and interactive GPU acceptance pending.
+ Native BCC64X compile and interactive GPU acceptance pending.
 
 ## Matched backend benchmark (Release)
 
@@ -80,7 +80,7 @@ prints actual renderer, median and P95; caption displays average(64).
 Vulkan devices are enumerated separately; a Zink PASS requires a matching
 physical Vulkan GPU name in the actual Zink OpenGL renderer.
 
-**[not verified]** Vulkan/Zink runtime and benchmark pending native BCC64X tests.
+ Vulkan/Zink runtime and benchmark pending native BCC64X tests.
 
 
 ## Diagnose: Vulkan Loader startup error 126
@@ -135,7 +135,7 @@ Only after installation succeeds, run:
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --probe-vulkan
 ~~~
 
-**[not verified]** Requires a BCC64X Release build/install and actual
+ Requires a BCC64X Release build/install and actual
 Windows Vulkan ICD execution on the development machine.
 
 
@@ -209,7 +209,7 @@ completed stage remains the principal diagnosis. The log is intentionally
 truncated at the beginning of each run. Do not run simultaneous commands
 in the same working directory.
 
-**[not verified]** Native BCC64X compile and Zink/GL runtime execution
+ Native BCC64X compile and Zink/GL runtime execution
 must be checked on the development machine.
 
 
@@ -268,7 +268,7 @@ second command prompt in the same tests directory and read
 directx-prism-diagnostic.log without launching another instance.
 Do not delete, replace or download arbitrary Vulkan driver DLLs from elsewhere.
 
-**[not verified]** The supervised CLI and native Zink graphics context require
+ The supervised CLI and native Zink graphics context require
 BCC64X Release acceptance. The prior Vulkan ICD enumeration succeeded on
 Intel and NVIDIA, but no actual Zink rendering result has yet been supplied.
 
@@ -315,7 +315,7 @@ Interpret the last incomplete checkpoint:
   SDL's own library bookkeeping/export integration needs investigation.
 The CLI parent will return 124 on its bounded child timeout.
 
-**[not verified]** The new DLL isolation has not been run natively on BCC64X.
+ The new DLL isolation has not been run natively on BCC64X.
 
 
 ## Native WGL proof before another SDL Zink attempt
@@ -356,7 +356,7 @@ If native WGL succeeds while SDL_GL_LoadLibrary still hangs, investigate
 SDL's WIN_GL_InitExtensions integration against Mesa, with no global
 SDL/Toolchain change until a reproducible incompatibility is established.
 
-**[not verified]** The native BCC64X probe has not been run on this host.
+ The native BCC64X probe has not been run on this host.
 
 ## Vulkan logical device diagnostic after native WGL hangs
 
@@ -409,7 +409,7 @@ A device PASS proves basic graphics-queue initialization, not every Zink
 extension requirement. Do not change the working D3D12 implementation based
 on the Vulkan device inventory alone.
 
-**[not verified]** Native BCC64X build and execution remain outstanding.
+ Native BCC64X build and execution remain outstanding.
 
 ## Per-ICD Zink/WGL isolation after independent logical-device PASS
 
@@ -473,7 +473,7 @@ If the real manifest uses another filename, the selection gate will fail,
 and the operator must provide the observed manifest name before changing
 the code. Do not download or substitute any driver DLL.
 
-**[not verified]** Per-ICD Zink WGL runs require native BCC64X verification.
+ Per-ICD Zink WGL runs require native BCC64X verification.
 
 ## Confirmed Zink native context: NVIDIA RTX 4000 Ada
 
@@ -609,7 +609,7 @@ fabricated aggregate. Each trial's console.log and
 directx-prism-diagnostic.log remain available for inspection. Every run is
 sequential; do not start a second suite concurrently.
 
-**[not verified]** The complete five-case suite has not yet passed a native
+ The complete five-case suite has not yet passed a native
 BCC64X compile or execution. The NVIDIA Zink 16 x 16 shader/readback is
 operator-verified, not a performance measurement. Intel Zink is expected
 to remain a separate incomplete case until its activation hang is repaired.
@@ -688,7 +688,7 @@ the individual trial google-benchmark.json and diagnostic logs. Benchmark
 exit status may be INCOMPLETE because of the known Intel Zink hang even if
 the four other cases have valid timing evidence.
 
-**[not verified]** The new Google Benchmark integration has not yet been
+ The new Google Benchmark integration has not yet been
 compiled or executed with native BCC64X on this workstation.
 
 ## Softpipe first-case stall: bounded and observable benchmark profiles
@@ -749,7 +749,7 @@ and final measurement checkpoint. CPU Softpipe does not issue GPU timer
 queries; synchronized wall-time is the mandatory measurement for all cases.
 No driver or shader changes were introduced for this diagnostic correction.
 
-**[not verified]** Native BCC64X build/execution of the revised suite is
+ Native BCC64X build/execution of the revised suite is
 still required. The user's preceding output only proves suite launch and
 Softpipe trial start.
 
@@ -788,7 +788,7 @@ Softpipe can be measured independently:
 The 60-second Softpipe limit is not sufficient evidence that a full
 640x360 CPU trial can finish. A timeout stays a timeout, never a speed
 measurement. Intel Zink also remains a timeout until the driver path
-passes. New selected-case execution is [not verified].
+passes. New selected-case execution is .
 
 ## Hardware measurements: repeated Quick and first Full pass
 
@@ -871,7 +871,7 @@ missing matching GPU is UNAVAILABLE, and a completed inventory is INVENTORIED.
 These are **diagnostic subsets**, not Mesa's complete upstream Zink profile:
 a completed inventory cannot be treated as a blanket Zink compatibility
 PASS. Do not infer Intel Zink support from an API version or vkCreateDevice.
-This source change is [not verified] until native BCC64X execution.
+This source change is  until native BCC64X execution.
 
 ## Interactive Softpipe GUI regression (2026-11-28)
 
@@ -922,7 +922,7 @@ switching the backend leaves no running worker. Compare the GUI behavior
 with the already accepted independent CLI Full benchmark, which has not been
 changed by this GUI-only adaptation.
 
-**[not verified]** The new multi-context interactive path has not yet
+ The new multi-context interactive path has not yet
 been compiled or visually accepted with BCC64X.
 
 ## Benchmark raw evidence and external analysis (2026-11-28)
@@ -951,5 +951,5 @@ Example (from the tests repository root):
 ..\build\Test\directx-prism\Release\directx-prism-cli.exe --benchmark-suite --benchmark-profile=full --benchmark-trials=3 --benchmark-cases=stable-hardware
 ~~~
 
-**[not verified]** The new CSV raw-sample export requires a new native BCC64X
+ The new CSV raw-sample export requires a new native BCC64X
 run. Earlier output folders are not retroactively populated.

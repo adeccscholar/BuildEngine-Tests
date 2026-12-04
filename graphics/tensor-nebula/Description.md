@@ -243,7 +243,7 @@ performance report. The individual 4×4 display/experiment
 combinations, first-frame Softpipe handoff and comparative GPU
 benchmarks have not all been demonstrated by separately supplied
 native evidence. Any such outstanding verification remains
-**[not verified]** rather than being silently inferred from the
+ rather than being silently inferred from the
 successful application startup.
 
 ## Architecture and managed dependencies
@@ -318,7 +318,7 @@ A valid library build is not proof of a successful showcase UI. Native GPU suppo
 
 *Generated concept only, not a runtime screenshot. Genuine captures belong under Images/manuals/graphics-tensor-nebula/runtime/.*
 
-**Operator-reported:** Tensor Nebula now runs on the developer workstation. The concept illustration above is not a runtime capture, and GPU-backend comparisons or complete mode-by-mode native acceptance remain **[not verified]**.
+**Operator-reported:** Tensor Nebula now runs on the developer workstation. The concept illustration above is not a runtime capture, and GPU-backend comparisons or complete mode-by-mode native acceptance remain .
 
 ## Responsiveness: independent numerical computation and GPU presentation
 
@@ -348,7 +348,7 @@ flowchart LR
 
 The Motion and Evidence panel exposes Compute frames / second (4 to 40) and GPU render scale (0.4 to 1.0). The former controls numerical sampling frequency, while the latter reduces pixel workload without changing the physical tensor's numerical resolution. For software Mesa, begin with 512 by 288 tensor values, 16 to 24 compute frames per second and a GPU scale of 0.6 to 0.75.
 
-Headless CTest also stresses latest-request coalescing by submitting 24 rapid changes and verifying the final field arrives. Native BCC64X execution and measured latency remain **[not verified]**.
+Headless CTest also stresses latest-request coalescing by submitting 24 rapid changes and verifying the final field arrives. Native BCC64X execution and measured latency remain .
 
 OpenMP is intentionally not nested with oneTBB in the same computation: a second scheduler would introduce oversubscription and make responsiveness harder to reason about. This makes no general performance claim comparing oneTBB with LLVM OpenMP.
 
@@ -397,14 +397,14 @@ Headless `--verify` does not load OpenGL. Desktop verification accepts `--verify
 
 The OpenGL application now includes official Dear ImGui combobox and an asynchronously measured GPU pass during actual field/terrain updates. The selectable managed Gallium paths are **Softpipe (CPU reference)** and **D3D12** with automatic, Intel or NVIDIA device preference. The active renderer must still be confirmed using the actual GL renderer string; a requested GPU name by itself is not evidence. Changing a backend starts a new process because existing SDL/WGL contexts cannot safely change Gallium drivers in place. The native window caption displays the most recently *completed GPU draw-pass duration* in milliseconds, or an explicit pending indication before the first sample. This is neither CPU simulation time nor full frame presentation time.
 
-The updated Mesa 26.2.1 build contract now requests `softpipe,d3d12,zink` and includes the version-pinned Vulkan Loader 1.4.368. Zink can be requested as an **experimental** backend, but its BCC64X native build, working Vulkan ICD, rendered output and performance are **[not verified]**. Explicit DXGI device selection works only with D3D12; Zink currently supports automatic Vulkan device selection. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
+The updated Mesa 26.2.1 build contract now requests `softpipe,d3d12,zink` and includes the version-pinned Vulkan Loader 1.4.368. Zink can be requested as an **experimental** backend, but its BCC64X native build, working Vulkan ICD, rendered output and performance are . Explicit DXGI device selection works only with D3D12; Zink currently supports automatic Vulkan device selection. The measured DirectX Prism comparison (Intel UHD: 5.062 ms median / 5.524 ms P95, 105 samples; NVIDIA RTX 4000 Ada: 0.157 ms median / 0.162 ms P95, 210 samples) belongs solely to the DirectX Prism shader workload. It must not be attributed to this application.
 
-The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain **[not verified] on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
+The updated selector, timing instrumentation and managed DXIL/DirectX-Guids staging remain  on native BCC64X** for this showcase until a Windows build and interactive check complete. This does not change the already recorded DirectX Prism benchmark PASS.
 
 
 ### Latest GPU caption and backend contracts
 
-The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The managed Zink NVIDIA backend is independently evidenced in DirectX Prism, not yet validated in this Tensor Nebula scene. The interactive Softpipe implementation now creates a second shared SDL/WGL context and schedules drawing through oneTBB; the actual responsiveness and cross-context visibility remain **[not verified]** until native acceptance.
+The live caption is a **rolling arithmetic mean of the last 64 completed GPU draw operations**, resetting with the new process after a backend change. This is not the historical median/P95 benchmark nor complete CPU-plus-GPU frame time. The managed Zink NVIDIA backend is independently evidenced in DirectX Prism, not yet validated in this Tensor Nebula scene. The interactive Softpipe implementation now creates a second shared SDL/WGL context and schedules drawing through oneTBB; the actual responsiveness and cross-context visibility remain  until native acceptance.
 
 ## oneTBB Softpipe GPU worker and live UI (28 November 2026)
 
@@ -432,7 +432,7 @@ paths also remain unchanged. The caption shows the rolling mean of the
 last 64 completed software GL timer measurements. The UI shows a
 preparation status until the first real render result becomes available.
 
-**[not verified]** BCC64X compilation, correct sharing of WGL context
+ BCC64X compilation, correct sharing of WGL context
 textures on Mesa Softpipe, actual first-frame image, window interaction
 under software load, screenshot correctness and clean worker shutdown
 require operator acceptance. The driver may internally serialize calls
