@@ -30,7 +30,7 @@ cmake --install ../build/Test/navigation-reactor/Release/cmake
 ..\build\Test\navigation-reactor\Release\navigation-reactor.exe --verify
 ```
 
-Debug and Release must use separate CMake caches and exact matching managed import DLL variants. **[not verified]** Native Windows build and visual operation are pending.
+Debug and Release must use separate CMake caches and exact matching managed import DLL variants.  Native Windows build and visual operation are pending.
 
 ## 3D view validation
 
@@ -42,11 +42,11 @@ Prerequisites are the **installed, active, matching** Recast Navigation 1.6.0, M
 
 ## Verify actual Detour polygons and corridor overlays
 
-After rebuilding the managed packages, run `navigation-reactor.exe --verify` to verify native detail mesh triangles, corridor membership and densely sampled surface navigation. Run `navigation-reactor.exe --verify-gl` to validate Mesa OpenGL framebuffer rendering with those native triangles and the path. In the interactive viewport, toggle **NavMesh polygons** (teal) and **Detour corridor** (orange) independently. These overlays are direct Detour geometry, not a painted terrain approximation. **[not verified]** until the executable completes on the BCC64X host.
+After rebuilding the managed packages, run `navigation-reactor.exe --verify` to verify native detail mesh triangles, corridor membership and densely sampled surface navigation. Run `navigation-reactor.exe --verify-gl` to validate Mesa OpenGL framebuffer rendering with those native triangles and the path. In the interactive viewport, toggle **NavMesh polygons** (teal) and **Detour corridor** (orange) independently. These overlays are direct Detour geometry, not a painted terrain approximation.  until the executable completes on the BCC64X host.
 
 ## Runtime closure correction (20 November 2026)
 
-The previous `buildengine-stage-navigation-reactor` target copied the Mesa WGL DLL pair in a separate `POST_BUILD` command after PE scanning. A subsequent incremental build saw the copied `libgallium_wgl.dll` in the target directory and correctly refused it as an unmanaged PE import. The shared `adecc_test_install(... RUNTIME_CLOSURE DYNAMIC_DLLS ...)` contract now controls the Mesa DLL pair inside the same integrity-checked PE closure. `DYNAMIC_DLLS` is a list of explicit managed DLL basenames, never an instruction to scan or copy an arbitrary SDK directory. CMake regeneration is required to remove the previous build-rule invocation. **[not verified]** Native BCC64X staging and runtime tests must be executed on the Windows host.
+The previous `buildengine-stage-navigation-reactor` target copied the Mesa WGL DLL pair in a separate `POST_BUILD` command after PE scanning. A subsequent incremental build saw the copied `libgallium_wgl.dll` in the target directory and correctly refused it as an unmanaged PE import. The shared `adecc_test_install(... RUNTIME_CLOSURE DYNAMIC_DLLS ...)` contract now controls the Mesa DLL pair inside the same integrity-checked PE closure. `DYNAMIC_DLLS` is a list of explicit managed DLL basenames, never an instruction to scan or copy an arbitrary SDK directory. CMake regeneration is required to remove the previous build-rule invocation.  Native BCC64X staging and runtime tests must be executed on the Windows host.
 
 ## Async navigation and interactive Softpipe acceptance (28 November 2026)
 
@@ -125,7 +125,7 @@ remain usable while a worker is active. The actual GL renderer and
 rolling 64-sample GPU-pass average must be shown rather than
 inferred from selected backend labels.
 
-**[not verified]** BCC64X compilation, new headless oneTBB test,
+ BCC64X compilation, new headless oneTBB test,
 SDL/WGL cross-context sharing, correct first 3D texture and sustained
 UI responsiveness are pending Windows acceptance. The new code does
 not establish any GPU-compute acceleration of Recast or Detour.
@@ -187,6 +187,6 @@ still use the original fixed-size verification workload; UI
 fullscreen/supersampling is not a headless substitute for visual
 desktop checks.
 
-**[not verified]** The new UI and supersampling behavior need native
+ The new UI and supersampling behavior need native
 BCC64X compilation and interactive visual acceptance. A source-level
 implementation does not establish any particular GPU throughput.

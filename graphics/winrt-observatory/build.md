@@ -51,7 +51,7 @@ target Windows host and the CLI process to return zero. A successful
 compile alone does not certify WinRT behavior. No Windows Runtime
 capability or packaged-application identity is assumed.
 
-**[not verified]** Build, CTest, GUI and server acceptance are pending.
+ Build, CTest, GUI and server acceptance are pending.
 
 ## Completion acceptance (29 November 2026)
 
@@ -63,6 +63,6 @@ actually opens rather than immediately exiting through the CLI
 entry point. Confirm the ListView, detail editor, dropdown, status
 bar, HSTRING button, copy operation, F1 and F5.
 
-**[not verified]** The native BCC64X build and actual Windows Runtime
+ The native BCC64X build and actual Windows Runtime
 class activations are pending user-side runs. Do not mark the showcase
 PASS from code review alone.

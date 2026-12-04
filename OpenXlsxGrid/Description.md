@@ -42,4 +42,4 @@ The test operates locally, without a database server or Microsoft Excel. It prod
 
 The CMake project resolves OpenXLSX, pugixml, libzip, Boost and zlib from the BuildEngine package catalog. See [build.md](build.md) for the exact commands, [SBOM.md](SBOM.md) for declared software inventory, and [LICENSE.md](LICENSE.md) for licensing.
 
-**[not verified]** A fresh native Windows BCC64X test execution has not been performed as part of this documentation update.
+ A fresh native Windows BCC64X test execution has not been performed as part of this documentation update.

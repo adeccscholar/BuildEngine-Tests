@@ -44,7 +44,7 @@ Both tests print `ARENA|CHECK`, `ARENA|METRIC` and `ARENA|RESULT` records, inclu
 
 See [architecture](Description.md), [exact build commands](build.md), [license](LICENSE.md) and [SBOM declaration](SBOM.md).
 
-**[not verified]** BCC64X native compilation, actual screenshot and runtime behaviour require a run on the Windows build host.
+ BCC64X native compilation, actual screenshot and runtime behaviour require a run on the Windows build host.
 
 ## Jolt Physics versus Box2D: Differential Physics Challenge
 
@@ -60,4 +60,4 @@ ctest --test-dir ../build/Test/neon-physics-arena/Release/cmake -R NeonPhysicsDi
 ..\build\Test\neon-physics-arena\Release\neon-physics-duel.exe
 ```
 
-**[not verified]** The new differential executable has not yet been compiled or run on the native BCC64X host. The operator's successful library FSM run establishes installed Jolt readiness, not execution of this new cross-engine application.
+ The new differential executable has not yet been compiled or run on the native BCC64X host. The operator's successful library FSM run establishes installed Jolt readiness, not execution of this new cross-engine application.

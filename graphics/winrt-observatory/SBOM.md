@@ -13,4 +13,4 @@ generated C++/WinRT projections. No independent DLL from cppwinrt is
 claimed as an OS runtime dependency. Final runtime SBOM must be
 determined from PE scanning and the installed BuildEngine lock.
 
-**[not verified]** Binary import closure pending native build.
+ Binary import closure pending native build.

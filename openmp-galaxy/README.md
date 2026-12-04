@@ -58,5 +58,5 @@ check the reported GL_RENDERER.
 
 The default CTest and two additional parameterized CTests verify the
 serial/parallel numerical state independently of the GL viewer.
-**[not verified]** The new GUI and these additional tests still require
+ The new GUI and these additional tests still require
 native BCC64X compilation and desktop acceptance.

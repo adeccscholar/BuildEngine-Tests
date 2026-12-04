@@ -8,7 +8,7 @@
 | Mesa OpenGL 26.2.1 | Managed OpenGL/WGL and Gallium runtime, depth-tested terrain rendering |
 | GLEW 2.3.1 | Managed OpenGL function resolution used by the terrain and ImGui backend |
 
-The installed package SBOMs remain authoritative for licenses and binaries. **[not verified]** New showcase binary closure has not yet been audited on the Windows host.
+The installed package SBOMs remain authoritative for licenses and binaries.  New showcase binary closure has not yet been audited on the Windows host.
 
 ## Current architecture and staging contract (1 December 2026)
 

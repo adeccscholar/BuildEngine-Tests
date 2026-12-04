@@ -46,7 +46,7 @@ cmake --install ../build/Test/dxc-shader-foundry/Release/cmake
 
 Use a separate Debug directory and configuration-specific package imports; do not mix Release and Debug artifacts. The headless test is safe without a graphics desktop, while `--verify-gl` requires an interactive OpenGL-capable Windows session.
 
-**[not verified]** Native BCC64X compile and interactive GPU acceptance pending.
+ Native BCC64X compile and interactive GPU acceptance pending.
 
 ## Softpipe interactive regression
 
@@ -89,5 +89,5 @@ continue to work. The Direct3D/Vulkan paths retain their original rendering
 workloads. The headless compiler CTest is not a substitute for this visual
 desktop acceptance.
 
-**[not verified]** The new shared-context Softpipe GUI has not yet passed
+ The new shared-context Softpipe GUI has not yet passed
 native BCC64X compilation and interactive execution.
