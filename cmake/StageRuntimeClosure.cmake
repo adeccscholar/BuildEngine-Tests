@@ -19,6 +19,20 @@ endif()
 if(NOT ADECC_RUNTIME_CONFIGURATION MATCHES "^(Debug|Release)$")
    message(FATAL_ERROR "Unsupported runtime configuration: ${ADECC_RUNTIME_CONFIGURATION}")
 endif()
+# Script mode does not inherit the configured compiler/toolchain cache.
+# Pin CMake's PE scanner to the selected Embarcadero LLVM tool, never PATH.
+if(NOT DEFINED ADECC_RUNTIME_TOOLCHAIN_BIN OR
+   NOT IS_DIRECTORY "${ADECC_RUNTIME_TOOLCHAIN_BIN}")
+   message(FATAL_ERROR "Exact PE runtime closure requires the selected BCC64X bin64 directory")
+endif()
+set(_adecc_pe_objdump "${ADECC_RUNTIME_TOOLCHAIN_BIN}/llvm-objdump.exe")
+if(NOT EXISTS "${_adecc_pe_objdump}" OR IS_DIRECTORY "${_adecc_pe_objdump}")
+   message(FATAL_ERROR "Selected BCC64X PE scanner missing: ${_adecc_pe_objdump}; no PATH or external toolchain fallback")
+endif()
+set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe")
+set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL "objdump")
+set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "${_adecc_pe_objdump}")
+
 file(STRINGS "${ADECC_RUNTIME_ROOTS_FILE}" _roots ENCODING UTF-8)
 set(_search)
 foreach(_root IN LISTS _roots)
@@ -152,7 +166,6 @@ function(_adecc_find_managed_import name output)
    set(${output} "${_selected}" PARENT_SCOPE)
 endfunction()
 
-set(CMAKE_GET_RUNTIME_DEPENDENCIES_PLATFORM "windows+pe")
 set(_resolved_all)
 set(_round 0)
 while(TRUE)
