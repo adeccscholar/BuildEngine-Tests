@@ -90,16 +90,16 @@ function(adecc_test_install target)
     file(WRITE "${_dynamic_file}" "${_dynamic_names}\n")
     string(REPLACE ";" "\n" _forbidden_names "${ARG_FORBIDDEN_DLLS}")
     file(WRITE "${_forbidden_file}" "${_forbidden_names}\n")
-    if(ARG_TOOLCHAIN_DLLS)
-       if(NOT DEFINED ENV{CB_BDS} OR "$ENV{CB_BDS}" STREQUAL "")
-          message(FATAL_ERROR "BCC64X runtime requires CB_BDS")
-       endif()
-       set(_toolbin "$ENV{CB_BDS}/bin64")
-       # Normalize native Windows separators before generating install(CODE).
-       string(REPLACE "\\" "/" _toolbin "${_toolbin}")
-       cmake_path(NORMAL_PATH _toolbin)
-    else()
-       set(_toolbin "")
+    # The PE scanner belongs to the selected toolchain even when no
+    # additional toolchain DLLs are explicitly seeded by the application.
+    if(NOT DEFINED ENV{CB_BDS} OR "$ENV{CB_BDS}" STREQUAL "")
+       message(FATAL_ERROR "Exact BCC64X runtime closure requires CB_BDS")
+    endif()
+    set(_toolbin "$ENV{CB_BDS}/bin64")
+    string(REPLACE "\\" "/" _toolbin "${_toolbin}")
+    cmake_path(NORMAL_PATH _toolbin)
+    if(NOT EXISTS "${_toolbin}/llvm-objdump.exe")
+       message(FATAL_ERROR "Selected BCC64X PE scanner missing: ${_toolbin}/llvm-objdump.exe")
     endif()
     add_custom_target("buildengine-stage-${target}" ALL
        COMMAND "${CMAKE_COMMAND}"
