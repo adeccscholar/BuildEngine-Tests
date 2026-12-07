@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "extended-test",
+  "title": "Generator and Range Tests",
+  "summary": "Coroutine ownership, consuming access, copy fallback and tuple-to-map regression tests.",
+  "dependencies": [],
+  "externalDependencies": [
+    "adecc-core-lib core interface target"
+  ],
+  "status": "not-verified",
+  "applications": [
+    {
+      "name": "adecc_generator_test",
+      "summary": "Standalone generator regression tests",
+      "command": "..\\build\\Test\\GeneratorTest\\Release\\adecc_generator_test.exe",
+      "interactive": false
+    }
+  ]
+}

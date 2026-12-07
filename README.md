@@ -316,6 +316,10 @@ The server does not execute builds over HTTP. See
 [server setup and commands](Docs/start/BUILD.md). Default URL:
 `http://127.0.0.1:8781/docs/`.
 
+## adecc-core-lib tests
+
+The [adecc-core-lib test area](Docs/start/adecc-core-lib.md) groups the independent GeneratorTest, CompareTest and database projects without changing their source or build paths.
+
 ## Database backends
 
 Shared C++23 logical-database checks are under `database/common/database_checks.h`.

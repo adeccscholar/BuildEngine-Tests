@@ -1,0 +1,49 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "adecc_generator_test",
+      "bom-ref": "app:adecc_generator_test",
+      "licenses": [
+        {
+          "license": {
+            "name": "PolyForm Noncommercial License 1.0.0",
+            "url": "https://polyformproject.org/licenses/noncommercial/1.0.0/"
+          }
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "adecc:verification",
+        "value": "declared-only-unverified"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "adecc-core-lib",
+      "version": "58fdf887410079f20c1f5606322f850b83ce23a8",
+      "bom-ref": "lib:adecc-core-lib",
+      "licenses": [
+        {
+          "license": {
+            "name": "PolyForm Noncommercial License 1.0.0"
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "app:adecc_generator_test",
+      "dependsOn": [
+        "lib:adecc-core-lib"
+      ]
+    }
+  ]
+}

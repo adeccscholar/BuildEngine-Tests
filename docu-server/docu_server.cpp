@@ -587,17 +587,18 @@ using tcp = asio::ip::tcp;
    osBody << "<section class=\"doc-list\"><h2>Start here</h2><ul>"
       << "<li><a href=\"/docs/Docs/start/README.md\">Test documentation overview</a></li>"
       << "</ul></section>";
-   // Database is a parent category, not an executable project.
-    if(std::filesystem::is_regular_file(
-       aDocsRoot / "database" / "README.md")) {
-       osBody << "<section class=\"doc-list\"><h2>Database tests</h2><ul>"
-          << "<li><a href=\"/docs/database/README.md\">Database overview</a></li>"
-          << "<li><a href=\"/docs/database/common/README.md\">Shared C++23 tests</a></li>"
-          << "<li><a href=\"/docs/database/common/original/README.md\">Original Test.zip sources</a></li>"
-          << "<li><a href=\"/docs/database/mssql/Description.md\">MSSQL</a></li>"
-          << "<li><a href=\"/docs/database/postgre/Description.md\">PostgreSQL</a></li>"
-          << "</ul></section>";
-       }
+   // Logical category: keep independent project directories and build paths.
+   osBody << "<section class=\"doc-list\"><h2>adecc-core-lib</h2><ul>"
+      << "<li><a href=\"/docs/Docs/start/adecc-core-lib.md\">Test overview</a></li>"
+      << "<li><a href=\"/docs/GeneratorTest/Description.md\">Generator and Range Tests</a></li>"
+      << "<li><a href=\"/docs/CompareTest/Description.md\">CompareTest</a></li>"
+      << "<li><a href=\"/docs/database/README.md\">Database overview</a></li>"
+      << "<li><a href=\"/docs/database/common/README.md\">Shared C++23 tests</a></li>"
+      << "<li><a href=\"/docs/database/common/original/README.md\">Original Test.zip sources</a></li>"
+      << "<li><a href=\"/docs/database/mssql/Description.md\">MSSQL</a></li>"
+      << "<li><a href=\"/docs/database/postgre/Description.md\">PostgreSQL</a></li>"
+      << "<li><a href=\"/docs/database/mariadb/Description.md\">MariaDB</a></li>"
+      << "</ul></section>";
 
     if(std::filesystem::is_regular_file(aDocsRoot / "graphics" / "README.md")) {
        osBody << "<section class=\"doc-list\"><h2>Graphics showcases</h2><ul>"

@@ -15,7 +15,7 @@ BuildEngine, not BuildEngine's own internal administration or production service
 | [Graphics / Matplot++ Chaos Atlas](/docs/graphics/matplot-chaos-atlas/Description.md) | Mathematical attractor geometry, Matplot++ sampling and CTest |
 | [WeatherClient](/docs/WeatherClient/Description.md) | SDL2 + Skia analog gauges, Boost.Statechart FSM, Open-Meteo and forecast |
 | [PolicyTest](/docs/PolicyTest/Description.md) | adecc-core-lib policies, IBAN, SEPA, date, amount and negative acceptance tests |
-| [CompareTest](/docs/CompareTest/Description.md) | fast_float and oneTBB parsing/comparison |
+| [adecc-core-lib](/docs/Docs/start/adecc-core-lib.md) | Generator and range tests, native database adapters and CompareTest |
 | [Financial](/docs/financial/Description.md) | Boost, pugixml and OpenSSL finance examples |
 | [VTK Visualization](/docs/vtk-visualization/Description.md) | VTK 9.7.2 native OpenGL2, GPU volume raycast, analytical geometry, TBB/OpenMP and CTest load |
 | [Neon Physics Arena](/docs/neon-physics-arena/Description.md) | SDL3 3.4.20 and Box2D 3.2.0 interactive game-physics scene, repeatability and headless CTest stress |\n| [Geospatial Skia](/docs/geospatial-skia/Description.md) | Skia, OpenMP, oneTBB, SDL2 and OpenGL |
@@ -51,15 +51,16 @@ The examples are educational and supplied AS IS.
 
 The documentation server index offers a license and CycloneDX SBOM index per project. License files reproduce the complete PolyForm Noncommercial 1.0.0 text, with a source-declared third-party license register. SBOMs are explicitly declared-only and require installed package and PE/DLL verification before distribution.
 
-## Database and Excel consumer tests
+## adecc-core-lib and Excel consumer tests
 
-**[Database overview: MSSQL, PostgreSQL, shared C++23 code and Test.zip](/docs/database/README.md)** · [Shared implementations](/docs/database/common/README.md) · [Original test source](/docs/database/common/original/README.md).
+**[adecc-core-lib test overview](/docs/Docs/start/adecc-core-lib.md)** · **[Database overview: MSSQL, PostgreSQL, shared C++23 code and Test.zip](/docs/database/README.md)** · [Shared implementations](/docs/database/common/README.md) · [Original test source](/docs/database/common/original/README.md).
 
 
 | Test | Source | Server required |
 | --- | --- | --- |
 | [SQL Server ODBC](/docs/database/mssql/Description.md) | [Windows-Einrichtung](/docs/database/mssql/Configure.md), [Build](/docs/database/mssql/build.md), [License](/docs/database/mssql/LICENSE.md), [SBOM](/docs/database/mssql/SBOM.md) | Microsoft SQL Server + ODBC Driver 18 |
 | [PostgreSQL libpqxx](/docs/database/postgre/Description.md) | [SSPI-Einrichtung](/docs/database/postgre/Configure.md), [Build](/docs/database/postgre/build.md), [License](/docs/database/postgre/LICENSE.md), [SBOM](/docs/database/postgre/SBOM.md) | PostgreSQL server + configured SSPI/GSSAPI or password authentication |
+| [MariaDB](/docs/database/mariadb/Description.md) | [Build](/docs/database/mariadb/build.md) | MariaDB server for live tests |
 | [OpenXLSX Grid](/docs/OpenXlsxGrid/Description.md) | [CMake and build](/docs/OpenXlsxGrid/build.md), [License](/docs/OpenXlsxGrid/LICENSE.md), [SBOM](/docs/OpenXlsxGrid/SBOM.md) | No database server; Excel optional for manual inspection |
 
 All database integration examples use the disposable **BuildEngineTest** database and must never operate on a production database. Their C++ query and persistence interfaces use the separately maintained **adecc-core-lib CMake INTERFACE targets**. Integration tests should not run automatically unless a matching server has been provisioned; source tests may be built without a running server.
