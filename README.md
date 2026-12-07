@@ -318,7 +318,7 @@ The server does not execute builds over HTTP. See
 
 ## adecc-core-lib tests
 
-The [adecc-core-lib test area](Docs/start/adecc-core-lib.md) groups the independent GeneratorTest, CompareTest and database projects without changing their source or build paths.
+The [adecc-core-lib test area](Docs/start/adecc-core-lib.md) groups the independent GeneratorTest, PolicyTest, CompareTest and database projects without changing their source or build paths.
 
 ## Database backends
 

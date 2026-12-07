@@ -591,6 +591,7 @@ using tcp = asio::ip::tcp;
    osBody << "<section class=\"doc-list\"><h2>adecc-core-lib</h2><ul>"
       << "<li><a href=\"/docs/Docs/start/adecc-core-lib.md\">Test overview</a></li>"
       << "<li><a href=\"/docs/GeneratorTest/Description.md\">Generator and Range Tests</a></li>"
+      << "<li><a href=\"/docs/PolicyTest/Description.md\">C++ Domain Policy Acceptance Suite</a></li>"
       << "<li><a href=\"/docs/CompareTest/Description.md\">CompareTest</a></li>"
       << "<li><a href=\"/docs/database/README.md\">Database overview</a></li>"
       << "<li><a href=\"/docs/database/common/README.md\">Shared C++23 tests</a></li>"
