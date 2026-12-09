@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "extended-test",
+  "title": "Structural Tuple Projection Tests",
+  "summary": "Compile-time structural plans, multiple mappings, computed columns, ownership and lazy range acceptance.",
+  "dependencies": [],
+  "externalDependencies": [
+    "adecc-core-lib core interface target"
+  ],
+  "status": "not-verified",
+  "applications": [
+    {
+      "name": "adecc_projection_test",
+      "summary": "Standalone structural projection acceptance tests",
+      "command": "..\\build\\Test\\ProjectionTest\\Release\\adecc_projection_test.exe",
+      "interactive": false
+    }
+  ]
+}

@@ -6,6 +6,7 @@ Independent C++23/BCC64X projects using the separately licensed header-only adec
 
 | Test | Scope | Build |
 | --- | --- | --- |
+| [Structural Tuple Projection Tests](/docs/ProjectionTest/Description.md) | Compile-time structural plans, multiple mappings, ownership and lazy ranges | [Build and CTest](/docs/ProjectionTest/build.md) |
 | [Generator and Range Tests](/docs/GeneratorTest/Description.md) | Move/copy semantics, coroutine lifetime, tuple and map pipelines | [Build and CTest](/docs/GeneratorTest/build.md) |
 | [C++ Domain Policy Acceptance Suite](/docs/PolicyTest/Description.md) | IBAN, SEPA, dates, amounts, VAT and negative policy tests | [Build](/docs/PolicyTest/build.md) |
 | [CompareTest](/docs/CompareTest/Description.md) | Parallel geographic file processing and optimized I/O | [Build](/docs/CompareTest/build.md) |

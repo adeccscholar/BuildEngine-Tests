@@ -590,6 +590,7 @@ using tcp = asio::ip::tcp;
    // Logical category: keep independent project directories and build paths.
    osBody << "<section class=\"doc-list\"><h2>adecc-core-lib</h2><ul>"
       << "<li><a href=\"/docs/Docs/start/adecc-core-lib.md\">Test overview</a></li>"
+      << "<li><a href=\"/docs/ProjectionTest/Description.md\">Structural Tuple Projection Tests</a></li>"
       << "<li><a href=\"/docs/GeneratorTest/Description.md\">Generator and Range Tests</a></li>"
       << "<li><a href=\"/docs/PolicyTest/Description.md\">C++ Domain Policy Acceptance Suite</a></li>"
       << "<li><a href=\"/docs/CompareTest/Description.md\">CompareTest</a></li>"

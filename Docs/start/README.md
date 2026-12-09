@@ -14,7 +14,7 @@ BuildEngine, not BuildEngine's own internal administration or production service
 | [Graphics / ImPlot Signal Theater](/docs/graphics/implot-signal-theater/Description.md) | Native ImPlot signal plots, offline SVG and CTest |
 | [Graphics / Matplot++ Chaos Atlas](/docs/graphics/matplot-chaos-atlas/Description.md) | Mathematical attractor geometry, Matplot++ sampling and CTest |
 | [WeatherClient](/docs/WeatherClient/Description.md) | SDL2 + Skia analog gauges, Boost.Statechart FSM, Open-Meteo and forecast |
-| [adecc-core-lib](/docs/Docs/start/adecc-core-lib.md) | Generator and range tests, C++ domain policies, native database adapters and CompareTest |
+| [adecc-core-lib](/docs/Docs/start/adecc-core-lib.md) | Structural projection, generator and range tests, C++ domain policies, native database adapters and CompareTest |
 | [Financial](/docs/financial/Description.md) | Boost, pugixml and OpenSSL finance examples |
 | [VTK Visualization](/docs/vtk-visualization/Description.md) | VTK 9.7.2 native OpenGL2, GPU volume raycast, analytical geometry, TBB/OpenMP and CTest load |
 | [Neon Physics Arena](/docs/neon-physics-arena/Description.md) | SDL3 3.4.20 and Box2D 3.2.0 interactive game-physics scene, repeatability and headless CTest stress |\n| [Geospatial Skia](/docs/geospatial-skia/Description.md) | Skia, OpenMP, oneTBB, SDL2 and OpenGL |

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 if(NOT DEFINED ROOT)
    message(FATAL_ERROR "ROOT required")
 endif()
-set(_projects WeatherClient PolicyTest CompareTest GeneratorTest financial geospatial-skia opengl-sdl2-earth
+set(_projects WeatherClient PolicyTest CompareTest GeneratorTest ProjectionTest financial geospatial-skia opengl-sdl2-earth
    openmp-galaxy openmp-mandelbrot pdf-image-extraction
    pdfium/Common pdfium/SDL2 pdfium/VCL skia-direct-showcase
    graphics/imgui-neon-lab graphics/implot-signal-theater graphics/matplot-chaos-atlas
