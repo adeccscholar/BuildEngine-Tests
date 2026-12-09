@@ -35,34 +35,37 @@ namespace {
    using MoveTwice = List<std::unique_ptr<int>, std::unique_ptr<int>>;
    using Text = List<std::string>;
 
-   static_assert(adecc::Projection<One, One>(std::tuple{7}) == std::tuple{7});
+   static_assert(adecc::Projection<One, One>(std::tuple{7}, p::BindSource<0, 0>()) == std::tuple{7});
    static_assert(adecc::Projection<Three, Two>(std::tuple{1, 2, 3},
-      p::DropSource<1>()) == std::tuple{1, 3});
+      p::BindSource<0, 0>(), p::BindSource<2, 1>()) == std::tuple{1, 3});
    static_assert(adecc::Projection<One, Three>(std::tuple{7},
-      p::BindDefault<0>(), p::BindValue<2>(9)) == std::tuple{0, 7, 9});
+      p::BindDefault<0>(), p::BindSource<0, 1>(), p::BindValue<2>(9)) == std::tuple{0, 7, 9});
    static_assert(adecc::Projection<Two, Two>(std::tuple{1, 2},
-      p::BindSource<1, 0>()) == std::tuple{2, 1});
+      p::BindSource<0, 1>(), p::BindSource<1, 0>()) == std::tuple{2, 1});
    static_assert(adecc::Projection<One, Two>(std::tuple{4},
-      p::BindCompute<1, 0, 0>([](int iA, int iB) { return iA + iB; }))
+      p::BindSource<0, 0>(), p::BindCompute<1, 0, 0>([](int iA, int iB) { return iA + iB; }))
       == std::tuple{4, 8});
    static_assert(adecc::Projection<One, One>(std::tuple{4},
-      p::DropSource<0>(), p::BindCompute<0, 0>([](int iValue) { return 2 * iValue; }))
+      p::BindCompute<0, 0>([](int iValue) { return 2 * iValue; }))
       == std::tuple{8});
    static_assert(!Projectable<One, Two, One::type_list>);
    static_assert(!Projectable<Two, One, Two::type_list>);
-   static_assert(!Projectable<One, One, One::type_list, decltype(p::DropSource<1>())>);
+   static_assert(!Projectable<One, One, One::type_list>);
+   static_assert(!Projectable<Two, Two, Two::type_list, decltype(p::BindSource<0, 0>())>);
+   static_assert(!Projectable<One, One, One::type_list, decltype(p::BindSource<0, 0>()), decltype(p::BindDefault<0>())>);
+   static_assert(adecc::Projection<Three, One>(std::tuple{1, 2, 3}, p::BindValue<0>(8)) == std::tuple{8});
    static_assert(!Projectable<One, One, One::type_list, decltype(p::BindSource<1, 0>())>);
    static_assert(!Projectable<One, One, One::type_list, decltype(p::BindSource<0, 1>())>);
    static_assert(!Projectable<One, Two, One::type_list,
       decltype(p::BindValue<0>(1)), decltype(p::BindDefault<0>())>);
    static_assert(!Projectable<One, One, One::type_list,
-      decltype(p::DropSource<0>()), decltype(p::BindCompute<0, 1>([](int iValue) { return iValue; }))>);
+      decltype(p::BindCompute<0, 1>([](int iValue) { return iValue; }))>);
    static_assert(!Projectable<One, One, One::type_list,
-      decltype(p::DropSource<0>()), decltype(p::BindCompute<0, 0>([](std::string const&) { return 1; }))>);
+      decltype(p::BindCompute<0, 0>([](std::string const&) { return 1; }))>);
    static_assert(!Projectable<One, One, One::type_list,
-      decltype(p::DropSource<0>()), decltype(p::BindCompute<0, 0>([](int) {}))>);
-   static_assert(!Projectable<Move, Move, Move::type_list&>);
-   static_assert(Projectable<Move, Move, Move::type_list>);
+      decltype(p::BindCompute<0, 0>([](int) {}))>);
+   static_assert(!Projectable<Move, Move, Move::type_list&, decltype(p::BindSource<0, 0>())>);
+   static_assert(Projectable<Move, Move, Move::type_list, decltype(p::BindSource<0, 0>())>);
    static_assert(!Projectable<Move, MoveTwice, Move::type_list,
       decltype(p::BindSource<0, 0>()), decltype(p::BindSource<0, 1>())>);
    static_assert(!Projectable<Text, One, Text::type_list,
@@ -110,20 +113,23 @@ namespace {
       std::map<std::string, int> const mpId{{"expansion", 12}};
       std::map<std::string, std::string> const mpName{{"expansion", "Expansion"}};
       auto aResult = adecc::Projection<From, To>(aRow,
+         p::BindSource<0, 0>(),
          p::BindMapping<2, 1>(mpId),
+         p::BindSource<1, 2>(),
          p::BindMapping<2, 3>(mpName),
-         p::BindCompute<4, 2>([](std::string const& strType) { return strType == "expansion"; }));
+         p::BindCompute<4, 2>([](std::string const& strType) { return strType == "expansion"; }),
+         p::BindSource<3, 5>());
       Check(aResult == To::type_list{7, 12, "name", "Expansion", true, 42}, "multiple mappings");
       Check(std::get<2>(aRow) == "expansion", "mapping must preserve source");
 
       using Wide = List<long long>;
-      Check(adecc::Projection<One, Wide>(std::tuple{9}) == Wide::type_list{9},
-         "implicit conversion");
+      Check(adecc::Projection<One, Wide>(std::tuple{9}, p::BindSource<0, 0>()) == Wide::type_list{9},
+         "automatic conversion of explicitly bound source");
       Check(adecc::Transform<One, One>(std::tuple{9}) == std::tuple{9},
          "legacy Transform coexistence");
 
       using Optional = List<int, std::optional<int>>;
-      Check(adecc::Projection<One, Optional>(std::tuple{9}, p::BindDefault<1>())
+      Check(adecc::Projection<One, Optional>(std::tuple{9}, p::BindSource<0, 0>(), p::BindDefault<1>())
          == Optional::type_list{9, std::nullopt}, "optional default");
 
       try {
@@ -144,27 +150,27 @@ namespace {
       using To = List<std::string, int>;
       auto aResult = adecc::Projection<From, To>(
          From::type_list{Information{"name", 42}},
-         p::DropSource<0>(), p::BindCompute<0, 0>(&Information::strName),
+         p::BindCompute<0, 0>(&Information::strName),
          p::BindCompute<1, 0>(&Information::iCount));
       Check(aResult == To::type_list{"name", 42}, "member pointers");
 
       using Size = List<std::string, std::size_t>;
       Check(adecc::Projection<Text, Size>(Text::type_list{"abc"},
-         p::BindCompute<1, 0>(&std::string::size)) == Size::type_list{"abc", 3},
-         "unary compute with implicit transfer");
+         p::BindSource<0, 0>(), p::BindCompute<1, 0>(&std::string::size)) == Size::type_list{"abc", 3},
+         "unary compute with explicit transfer");
 
       int iCounter{};
       auto aGenerator = p::BindCompute<1>([&iCounter] { return ++iCounter; });
-      Check(adecc::Projection<One, Two>(std::tuple{7}, aGenerator) == std::tuple{7, 1},
+      Check(adecc::Projection<One, Two>(std::tuple{7}, p::BindSource<0, 0>(), aGenerator) == std::tuple{7, 1},
          "first generated value");
-      Check(adecc::Projection<One, Two>(std::tuple{7}, aGenerator) == std::tuple{7, 2},
+      Check(adecc::Projection<One, Two>(std::tuple{7}, p::BindSource<0, 0>(), aGenerator) == std::tuple{7, 2},
          "second generated value");
 
       auto const aConstant = p::BindValue<1>(std::string{"constant"});
       using Pair = List<int, std::string>;
-      Check(adecc::Projection<One, Pair>(std::tuple{7}, aConstant) == Pair::type_list{7, "constant"},
+      Check(adecc::Projection<One, Pair>(std::tuple{7}, p::BindSource<0, 0>(), aConstant) == Pair::type_list{7, "constant"},
          "const reusable binding");
-      Check(adecc::Projection<One, Pair>(std::tuple{8}, aConstant) == Pair::type_list{8, "constant"},
+      Check(adecc::Projection<One, Pair>(std::tuple{8}, p::BindSource<0, 0>(), aConstant) == Pair::type_list{8, "constant"},
          "repeated reusable binding");
 
       Check(adecc::Projection<Text, One>(Text::type_list{"abc"},
@@ -175,7 +181,7 @@ namespace {
    /** \brief Checks move-only transfer and safe repeated reads. */
    void TestOwnership() {
       Move::type_list aMove{std::make_unique<int>(42)};
-      auto aMoved = adecc::Projection<Move, Move>(std::move(aMove));
+      auto aMoved = adecc::Projection<Move, Move>(std::move(aMove), p::BindSource<0, 0>());
       Check(!std::get<0>(aMove) && std::get<0>(aMoved) && *std::get<0>(aMoved) == 42,
          "move-only transfer");
 
@@ -190,13 +196,12 @@ namespace {
          std::get<0>(aRepeated).strValue == "retained" &&
          std::get<1>(aRepeated).strValue == "retained", "repeated source copies");
       aCounts = {};
-      auto aSingle = adecc::Projection<Single, Single>(std::move(aRow));
+      auto aSingle = adecc::Projection<Single, Single>(std::move(aRow), p::BindSource<0, 0>());
       Check(aCounts.iCopies == 0 && aCounts.iMoves > 0 &&
          std::get<0>(aSingle).strValue == "retained", "unique source moves");
 
       Move::type_list aRead{std::make_unique<int>(11)};
       auto aValues = adecc::Projection<Move, Two>(std::move(aRead),
-         p::DropSource<0>(),
          p::BindCompute<0, 0>([](std::unique_ptr<int> const& pValue) { return *pValue; }),
          p::BindCompute<1, 0>([](std::unique_ptr<int> const& pValue) { return *pValue + 1; }));
       Check(aValues == std::tuple{11, 12} && std::get<0>(aRead), "repeated move-only observation");
@@ -208,6 +213,7 @@ namespace {
       int iCalls{};
       auto aRange = vecRows | std::views::transform([&iCalls](auto const& aRow) {
          return adecc::Projection<One, Two>(aRow,
+            p::BindSource<0, 0>(),
             p::BindCompute<1, 0>([&iCalls](int iValue) {
                ++iCalls;
                return iValue * 2;

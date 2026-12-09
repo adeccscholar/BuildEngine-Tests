@@ -27,7 +27,7 @@
     {
       "type": "library",
       "name": "adecc-core-lib",
-      "version": "ab416a9375ab5c0f3ae9a93caa54756cafb3a6a5",
+      "version": "bdf7b8ca881f8074df523bb14a8447580fd21295",
       "bom-ref": "lib:adecc-core-lib",
       "licenses": [
         {
