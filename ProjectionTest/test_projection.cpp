@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -178,6 +179,91 @@ namespace {
          == std::tuple{3}, "callable mapping");
       }
 
+   /** \brief Models a persistent row with primary-key-only ordering.
+   \details Supplies the same key constructor and read interface used by system data.
+   */
+   struct AccountTypeRow {
+      std::tuple<int, std::string, std::string> aData;
+
+      explicit AccountTypeRow(int iKey) : aData{iKey, {}, {}} {}
+      AccountTypeRow(int iKey, std::string strName, std::string strCode)
+         : aData{iKey, std::move(strName), std::move(strCode)} {}
+
+      bool operator<(AccountTypeRow const& aOther) const {
+         return std::get<0>(aData) < std::get<0>(aOther.aData);
+         }
+
+      decltype(auto) Data() const { return (aData); }
+
+      template<std::size_t Index>
+      decltype(auto) Get() const { return std::get<Index>(aData); }
+
+      std::string const& Denotation() const { return Get<1>(); }
+      std::string const& Abbreviation() const { return Get<2>(); }
+      };
+
+   using AccountTable = std::set<AccountTypeRow>;
+
+   template<auto Selector, typename table_ty>
+   concept TableBindable = requires(table_ty&& aTable) {
+      p::BindMapping<0, 0, Selector>(std::forward<table_ty>(aTable));
+      };
+
+   static_assert(TableBindable<1, AccountTable&>);
+   static_assert(TableBindable<2, AccountTable const&>);
+   static_assert(TableBindable<&AccountTypeRow::Denotation, AccountTable&>);
+   static_assert(!TableBindable<-1, AccountTable&>);
+   static_assert(!TableBindable<3, AccountTable&>);
+   static_assert(!TableBindable<nullptr, AccountTable&>);
+   static_assert(!TableBindable<[](AccountTypeRow const&) {}, AccountTable&>);
+   static_assert(!TableBindable<1, AccountTable>);
+
+   using TableBinding = decltype(p::BindMapping<0, 0, 1>(std::declval<AccountTable&>()));
+   static_assert(Projectable<One, Text, One::type_list, TableBinding>);
+   static_assert(!Projectable<Text, Text, Text::type_list, TableBinding>);
+   static_assert(std::same_as<decltype(adecc::projection_detail::SelectValue<1>(
+      std::declval<AccountTypeRow const&>())), std::string const&>);
+
+   /** \brief Exercises compile-time selectors and value-table lookup diagnostics.
+   \details Checks const tables, repeated source keys and reusable bindings.
+   \throw std::runtime_error If an acceptance condition fails.
+   */
+   void TestValueTable() {
+      AccountTable const setAccountTypes{
+         AccountTypeRow{1, "Asset", "A"},
+         AccountTypeRow{2, "Liability", "L"}
+         };
+      using Result = List<std::string, std::string, std::string, std::string>;
+      auto aBinding = p::BindMapping<0, 0, &AccountTypeRow::Denotation>(setAccountTypes);
+      auto aResult = adecc::Projection<One, Result>(std::tuple{2},
+         aBinding,
+         p::BindMapping<0, 1, &AccountTypeRow::Abbreviation>(setAccountTypes),
+         p::BindMapping<0, 2, 1>(setAccountTypes),
+         p::BindMapping<0, 3, []<typename row_ty>(row_ty const& aRow) {
+            return aRow.Denotation() + " (" + aRow.Abbreviation() + ")";
+            }>(setAccountTypes));
+      Check(aResult == Result::type_list{"Liability", "L", "Liability", "Liability (L)"},
+         "value table selectors");
+      Check(adecc::Projection<One, Text>(std::tuple{1}, aBinding) == Text::type_list{"Asset"},
+         "reusable table binding");
+
+      AccountTable setMutable = setAccountTypes;
+      auto aMutableBinding = p::BindMapping<0, 0, 2>(setMutable);
+      setMutable.emplace(3, "Equity", "E");
+      Check(adecc::Projection<One, Text>(std::tuple{3}, aMutableBinding) == Text::type_list{"E"},
+         "table referenced rather than copied");
+
+      try {
+         (void)adecc::Projection<One, Text>(std::tuple{99}, aBinding);
+         throw std::runtime_error{"missing value table key was accepted"};
+         }
+      catch(std::out_of_range const& aError) {
+         std::string_view svError{aError.what()};
+         Check(svError.contains("source index 0") && svError.contains("target index 0") &&
+            svError.contains("99"), "qualified value table mapping error");
+         }
+      }
+
    /** \brief Checks move-only transfer and safe repeated reads. */
    void TestOwnership() {
       Move::type_list aMove{std::make_unique<int>(42)};
@@ -234,6 +320,7 @@ int main() {
    try {
       TestStructure();
       TestCompute();
+      TestValueTable();
       TestOwnership();
       TestRange();
       std::cout << "Projection tests PASS\n";
