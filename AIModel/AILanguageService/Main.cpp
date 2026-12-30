@@ -1,4 +1,7 @@
 #include <llama.h>
+#include <ggml-backend.h>
+#include <chrono>
+#include <string_view>
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
 #include <nlohmann/json.hpp>
@@ -27,6 +30,25 @@ struct Backend {
    Backend& operator=(Backend const&) = delete;
    };
 
+using clock_ty = std::chrono::steady_clock;
+
+double Seconds(clock_ty::time_point aStart) {
+   return std::chrono::duration<double>(clock_ty::now() - aStart).count();
+   }
+
+void ListDevices() {
+   for(std::size_t u = 0; u < ggml_backend_dev_count(); ++u) {
+      auto aDevice = ggml_backend_dev_get(u);
+      std::size_t uFree {}, uTotal {};
+      ggml_backend_dev_memory(aDevice, &uFree, &uTotal);
+      auto aRegistry = ggml_backend_dev_backend_reg(aDevice);
+      std::cout << ggml_backend_dev_name(aDevice) << " | "
+         << ggml_backend_dev_description(aDevice) << " | "
+         << (aRegistry ? ggml_backend_reg_name(aRegistry) : "unknown")
+         << " | free/total MiB: " << uFree / 1048576 << '/' << uTotal / 1048576 << std::endl;
+      }
+   }
+
 using model_ptr = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
 using context_ptr = std::unique_ptr<llama_context, decltype(&llama_free)>;
 using sampler_ptr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
@@ -38,6 +60,8 @@ using sampler_ptr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)
     \returns Generated UTF-8 text.
     \throw std::runtime_error On inference or input failure. */
 std::string Generate(llama_model* theModel, json const& theRequest) {
+   auto const aStart = clock_ty::now();
+   std::cout << "Chat: tokenization" << std::endl;
    auto const& aMessages = theRequest.at("messages");
    if(!aMessages.is_array() || aMessages.empty() || aMessages.size() > 64)
       throw std::runtime_error("Invalid messages");
@@ -73,6 +97,7 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
    auto const iMax = theRequest.value("max_tokens", 256);
    if(iMax < 1 || iMax > 1024 || vecTokens.size() + static_cast<std::size_t>(iMax) > 4096)
       throw std::runtime_error("Context budget exceeded");
+   std::cout << "Prompt tokens: " << vecTokens.size() << "; context creation" << std::endl;
    auto aParams = llama_context_default_params();
    aParams.n_ctx = 4096;
    aParams.n_batch = 4096;
@@ -80,12 +105,20 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
    if(!pContext) throw std::runtime_error("Context creation failed");
    sampler_ptr pSampler(llama_sampler_init_greedy(), llama_sampler_free);
    if(!pSampler) throw std::runtime_error("Sampler creation failed");
+   auto const aPromptStart = clock_ty::now();
+   std::cout << "Prompt decode" << std::endl;
    if(llama_decode(pContext.get(), llama_batch_get_one(vecTokens.data(),
       static_cast<int32_t>(vecTokens.size()))) != 0) throw std::runtime_error("Prompt decode failed");
+   std::cout << "Prompt seconds: " << Seconds(aPromptStart) << std::endl;
+   auto const aGenerationStart = clock_ty::now();
+   int iGenerated = 0;
    std::string strAnswer;
    for(int i = 0; i < iMax; ++i) {
       auto aToken = llama_sampler_sample(pSampler.get(), pContext.get(), -1);
       if(llama_vocab_is_eog(pVocab, aToken)) break;
+      ++iGenerated;
+      if(iGenerated == 1 || iGenerated % 16 == 0)
+         std::cout << "Generated tokens: " << iGenerated << "; seconds: " << Seconds(aGenerationStart) << std::endl;
       std::array<char, 256> arrPiece {};
       auto iLength = llama_token_to_piece(pVocab, aToken, arrPiece.data(),
          static_cast<int32_t>(arrPiece.size()), 0, false);
@@ -101,22 +134,49 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
       if(i + 1 < iMax && llama_decode(pContext.get(), llama_batch_get_one(&aToken, 1)) != 0)
          throw std::runtime_error("Generation decode failed");
       }
+   auto const flSeconds = Seconds(aGenerationStart);
+   std::cout << "Generated: " << iGenerated << "; tokens/s: "
+      << (flSeconds > 0 ? iGenerated / flSeconds : 0.0)
+      << "; total seconds: " << Seconds(aStart) << std::endl;
    return strAnswer;
    }
 }
 
 int main(int argc, char** argv) {
    try {
-      if(argc != 4) throw std::runtime_error("Usage: AILanguageService model.gguf port gpu-layers");
+      Backend theBackend;
+      if(argc == 2 && std::string_view(argv[1]) == "--list-devices") {
+         ListDevices();
+         return 0;
+         }
+      if(argc != 4 && argc != 5)
+         throw std::runtime_error("Usage: AILanguageService model.gguf port gpu-layers [device-name]");
       int const iPort = std::stoi(argv[2]);
       int const iLayers = std::stoi(argv[3]);
       if(iPort < 1024 || iPort > 65535 || iLayers < 0 || iLayers > 999)
          throw std::runtime_error("Invalid port or GPU layers");
-      Backend theBackend;
+      ListDevices();
       auto aParams = llama_model_default_params();
+      std::array<ggml_backend_dev_t, 2> arrDevices {};
+      if(argc == 5) {
+         if(iLayers == 0) throw std::runtime_error("Explicit GPU device requires positive gpu-layers");
+         auto aDevice = ggml_backend_dev_by_name(argv[4]);
+         if(!aDevice) throw std::runtime_error("Unknown device name");
+         auto const aType = ggml_backend_dev_type(aDevice);
+         if(aType != GGML_BACKEND_DEVICE_TYPE_GPU && aType != GGML_BACKEND_DEVICE_TYPE_IGPU)
+            throw std::runtime_error("Selected device is not a GPU");
+         arrDevices[0] = aDevice;
+         aParams.devices = arrDevices.data();
+         aParams.split_mode = LLAMA_SPLIT_MODE_NONE;
+         aParams.main_gpu = 0;
+         }
+      std::cout << "Requested device: " << (iLayers == 0 ? "CPU (no layer offload)" :
+         argc == 5 ? argv[4] : "automatic") << "; GPU layers: " << iLayers << std::endl;
+      auto const aLoadStart = clock_ty::now();
       aParams.n_gpu_layers = iLayers;
       model_ptr pModel(llama_model_load_from_file(argv[1], aParams), llama_model_free);
       if(!pModel) throw std::runtime_error("Model loading failed");
+      std::cout << "Model load seconds: " << Seconds(aLoadStart) << std::endl;
       net::io_context theIO;
       net::ip::tcp::acceptor theAcceptor(theIO, {net::ip::make_address("127.0.0.1"),
          static_cast<unsigned short>(iPort)});
@@ -130,6 +190,7 @@ int main(int argc, char** argv) {
             theParser.body_limit(1048576);
             http::read(theStream, theBuffer, theParser);
             auto const& aRequest = theParser.get();
+            std::cout << aRequest.method_string() << " " << aRequest.target() << std::endl;
             http::response<http::string_body> aResponse{http::status::ok, aRequest.version()};
             aResponse.set(http::field::content_type, "application/json");
             aResponse.keep_alive(false);
@@ -151,6 +212,7 @@ int main(int argc, char** argv) {
             aResponse.body() = aBody.dump(-1, ' ', false, json::error_handler_t::replace);
             aResponse.prepare_payload();
             http::write(theStream, aResponse);
+            std::cout << "HTTP response: " << aResponse.result_int() << std::endl;
             beast::error_code theError;
             theStream.socket().shutdown(net::ip::tcp::socket::shutdown_both, theError);
             }
