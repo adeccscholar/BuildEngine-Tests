@@ -2,7 +2,7 @@
 #pragma hdrstop
 #include "MainForm.h"
 #include "../AIConfiguration.h"
-#include "ProcessRunner.h"
+#include "NativeProcess.h"
 #include <pugixml.hpp>
 #include <algorithm>
 #include <chrono>
@@ -11,8 +11,7 @@
 #pragma resource "*.dfm"
 TMainForm* MainForm;
 namespace fs = std::filesystem;
-namespace common = adecc::buildengine::common;
-namespace process = adecc::process;
+
 
 __fastcall TMainForm::TMainForm(TComponent* theOwner) : TForm(theOwner) {
    theBin = fs::path(Application->ExeName.c_str()).parent_path();
@@ -63,17 +62,10 @@ void TMainForm::Launch(std::wstring const& strId, fs::path const& theExe,
    auto const theLog = theRoot / L"logs" / (strId + L".log");
    auto const theWorking = theConfig.parent_path();
    a->theThread = std::jthread([this,pJob,theExe,theLog,theWorking,vecArgs=std::move(vecArgs),bPersistent](std::stop_token theStop) {
-      struct Evaluator {
-         TMainForm* pForm;
-         process::OutputEvaluation Evaluate(process::ProcessOutputLine const& a) {
-            pForm->Append(a.strText);
-            return {};
-            }
-         };
       try {
-         process::ProcessRunner const theRunner;
-         auto const a = theRunner.RunManaged(theExe,vecArgs,theWorking,theLog,Evaluator{this},theStop,bPersistent);
-         Append(pJob->strId + L": exit " + std::to_wstring(a.uExitCode));
+         auto const uExit = adecc::models::RunProcess(theExe, vecArgs, theWorking, theLog, theStop,
+            [this](std::wstring const& strLine) { Append(strLine); });
+         Append(pJob->strId + L": exit " + std::to_wstring(uExit));
          }
       catch(std::exception const& a) { Append(pJob->strId + L": " + pugi::as_wide(a.what())); }
       pJob->bDone.store(true);

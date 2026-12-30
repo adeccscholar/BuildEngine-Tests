@@ -1,4 +1,4 @@
-# Shared configuration and explicitly selected native BuildEngine binaries.
+# Shared standalone AI configuration.
 set(AI_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/AIModels.xml" CACHE FILEPATH "Central AI configuration")
 function(ai_install_config theTarget)
    add_custom_target(${theTarget}_config ALL
@@ -6,16 +6,4 @@ function(ai_install_config theTarget)
       DEPENDS "${AI_CONFIG_FILE}" VERBATIM)
    add_dependencies(${theTarget}_config ${theTarget})
    install(FILES "${AI_CONFIG_FILE}" DESTINATION . RENAME AIModels.xml)
-endfunction()
-function(ai_use_common theTarget)
-   set(AI_BUILDENGINE_COMMON_SOURCE "" CACHE PATH "BuildEngine-Common repository root")
-   set(AI_BUILDENGINE_BINARY_DIR "" CACHE PATH "Matching Win64x configuration binaries")
-   foreach(_file IN ITEMS "${AI_BUILDENGINE_COMMON_SOURCE}/src/HashUtils.h" "${AI_BUILDENGINE_BINARY_DIR}/BuildEngineCommon.lib" "${AI_BUILDENGINE_BINARY_DIR}/BuildEngineCommon.dll")
-      if(NOT EXISTS "${_file}")
-         message(FATAL_ERROR "Missing explicit BuildEngine dependency: ${_file}")
-      endif()
-   endforeach()
-   target_include_directories(${theTarget} PRIVATE "${AI_BUILDENGINE_COMMON_SOURCE}/src")
-   target_link_libraries(${theTarget} PRIVATE "${AI_BUILDENGINE_BINARY_DIR}/BuildEngineCommon.lib")
-   install(FILES "${AI_BUILDENGINE_BINARY_DIR}/BuildEngineCommon.dll" DESTINATION .)
 endfunction()

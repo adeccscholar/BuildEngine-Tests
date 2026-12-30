@@ -1,6 +1,5 @@
 #include "../AIConfiguration.h"
-#include "HashUtils.h"
-#include "HttpClient.h"
+#include "NativeTransfer.h"
 
 #include <pugixml.hpp>
 
@@ -22,7 +21,7 @@
 
 namespace adecc::models {
 namespace fs = std::filesystem;
-namespace common = adecc::buildengine::common;
+
 
 struct Artifact {
    std::string strPath;
@@ -179,7 +178,7 @@ struct Model {
       auto const theFile = theDirectory / a.strPath;
       return fs::is_regular_file(fs::symlink_status(theFile))
           && (!a.uBytes || fs::file_size(theFile) == *a.uBytes)
-          && common::Sha256File(theFile) == a.strSha256;
+          && Sha256File(theFile) == a.strSha256;
       });
    }
 
@@ -225,7 +224,6 @@ void Install(fs::path const& theRoot, fs::path const& theCacheRoot, Model const&
       }
    fs::create_directories(theDestination.parent_path());
    StagingDirectory theStaging { theDestination.parent_path() / (theModel.strRevision + ".partial") };
-   common::HttpClient const theClient;
    for(auto const& a : theModel.vecArtifacts) {
       auto const theCached = theCacheRoot / a.strSha256;
       fs::create_directories(theCacheRoot);
@@ -233,15 +231,15 @@ void Install(fs::path const& theRoot, fs::path const& theCacheRoot, Model const&
          StagingDirectory theDownload { theCacheRoot / (a.strSha256 + ".partial") };
          auto const theFile = theDownload.Path() / "artifact";
          std::cout << "Downloading " << a.strPath << '\n';
-         auto const theResponse = theClient.GetToFile(a.strUrl, theFile);
-         if(theResponse.iStatus != 200 || (a.uBytes && fs::file_size(theFile) != *a.uBytes)
-            || common::Sha256File(theFile) != a.strSha256)
+         auto const iStatus = Download(a.strUrl, theFile);
+         if(iStatus != 200 || (a.uBytes && fs::file_size(theFile) != *a.uBytes)
+            || Sha256File(theFile) != a.strSha256)
             throw std::runtime_error { "download failed integrity verification" };
          fs::rename(theFile, theCached);
          }
       if(!fs::is_regular_file(fs::symlink_status(theCached))
          || (a.uBytes && fs::file_size(theCached) != *a.uBytes)
-         || common::Sha256File(theCached) != a.strSha256)
+         || Sha256File(theCached) != a.strSha256)
          throw std::runtime_error { "invalid cache artifact; preserved for maintenance" };
       auto const theTarget = theStaging.Path() / a.strPath;
       fs::create_directories(theTarget.parent_path());
