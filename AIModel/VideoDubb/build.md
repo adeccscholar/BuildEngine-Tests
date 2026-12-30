@@ -26,7 +26,7 @@ The parent directory must exist and the output directory must be new. Each segme
 ## Transcribe audio
 
 ```bat
-VideoDubb.exe transcribe "D:\Videos\lecture-pcm" "D:\Videos\lecture-transcript" "D:\Models\ggml-medium.bin" de 8 cpu
+VideoDubb.exe transcribe "D:\Videos\lecture-pcm" "D:\Videos\lecture-transcript" whisper-large-v3-turbo de 8 cpu
 ```
 
-Use a locally supplied multilingual Whisper model; `auto` selects automatic language detection. Replace `cpu` with `gpu` to request GPU inference. Output directory must be new. Each checkpoint contains source sample coordinates and recognized text; the final manifest marks completion. Native qualification pending.
+Use a locally supplied multilingual Whisper model; `auto` selects automatic language detection. Use `VideoDubb.exe devices` to enumerate devices; replace `cpu` with an exact GPU device name, e.g. `Vulkan1`. The generic `gpu` selector is rejected. An optional final AIModels.xml argument overrides the executable-adjacent configuration. Output directory must be new. Each checkpoint contains source sample coordinates and recognized text; the final manifest marks completion. Native qualification pending.

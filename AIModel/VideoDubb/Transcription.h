@@ -90,13 +90,14 @@ Only contiguous neighbors contribute overlap. Checkpoints retain source sample c
 \param aModel Local Whisper model.
 \param strLanguage Whisper language code or auto.
 \param iThreads Inference thread count.
-\param bGpu Enable the configured GPU backend.
+\param iDevice Whisper GPU ordinal or -1 for CPU.
+\param strDevice Requested GGML device name.
 \throw std::exception On validation, inference or persistence failure.
 \note Midpoint ownership is heuristic; boundary duplicates and omissions require qualification.
 */
 inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
                        fs::path const& aModel, std::string const& strLanguage,
-                       int iThreads, bool bGpu) {
+                       int iThreads, int iDevice, std::string const& strDevice) {
    auto const aManifest = ReadRecord(aInput / "manifest.json");
    if(aManifest.at("schemaVersion") != 1 || aManifest.at("complete") != true ||
       aManifest.at("sample_rate") != 16000 || aManifest.at("channels") != 1 ||
@@ -110,7 +111,8 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
    auto const strUtf8 = aModel.u8string();
    std::string const strModel(strUtf8.begin(), strUtf8.end());
    auto aContextParams = whisper_context_default_params();
-   aContextParams.use_gpu = bGpu;
+   aContextParams.use_gpu = iDevice >= 0;
+   aContextParams.gpu_device = iDevice >= 0 ? iDevice : 0;
    std::unique_ptr<whisper_context, WhisperDeleter> upContext(
       whisper_init_from_file_with_params(strModel.c_str(), aContextParams));
    if(!upContext) throw std::runtime_error("Whisper model initialization failed");
@@ -172,7 +174,7 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
    double const flSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - aBegin).count();
    Publish(aOutput / "manifest.json", {{"schemaVersion", 1}, {"complete", true},
       {"extraction", aManifest}, {"segment_count", uCount}, {"model", strModel},
-      {"whisper_version", whisper_version()}, {"language", strLanguage}, {"gpu_requested", bGpu},
+      {"whisper_version", whisper_version()}, {"language", strLanguage}, {"gpu_requested", iDevice >= 0}, {"device_requested", strDevice}, {"gpu_ordinal", iDevice},
       {"threads", iThreads}, {"overlap_samples", uOverlap}, {"audio_samples", iTotal},
       {"elapsed_seconds", flSeconds}, {"real_time_factor", flSeconds / (static_cast<double>(iTotal) / 16000.0)}});
    }

@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <nlohmann/json.hpp>
 #include "Transcription.h"
+#include "ModelSelection.h"
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -321,12 +322,20 @@ int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
    try {
-      if(iArgc == 8 && std::wstring_view(aArgv[1]) == L"transcribe") {
+      if(iArgc == 2 && std::wstring_view(aArgv[1]) == L"devices") {
+         videodubb::ListDevices();
+         return 0;
+         }
+      if((iArgc == 8 || iArgc == 9) && std::wstring_view(aArgv[1]) == L"transcribe") {
          std::wstring_view const svLanguage(aArgv[5]);
          std::string const strLanguage(svLanguage.begin(), svLanguage.end());
          std::wstring_view const svBackend(aArgv[7]);
-         if(svBackend != L"cpu" && svBackend != L"gpu") throw std::runtime_error("Expected cpu or gpu");
-         videodubb::Transcribe(aArgv[2], aArgv[3], aArgv[4], strLanguage, ParseNumber(aArgv[6], 1, 256), svBackend == L"gpu");
+         std::string const strDevice(svBackend.begin(), svBackend.end());
+         auto const aConfig = iArgc == 9 ? std::filesystem::path(aArgv[8]) :
+            std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path() / "AIModels.xml";
+         auto const aModel = videodubb::ResolveModel(aArgv[4], aConfig);
+         int const iDevice = videodubb::ResolveDevice(strDevice);
+         videodubb::Transcribe(aArgv[2], aArgv[3], aModel, strLanguage, ParseNumber(aArgv[6], 1, 256), iDevice, strDevice);
          return 0;
          }
       if(iArgc == 6 && std::wstring_view(aArgv[1]) == L"extract") {
@@ -334,7 +343,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-file> <language|auto> <threads> <cpu|gpu>\n";
+         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';
