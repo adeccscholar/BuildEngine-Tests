@@ -29,6 +29,26 @@ UnicodeString ToUnicode(std::string const& str) {
       throw std::runtime_error("UTF-8 conversion failed");
    return UnicodeString(strWide.c_str());
    }
+/** \brief Append text with Windows line endings to the display.
+\details Preserve existing paragraphs and normalize CR, LF and CRLF without modifying the conversation history.
+\param aMemo Destination memo.
+\param strText Text to display.
+*/
+void AppendDisplay(TMemo* aMemo, UnicodeString const& strText) {
+   UnicodeString strNormalized;
+   for(int i=1;i<=strText.Length();++i) {
+      if(strText[i]==L'\r') {
+         if(i<strText.Length() && strText[i+1]==L'\n') ++i;
+         strNormalized+=L"\r\n";
+         }
+      else if(strText[i]==L'\n') strNormalized+=L"\r\n";
+      else strNormalized+=strText[i];
+      }
+   aMemo->SelStart=aMemo->GetTextLen();
+   aMemo->SelLength=0;
+   aMemo->SelText=strNormalized+L"\r\n";
+   aMemo->Perform(EM_SCROLLCARET,0,0);
+   }
 json Send(std::string const& strUrl,json const& aRequest,std::stop_token aStop) {
    std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> p(curl_easy_init(),curl_easy_cleanup);
    if(!p) throw std::runtime_error("curl init failed");
@@ -86,15 +106,16 @@ void __fastcall TMainForm::SendClick(TObject*) {
       auto strSystem=ToUtf8(SystemPrompt->Text);
       if(!strSystem.empty()) aMessages.push_back({{"role","system"},{"content",strSystem}});
       for(auto const& a:aHistory) aMessages.push_back(a);
-      aMessages.push_back({{"role","user"},{"content",str}});
+      auto strPrompt=str+(Thinking->Checked?"\n/think":"\n/no_think");
+      aMessages.push_back({{"role","user"},{"content",strPrompt}});
       auto fl=std::stod(ToUtf8(Temperature->Text));
       auto iMax=std::stoi(ToUtf8(MaxTokens->Text));
       if(!std::isfinite(fl)||fl<0||fl>2||iMax<1||iMax>1024) throw std::runtime_error("Invalid sampling parameters");
       json aRequest={{"messages",aMessages},{"temperature",fl},{"max_tokens",iMax}};
       strPending=str;
-      Conversation->Lines->Add(L"User: "+Request->Text);
+      AppendDisplay(Conversation,L"User:\r\n"+Request->Text+L"\r\n");
       SendButton->Enabled=false;
-      ClearButton->Enabled=false;
+      NewConversationButton->Enabled=false;
       aWorker=std::jthread([this,strUrl,aRequest](std::stop_token aStop) {
          json a;
          try { a=Send(strUrl+"/v1/chat",aRequest,aStop); }
@@ -104,9 +125,13 @@ void __fastcall TMainForm::SendClick(TObject*) {
          });
       Request->Clear();
       }
-   catch(std::exception const& e) { Conversation->Lines->Add(UnicodeString(e.what())); SendButton->Enabled=true; ClearButton->Enabled=true; }
+   catch(std::exception const& e) { Conversation->Lines->Add(UnicodeString(e.what())); SendButton->Enabled=true; NewConversationButton->Enabled=true; }
    }
 void __fastcall TMainForm::ClearClick(TObject*) {
+   Conversation->Clear();
+   }
+void __fastcall TMainForm::NewConversationClick(TObject*) {
+   if(aWorker.joinable()) return;
    aHistory=json::array();
    Conversation->Clear();
    }
@@ -116,15 +141,15 @@ void __fastcall TMainForm::TimerTick(TObject*) {
    if(!a) return;
    if(aWorker.joinable()) aWorker.join();
    SendButton->Enabled=true;
-   ClearButton->Enabled=true;
+   NewConversationButton->Enabled=true;
    try {
       if(a->contains("error")) Conversation->Lines->Add(L"Error: "+ToUnicode(a->at("error").get<std::string>()));
       else {
          auto str=a->at("content").get<std::string>();
-         Conversation->Lines->Add(L"Assistant: "+ToUnicode(str));
+         AppendDisplay(Conversation,L"Assistant:\r\n"+ToUnicode(str)+L"\r\n");
          aHistory.push_back({{"role","user"},{"content",strPending}});
          aHistory.push_back({{"role","assistant"},{"content",str}});
-         if(a->contains("metrics")) Conversation->Lines->Add(ToUnicode(a->at("metrics").dump()));
+         if(a->contains("metrics")) AppendDisplay(Conversation,L"Metrics:\r\n"+ToUnicode(a->at("metrics").dump(2))+L"\r\n");
          }
       }
    catch(std::exception const& e) { Conversation->Lines->Add(UnicodeString(e.what())); }

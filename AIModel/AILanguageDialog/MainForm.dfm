@@ -33,6 +33,14 @@ object MainForm: TMainForm
       Text = '512'
       TextHint = 'Max tokens'
     end
+    object Thinking: TCheckBox
+      Left = 240
+      Top = 72
+      Width = 200
+      Caption = 'Thinking (Qwen3)'
+      Checked = True
+      State = cbChecked
+    end
   end
   object InputPanel: TPanel
     Align = alBottom
@@ -51,13 +59,22 @@ object MainForm: TMainForm
     object ClearButton: TButton
       Left = 90
       Top = 112
-      Caption = 'Clear'
+      Width = 110
+      Caption = 'Clear Output'
       OnClick = ClearClick
+    end
+    object NewConversationButton: TButton
+      Left = 210
+      Top = 112
+      Width = 140
+      Caption = 'New Conversation'
+      OnClick = NewConversationClick
     end
   end
   object Conversation: TMemo
     Align = alClient
     ReadOnly = True
+    WordWrap = True
     ScrollBars = ssVertical
   end
   object Timer: TTimer

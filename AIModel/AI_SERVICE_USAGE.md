@@ -140,11 +140,24 @@ These are extrapolations, not benchmark guarantees. Prompt length, device, model
 | General dialogue | 0.7 | 1024 |
 | Creative writing | 0.9 | 1024 |
 
-These are experimental starting points, not qualified presets. Compare outputs on fixed prompts and record model revision, device, parameters, token counts, finish reason and timing metrics. Future dialog extensions include explicit thinking control, additional sampling controls and context-budget display.
+These are experimental starting points, not qualified presets. Compare outputs on fixed prompts and record model revision, device, parameters, token counts, finish reason and timing metrics. Future dialog extensions include additional sampling controls and context-budget display.
+
+### Reproducible request examples
+
+Run these commands in Windows cmd.exe against the running service. Compare the same prompt at different temperatures; the examples do not assert any particular generated answer.
+
+```bat
+curl -H "Content-Type: application/json" -d "{\"messages\":[{\"role\":\"user\",\"content\":\"Explain RAII in three paragraphs. /no_think\"}],\"temperature\":0,\"max_tokens\":512}" http://127.0.0.1:18081/v1/chat
+curl -H "Content-Type: application/json" -d "{\"messages\":[{\"role\":\"user\",\"content\":\"Explain RAII in three paragraphs. /no_think\"}],\"temperature\":0.7,\"top_k\":40,\"top_p\":0.95,\"seed\":42,\"max_tokens\":512}" http://127.0.0.1:18081/v1/chat
+curl -H "Content-Type: application/json" -d "{\"messages\":[{\"role\":\"user\",\"content\":\"Explain RAII in three paragraphs. /think\"}],\"temperature\":0.2,\"max_tokens\":1024}" http://127.0.0.1:18081/v1/chat
+curl -H "Content-Type: application/json" -d "{\"messages\":[{\"role\":\"system\",\"content\":\"Translate technical German to English. Preserve paragraphs.\"},{\"role\":\"user\",\"content\":\"RAII bindet Ressourcen an die Lebensdauer von Objekten. /no_think\"}],\"temperature\":0.1,\"max_tokens\":256}" http://127.0.0.1:18081/v1/chat
+```
+
+Repeat the first request with max_tokens 64, 128 and 1024. Compare finish_reason, generated_tokens and latency. To test formatting, request paragraphs, a numbered list and a fenced C++ code example. JSON escapes line breaks on the wire; after parsing, the content contains actual newline characters if the model generated them. Word wrapping is visual only; Markdown is displayed as plain text.
 
 ## Dialog
 
-Start service first, then AILanguageDialog. Enter a loopback URL, system prompt, temperature, maximum tokens and arbitrary request. Send retains successful conversation turns; Clear resets them. The current GUI displays completed responses and metrics; streaming GUI and explicit cancellation are future work. HTTP transfer timeout 300 seconds. Closing cancels the client transfer only.
+Start service first, then AILanguageDialog. Enter a loopback URL, system prompt, temperature, maximum tokens and arbitrary request. Send retains successful conversation turns; Clear Output clears only the visible transcript; New Conversation clears both transcript and history. Thinking (Qwen3) defaults to checked and appends /think or /no_think to the current user request. This is a prompt directive, not a universal model control. The display normalizes line endings to CRLF and wraps long lines without modifying stored response text. The current GUI displays completed responses and metrics; streaming GUI and explicit cancellation are future work. HTTP transfer timeout 300 seconds. Closing cancels the client transfer only.
 
 ## Qualification
 

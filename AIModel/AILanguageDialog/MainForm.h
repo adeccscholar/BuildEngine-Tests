@@ -16,14 +16,17 @@ __published:
    TEdit* SystemPrompt;
    TEdit* Temperature;
    TEdit* MaxTokens;
+   TCheckBox* Thinking;
    TMemo* Conversation;
    TPanel* InputPanel;
    TMemo* Request;
    TButton* SendButton;
    TButton* ClearButton;
+   TButton* NewConversationButton;
    TTimer* Timer;
    void __fastcall SendClick(TObject *Sender);
    void __fastcall ClearClick(TObject *Sender);
+   void __fastcall NewConversationClick(TObject *Sender);
    void __fastcall TimerTick(TObject *Sender);
 private:
    nlohmann::json aHistory=nlohmann::json::array();
