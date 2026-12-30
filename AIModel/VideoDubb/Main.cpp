@@ -15,6 +15,7 @@
 #include <utility>
 #include <cstdint>
 #include <nlohmann/json.hpp>
+#include "Transcription.h"
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -320,12 +321,20 @@ int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
    try {
+      if(iArgc == 8 && std::wstring_view(aArgv[1]) == L"transcribe") {
+         std::wstring_view const svLanguage(aArgv[5]);
+         std::string const strLanguage(svLanguage.begin(), svLanguage.end());
+         std::wstring_view const svBackend(aArgv[7]);
+         if(svBackend != L"cpu" && svBackend != L"gpu") throw std::runtime_error("Expected cpu or gpu");
+         videodubb::Transcribe(aArgv[2], aArgv[3], aArgv[4], strLanguage, ParseNumber(aArgv[6], 1, 256), svBackend == L"gpu");
+         return 0;
+         }
       if(iArgc == 6 && std::wstring_view(aArgv[1]) == L"extract") {
          Extract(aArgv[2], aArgv[3], ParseNumber(aArgv[4], 0, 100000), static_cast<unsigned>(ParseNumber(aArgv[5], 1, 300)));
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n";
+         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-file> <language|auto> <threads> <cpu|gpu>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';

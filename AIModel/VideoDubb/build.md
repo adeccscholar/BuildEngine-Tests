@@ -22,3 +22,11 @@ VideoDubb.exe extract "D:\Videos\lecture.mp4" "D:\Videos\lecture-pcm" 1 30
 ```
 
 The parent directory must exist and the output directory must be new. Each segment contains at most 480000 samples (960000 bytes at 30 seconds). JSON sidecars use a 1/16000-second time base. The final manifest marks successful completion. Do not treat an interrupted extraction as complete. No automatic resume yet.
+
+## Transcribe audio
+
+```bat
+VideoDubb.exe transcribe "D:\Videos\lecture-pcm" "D:\Videos\lecture-transcript" "D:\Models\ggml-medium.bin" de 8 cpu
+```
+
+Use a locally supplied multilingual Whisper model; `auto` selects automatic language detection. Replace `cpu` with `gpu` to request GPU inference. Output directory must be new. Each checkpoint contains source sample coordinates and recognized text; the final manifest marks completion. Native qualification pending.
