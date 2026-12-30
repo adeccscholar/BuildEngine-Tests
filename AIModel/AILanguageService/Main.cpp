@@ -107,8 +107,20 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
    if(!pSampler) throw std::runtime_error("Sampler creation failed");
    auto const aPromptStart = clock_ty::now();
    std::cout << "Prompt decode" << std::endl;
-   if(llama_decode(pContext.get(), llama_batch_get_one(vecTokens.data(),
-      static_cast<int32_t>(vecTokens.size()))) != 0) throw std::runtime_error("Prompt decode failed");
+   std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> pBatch(
+      llama_batch_ext_init(pContext.get()), llama_batch_ext_free);
+   if(!pBatch) throw std::runtime_error("Batch creation failed");
+   llama_pos iPosition = 0;
+   for(auto const aToken : vecTokens) {
+      auto const iIndex = llama_batch_ext_add_token(pBatch.get(), 0, aToken);
+      if(iIndex < 0 || !llama_batch_ext_set_pos(pBatch.get(), iIndex, &iPosition) ||
+         !llama_batch_ext_set_output_logits(pBatch.get(), iIndex,
+            static_cast<std::size_t>(iPosition) + 1 == vecTokens.size()))
+         throw std::runtime_error("Prompt batch construction failed");
+      ++iPosition;
+      }
+   if(llama_process(pContext.get(), LLAMA_PROCESS_TYPE_DECODE, pBatch.get()) != 0)
+      throw std::runtime_error("Prompt decode failed");
    std::cout << "Prompt seconds: " << Seconds(aPromptStart) << std::endl;
    auto const aGenerationStart = clock_ty::now();
    int iGenerated = 0;
@@ -131,8 +143,16 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
          strAnswer.append(strPiece.data(), static_cast<std::size_t>(iLength));
          }
       else strAnswer.append(arrPiece.data(), static_cast<std::size_t>(iLength));
-      if(i + 1 < iMax && llama_decode(pContext.get(), llama_batch_get_one(&aToken, 1)) != 0)
-         throw std::runtime_error("Generation decode failed");
+      if(i + 1 < iMax) {
+         llama_batch_ext_clear(pBatch.get());
+         auto const iIndex = llama_batch_ext_add_token(pBatch.get(), 0, aToken);
+         if(iIndex < 0 || !llama_batch_ext_set_pos(pBatch.get(), iIndex, &iPosition) ||
+            !llama_batch_ext_set_output_logits(pBatch.get(), iIndex, true))
+            throw std::runtime_error("Generation batch construction failed");
+         ++iPosition;
+         if(llama_process(pContext.get(), LLAMA_PROCESS_TYPE_DECODE, pBatch.get()) != 0)
+            throw std::runtime_error("Generation decode failed");
+         }
       }
    auto const flSeconds = Seconds(aGenerationStart);
    std::cout << "Generated: " << iGenerated << "; tokens/s: "
