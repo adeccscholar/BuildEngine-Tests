@@ -1,0 +1,164 @@
+#include <llama.h>
+#include <boost/asio.hpp>
+#include <boost/beast.hpp>
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace net = boost::asio;
+namespace beast = boost::beast;
+namespace http = beast::http;
+using json = nlohmann::json;
+
+namespace {
+
+/** \brief Owns the process-wide inference backend.
+    \details Models and contexts must be destroyed before this object. */
+struct Backend {
+   Backend() { llama_backend_init(); }
+   ~Backend() { llama_backend_free(); }
+   Backend(Backend const&) = delete;
+   Backend& operator=(Backend const&) = delete;
+   };
+
+using model_ptr = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
+using context_ptr = std::unique_ptr<llama_context, decltype(&llama_free)>;
+using sampler_ptr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
+
+/** \brief Generates one independent response.
+    \details Uses the model chat template and a fresh context per request.
+    \param theModel Loaded model.
+    \param theRequest JSON containing messages and optional max_tokens.
+    \returns Generated UTF-8 text.
+    \throw std::runtime_error On inference or input failure. */
+std::string Generate(llama_model* theModel, json const& theRequest) {
+   auto const& aMessages = theRequest.at("messages");
+   if(!aMessages.is_array() || aMessages.empty() || aMessages.size() > 64)
+      throw std::runtime_error("Invalid messages");
+   std::vector<std::string> vecRoles, vecTexts;
+   for(auto const& a : aMessages) {
+      auto strRole = a.at("role").get<std::string>();
+      auto strText = a.at("content").get<std::string>();
+      if(strRole != "system" && strRole != "user" && strRole != "assistant")
+         throw std::runtime_error("Invalid role");
+      if(strText.find('\0') != std::string::npos)
+         throw std::runtime_error("Embedded NUL");
+      vecRoles.push_back(std::move(strRole));
+      vecTexts.push_back(std::move(strText));
+      }
+   std::vector<llama_chat_message> vecMessages;
+   for(std::size_t u = 0; u < vecRoles.size(); ++u)
+      vecMessages.push_back({vecRoles[u].c_str(), vecTexts[u].c_str()});
+   auto const* szTemplate = llama_model_chat_template(theModel, nullptr);
+   if(!szTemplate) throw std::runtime_error("Model has no chat template");
+   auto const iSize = llama_chat_apply_template(szTemplate, vecMessages.data(),
+      vecMessages.size(), true, nullptr, 0);
+   if(iSize <= 0 || iSize > 1048576) throw std::runtime_error("Chat template failed");
+   std::string strPrompt(static_cast<std::size_t>(iSize) + 1, '\0');
+   auto const iWritten = llama_chat_apply_template(szTemplate, vecMessages.data(),
+      vecMessages.size(), true, strPrompt.data(), static_cast<int32_t>(strPrompt.size()));
+   if(iWritten != iSize) throw std::runtime_error("Chat template size changed");
+   auto const* pVocab = llama_model_get_vocab(theModel);
+   auto const iTokens = llama_tokenize(pVocab, strPrompt.data(), iWritten, nullptr, 0, true, true);
+   if(iTokens >= 0 || iTokens < -4096) throw std::runtime_error("Invalid prompt token count");
+   std::vector<llama_token> vecTokens(static_cast<std::size_t>(-iTokens));
+   if(llama_tokenize(pVocab, strPrompt.data(), iWritten, vecTokens.data(),
+      -iTokens, true, true) != -iTokens) throw std::runtime_error("Tokenization failed");
+   auto const iMax = theRequest.value("max_tokens", 256);
+   if(iMax < 1 || iMax > 1024 || vecTokens.size() + static_cast<std::size_t>(iMax) > 4096)
+      throw std::runtime_error("Context budget exceeded");
+   auto aParams = llama_context_default_params();
+   aParams.n_ctx = 4096;
+   aParams.n_batch = 4096;
+   context_ptr pContext(llama_init_from_model(theModel, aParams), llama_free);
+   if(!pContext) throw std::runtime_error("Context creation failed");
+   sampler_ptr pSampler(llama_sampler_init_greedy(), llama_sampler_free);
+   if(!pSampler) throw std::runtime_error("Sampler creation failed");
+   if(llama_decode(pContext.get(), llama_batch_get_one(vecTokens.data(),
+      static_cast<int32_t>(vecTokens.size()))) != 0) throw std::runtime_error("Prompt decode failed");
+   std::string strAnswer;
+   for(int i = 0; i < iMax; ++i) {
+      auto aToken = llama_sampler_sample(pSampler.get(), pContext.get(), -1);
+      if(llama_vocab_is_eog(pVocab, aToken)) break;
+      std::array<char, 256> arrPiece {};
+      auto iLength = llama_token_to_piece(pVocab, aToken, arrPiece.data(),
+         static_cast<int32_t>(arrPiece.size()), 0, false);
+      if(iLength < 0) {
+         if(iLength < -65536) throw std::runtime_error("Token piece too large");
+         std::string strPiece(static_cast<std::size_t>(-iLength), '\0');
+         iLength = llama_token_to_piece(pVocab, aToken, strPiece.data(),
+            static_cast<int32_t>(strPiece.size()), 0, false);
+         if(iLength < 0) throw std::runtime_error("Token conversion failed");
+         strAnswer.append(strPiece.data(), static_cast<std::size_t>(iLength));
+         }
+      else strAnswer.append(arrPiece.data(), static_cast<std::size_t>(iLength));
+      if(i + 1 < iMax && llama_decode(pContext.get(), llama_batch_get_one(&aToken, 1)) != 0)
+         throw std::runtime_error("Generation decode failed");
+      }
+   return strAnswer;
+   }
+}
+
+int main(int argc, char** argv) {
+   try {
+      if(argc != 4) throw std::runtime_error("Usage: AILanguageService model.gguf port gpu-layers");
+      int const iPort = std::stoi(argv[2]);
+      int const iLayers = std::stoi(argv[3]);
+      if(iPort < 1024 || iPort > 65535 || iLayers < 0 || iLayers > 999)
+         throw std::runtime_error("Invalid port or GPU layers");
+      Backend theBackend;
+      auto aParams = llama_model_default_params();
+      aParams.n_gpu_layers = iLayers;
+      model_ptr pModel(llama_model_load_from_file(argv[1], aParams), llama_model_free);
+      if(!pModel) throw std::runtime_error("Model loading failed");
+      net::io_context theIO;
+      net::ip::tcp::acceptor theAcceptor(theIO, {net::ip::make_address("127.0.0.1"),
+         static_cast<unsigned short>(iPort)});
+      std::cout << "Ready on 127.0.0.1:" << iPort << std::endl;
+      for(;;) {
+         try {
+            beast::tcp_stream theStream(theIO);
+            theAcceptor.accept(theStream.socket());
+            beast::flat_buffer theBuffer;
+            http::request_parser<http::string_body> theParser;
+            theParser.body_limit(1048576);
+            http::read(theStream, theBuffer, theParser);
+            auto const& aRequest = theParser.get();
+            http::response<http::string_body> aResponse{http::status::ok, aRequest.version()};
+            aResponse.set(http::field::content_type, "application/json");
+            aResponse.keep_alive(false);
+            json aBody;
+            try {
+               if(aRequest.method() == http::verb::get && aRequest.target() == "/health")
+                  aBody = {{"status", "ready"}};
+               else if(aRequest.method() == http::verb::post && aRequest.target() == "/v1/chat")
+                  aBody = {{"content", Generate(pModel.get(), json::parse(aRequest.body()))}};
+               else {
+                  aResponse.result(http::status::not_found);
+                  aBody = {{"error", "Unknown endpoint"}};
+                  }
+               }
+            catch(std::exception const& a) {
+               aResponse.result(http::status::bad_request);
+               aBody = {{"error", a.what()}};
+               }
+            aResponse.body() = aBody.dump(-1, ' ', false, json::error_handler_t::replace);
+            aResponse.prepare_payload();
+            http::write(theStream, aResponse);
+            beast::error_code theError;
+            theStream.socket().shutdown(net::ip::tcp::socket::shutdown_both, theError);
+            }
+         catch(std::exception const& a) { std::cerr << a.what() << '\n'; }
+         }
+      }
+   catch(std::exception const& a) {
+      std::cerr << a.what() << '\n';
+      return 1;
+      }
+   }
