@@ -12,6 +12,12 @@
 class TMainForm : public TForm {
 __published:
    TPanel* Settings;
+   TLabel* EndpointLabel;
+   TLabel* SystemPromptLabel;
+   TLabel* TemperatureLabel;
+   TLabel* MaxTokensLabel;
+   TLabel* RequestLabel;
+   TLabel* ConversationLabel;
    TEdit* Endpoint;
    TEdit* SystemPrompt;
    TEdit* Temperature;

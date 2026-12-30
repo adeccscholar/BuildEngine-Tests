@@ -47,7 +47,7 @@ void AppendDisplay(TMemo* aMemo, UnicodeString const& strText) {
    aMemo->SelStart=aMemo->GetTextLen();
    aMemo->SelLength=0;
    aMemo->SelText=strNormalized+L"\r\n";
-   aMemo->Perform(EM_SCROLLCARET,0,0);
+   aMemo->Perform(EM_SCROLLCARET, static_cast<WPARAM>(0), static_cast<LPARAM>(0));
    }
 json Send(std::string const& strUrl,json const& aRequest,std::stop_token aStop) {
    std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> p(curl_easy_init(),curl_easy_cleanup);
