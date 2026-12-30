@@ -23,5 +23,5 @@ set_target_properties(AILanguageService PROPERTIES CXX_STANDARD 23 CXX_STANDARD_
 target_compile_definitions(AILanguageService PRIVATE LLAMA_SHARED WIN32_LEAN_AND_MEAN NOMINMAX BOOST_ALL_NO_LIB BOOST_ERROR_CODE_HEADER_ONLY _WIN32_WINNT=0x0A00)
 target_include_directories(AILanguageService PRIVATE "${LLAMA_CPP_PACKAGE}/include" "${GGML_PACKAGE}/include" "${NLOHMANN_JSON_PACKAGE}/include")
 adecc_test_use_boost(AILanguageService "${BOOST_PACKAGE}")
-target_link_libraries(AILanguageService PRIVATE "${_llama_import}" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml.lib" ws2_32 mswsock)
+target_link_libraries(AILanguageService PRIVATE "${_llama_import}" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml.lib" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml-base.lib" ws2_32 mswsock)
 adecc_test_install(AILanguageService RUNTIME_CLOSURE PACKAGE_ROOTS ${AI_PACKAGE_ROOTS} TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
