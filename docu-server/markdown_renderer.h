@@ -71,8 +71,8 @@ public:
    ) noexcept;
 
    /**
-   \brief Verifies the app-local cmark-gfm runtime.
-   \param aRuntimeDirectory Directory containing the cmark-gfm runtime DLLs.
+   \brief Initializes and validates the directly linked cmark-gfm runtime.
+   \param aRuntimeDirectory Legacy runtime directory parameter, retained for source compatibility; DLLs are resolved by the Windows loader.
    */
    static void Validate(
       std::filesystem::path const& aRuntimeDirectory
@@ -80,7 +80,7 @@ public:
 
    /**
    \brief Converts one UTF-8 Markdown string to HTML.
-   \param aRuntimeDirectory Directory containing the cmark-gfm runtime DLLs.
+   \param aRuntimeDirectory Legacy runtime directory parameter, retained for source compatibility; DLLs are resolved by the Windows loader.
    \param svMarkdown UTF-8 Markdown source.
    \return Rendered HTML and detected browser-side features.
    */
@@ -91,7 +91,7 @@ public:
 
    /**
    \brief Reads and renders a Markdown file.
-   \param aRuntimeDirectory Directory containing the cmark-gfm runtime DLLs.
+   \param aRuntimeDirectory Legacy runtime directory parameter, retained for source compatibility; DLLs are resolved by the Windows loader.
    \param aFile Markdown file to read.
    \return Rendered HTML and detected browser-side features.
    */

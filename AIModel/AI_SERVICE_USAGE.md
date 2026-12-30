@@ -166,3 +166,5 @@ Composer and Manager standalone builds were confirmed by the operator. New share
 ## Formatted Markdown dialog
 
 The dialog uses the existing docu-server MarkdownRenderer and shared HTML page, managed cmark-gfm DLLs, and the same bootstrap-prepared Highlight.js, Mermaid and MathJax assets. Install copies them to AIModelWeb beside the executable. TEdgeBrowser requires the Microsoft Edge WebView2 Runtime on the target machine. Formatted Markdown is enabled by default; uncheck it for the original transcript. The service and stored conversation history are unchanged. Generated raw HTML is disabled by cmark; generated link/image destinations are disabled, Mermaid uses strict mode, and a restrictive CSP blocks network connections and frames. Temporary local HTML is removed on normal shutdown. Native compilation, WebView2 behavior and security regression tests remain required.
+
+The shared renderer links the managed cmark-gfm import libraries directly. Both DLLs are now ordinary PE imports and are staged by the existing runtime closure; no manual symbol resolution is used.

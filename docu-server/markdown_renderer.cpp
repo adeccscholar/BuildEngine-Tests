@@ -3,7 +3,9 @@
 
 #include "markdown_renderer.h"
 
-#include <Windows.h>
+#include <cmark-gfm.h>
+#include <cmark-gfm-extension_api.h>
+#include <cmark-gfm-core-extensions.h>
 
 #include <array>
 #include <cstddef>
@@ -21,18 +23,6 @@
 namespace buildengine_tests::docu {
 namespace {
 
-struct CmarkParser;
-struct CmarkNode;
-struct CmarkSyntaxExtension;
-struct CmarkList;
-
-struct CmarkMemory {
-   void* (*fnCalloc)(std::size_t, std::size_t);
-   void* (*fnRealloc)(void*, std::size_t);
-   void (*fnFree)(void*);
-   };
-
-
 struct MarkdownHeading {
    std::size_t uLevel{};
    std::string strTitle;
@@ -49,54 +39,6 @@ struct TocPreparation {
    std::size_t uMainLevel{};
    std::vector<MarkdownHeading> vecHeadings;
    };
-
-
-class Module final {
-public:
-   explicit Module(std::filesystem::path const& aFile)
-      : hModule{ ::LoadLibraryW(aFile.c_str()) } {
-      if(hModule == nullptr) {
-         throw std::runtime_error{
-            "cmark-gfm runtime DLL could not be loaded: " + aFile.string()
-            };
-         }
-      }
-
-   Module(Module const&) = delete;
-   Module& operator=(Module const&) = delete;
-
-   ~Module() {
-      if(hModule != nullptr) {
-         ::FreeLibrary(hModule);
-         }
-      }
-
-   [[nodiscard]] HMODULE Handle() const noexcept {
-      return hModule;
-      }
-
-private:
-   HMODULE hModule{};
-   };
-
-
-template <typename function_ty>
-[[nodiscard]] function_ty Resolve(
-   HMODULE const hModule,
-   char const* const szName
-) {
-   // GetProcAddress is a C ABI boundary. The returned raw address is borrowed
-   // from the loaded module and must not be released independently.
-   FARPROC const pFunction = ::GetProcAddress(hModule, szName);
-
-   if(pFunction == nullptr) {
-      throw std::runtime_error{
-         std::string{ "cmark-gfm function is missing: " } + szName
-         };
-      }
-
-   return reinterpret_cast<function_ty>(pFunction);
-   }
 
 
 [[nodiscard]] std::string ReadMarkdown(
@@ -654,85 +596,18 @@ void ApplyTocHtml(
       aToc.strMarkdown
       };
 
-   Module const aCore{ aRuntimeDirectory / L"libcmark-gfm.dll" };
-   Module const aExtensions{
-      aRuntimeDirectory / L"libcmark-gfm-extensions.dll"
-      };
-
-   using parser_new_func = CmarkParser* (*)(int);
-   using parser_free_func = void (*)(CmarkParser*);
-   using parser_feed_func = void (*)(
-      CmarkParser*,
-      char const*,
-      std::size_t
-      );
-   using parser_finish_func = CmarkNode* (*)(CmarkParser*);
-   using node_free_func = void (*)(CmarkNode*);
-   using find_extension_func = CmarkSyntaxExtension* (*)(char const*);
-   using attach_extension_func = int (*)(
-      CmarkParser*,
-      CmarkSyntaxExtension*
-      );
-   using get_extensions_func = CmarkList* (*)(CmarkParser*);
-   using render_html_func = char* (*)(
-      CmarkNode*,
-      int,
-      CmarkList*
-      );
-   using get_memory_func = CmarkMemory* (*)();
-   using ensure_extensions_func = void (*)();
-
-   parser_new_func const fnParserNew =
-      Resolve<parser_new_func>(aCore.Handle(), "cmark_parser_new");
-   parser_free_func const fnParserFree =
-      Resolve<parser_free_func>(aCore.Handle(), "cmark_parser_free");
-   parser_feed_func const fnParserFeed =
-      Resolve<parser_feed_func>(aCore.Handle(), "cmark_parser_feed");
-   parser_finish_func const fnParserFinish =
-      Resolve<parser_finish_func>(aCore.Handle(), "cmark_parser_finish");
-   node_free_func const fnNodeFree =
-      Resolve<node_free_func>(aCore.Handle(), "cmark_node_free");
-   find_extension_func const fnFindExtension =
-      Resolve<find_extension_func>(
-         aCore.Handle(),
-         "cmark_find_syntax_extension"
-         );
-   attach_extension_func const fnAttachExtension =
-      Resolve<attach_extension_func>(
-         aCore.Handle(),
-         "cmark_parser_attach_syntax_extension"
-         );
-   get_extensions_func const fnGetExtensions =
-      Resolve<get_extensions_func>(
-         aCore.Handle(),
-         "cmark_parser_get_syntax_extensions"
-         );
-   render_html_func const fnRenderHtml =
-      Resolve<render_html_func>(aCore.Handle(), "cmark_render_html");
-   get_memory_func const fnGetMemory =
-      Resolve<get_memory_func>(
-         aCore.Handle(),
-         "cmark_get_default_mem_allocator"
-         );
-   ensure_extensions_func const fnEnsureExtensions =
-      Resolve<ensure_extensions_func>(
-         aExtensions.Handle(),
-         "cmark_gfm_core_extensions_ensure_registered"
-         );
-
-   // cmark owns this descriptor. It is borrowed only while aCore is loaded.
-   CmarkMemory* const pMemory = fnGetMemory();
-
-   if(pMemory == nullptr || pMemory->fnFree == nullptr) {
+   (void)aRuntimeDirectory;
+   cmark_mem* const pMemory = cmark_get_default_mem_allocator();
+   if(pMemory == nullptr || pMemory->free == nullptr) {
       throw std::runtime_error{ "cmark-gfm allocator is unavailable" };
       }
 
-   fnEnsureExtensions();
+   cmark_gfm_core_extensions_ensure_registered();
 
    struct ParserDeleter {
-      parser_free_func fnFree{};
+      decltype(&cmark_parser_free) fnFree{};
 
-      void operator()(CmarkParser* pParser) const noexcept {
+      void operator()(cmark_parser* pParser) const noexcept {
          if(pParser != nullptr && fnFree != nullptr) {
             fnFree(pParser);
             }
@@ -740,9 +615,9 @@ void ApplyTocHtml(
       };
 
    struct NodeDeleter {
-      node_free_func fnFree{};
+      decltype(&cmark_node_free) fnFree{};
 
-      void operator()(CmarkNode* pNode) const noexcept {
+      void operator()(cmark_node* pNode) const noexcept {
          if(pNode != nullptr && fnFree != nullptr) {
             fnFree(pNode);
             }
@@ -750,27 +625,27 @@ void ApplyTocHtml(
       };
 
    struct HtmlDeleter {
-      CmarkMemory* pMemory{};
+      cmark_mem* pMemory{};
 
       void operator()(char* szHtml) const noexcept {
          if(szHtml != nullptr &&
             pMemory != nullptr &&
-            pMemory->fnFree != nullptr) {
-            pMemory->fnFree(szHtml);
+            pMemory->free != nullptr) {
+            pMemory->free(szHtml);
             }
          }
       };
 
    using parser_ptr_ty =
-      std::unique_ptr<CmarkParser, ParserDeleter>;
+      std::unique_ptr<cmark_parser, ParserDeleter>;
    using node_ptr_ty =
-      std::unique_ptr<CmarkNode, NodeDeleter>;
+      std::unique_ptr<cmark_node, NodeDeleter>;
    using html_ptr_ty =
       std::unique_ptr<char, HtmlDeleter>;
 
    parser_ptr_ty upParser{
-      fnParserNew(0),
-      ParserDeleter{ fnParserFree }
+      cmark_parser_new(0),
+      ParserDeleter{ cmark_parser_free }
       };
 
    if(!upParser) {
@@ -789,11 +664,11 @@ void ApplyTocHtml(
 
    for(char const* const szExtension : aExtensionNames) {
       // Extension objects are owned by cmark-gfm. The parser only borrows them.
-      CmarkSyntaxExtension* const pExtension =
-         fnFindExtension(szExtension);
+      cmark_syntax_extension* const pExtension =
+         cmark_find_syntax_extension(szExtension);
 
       if(pExtension == nullptr ||
-         fnAttachExtension(upParser.get(), pExtension) == 0) {
+         cmark_parser_attach_syntax_extension(upParser.get(), pExtension) == 0) {
          throw std::runtime_error{
             std::string{
                "cmark-gfm extension could not be attached: "
@@ -802,15 +677,15 @@ void ApplyTocHtml(
          }
       }
 
-   fnParserFeed(
+   cmark_parser_feed(
       upParser.get(),
       svPreparedMarkdown.data(),
       svPreparedMarkdown.size()
       );
 
    node_ptr_ty upDocument{
-      fnParserFinish(upParser.get()),
-      NodeDeleter{ fnNodeFree }
+      cmark_parser_finish(upParser.get()),
+      NodeDeleter{ cmark_node_free }
       };
 
    if(!upDocument) {
@@ -820,11 +695,11 @@ void ApplyTocHtml(
       }
 
    // The extension list belongs to the parser and is only borrowed here.
-   CmarkList* const pExtensions =
-      fnGetExtensions(upParser.get());
+   cmark_llist* const pExtensions =
+      cmark_parser_get_syntax_extensions(upParser.get());
 
    html_ptr_ty upHtml{
-      fnRenderHtml(
+      cmark_render_html(
          upDocument.get(),
          0,
          pExtensions
@@ -905,21 +780,11 @@ MarkdownFeature MarkdownRenderer::Analyze(
 void MarkdownRenderer::Validate(
    std::filesystem::path const& aRuntimeDirectory
 ) {
-   Module const aCore{
-      aRuntimeDirectory / L"libcmark-gfm.dll"
-      };
-   Module const aExtensions{
-      aRuntimeDirectory / L"libcmark-gfm-extensions.dll"
-      };
-
-   (void)Resolve<void (*)()>(
-      aExtensions.Handle(),
-      "cmark_gfm_core_extensions_ensure_registered"
-      );
-   (void)Resolve<void* (*)(int)>(
-      aCore.Handle(),
-      "cmark_parser_new"
-      );
+   (void)aRuntimeDirectory;
+   cmark_gfm_core_extensions_ensure_registered();
+   if(cmark_get_default_mem_allocator() == nullptr) {
+      throw std::runtime_error{ "cmark-gfm allocator is unavailable" };
+      }
    }
 
 
