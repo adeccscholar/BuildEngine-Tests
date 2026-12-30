@@ -44,6 +44,104 @@ curl -N -H "Content-Type: application/json" -d "{\"messages\":[{\"role\":\"user\
 
 GET /health returns ready when the service can handle a request. POST /v1/chat accepts messages (system/user/assistant), max_tokens 1–1024, temperature 0–2, top_p (0,1], top_k 1–10000, seed. Context budget 4096 tokens including output. Responses contain content, finish_reason and metrics. POST /v1/chat/stream emits SSE delta events, then done with full result, or error. Append deltas, do not append done content again. The service is sequential; health can wait behind generation. Clients supply history on each request. /no_think is a model-specific prompt directive, not a guaranteed API setting.
 
+## Inference parameters and mathematical foundations
+
+### Temperature and token selection
+
+At each autoregressive generation step the model produces logits $z_i$ for candidate tokens. For positive temperature $T$, the temperature-scaled softmax is
+
+$
+p_i(T)=\frac{\exp(z_i/T)}{\sum_j \exp(z_j/T)},\qquad T>0.
+$
+
+A numerically stable equivalent subtracts $m=\max_j z_j$ before exponentiation:
+
+$
+p_i(T)=\frac{\exp((z_i-m)/T)}{\sum_j\exp((z_j-m)/T)}.
+$
+
+This describes temperature scaling in isolation, before considering candidate filtering. Lower temperature concentrates probability on higher logits; higher temperature flattens the distribution. At $T=1$ the logits are unchanged by temperature scaling. At $T=0$ the service uses greedy selection rather than evaluating the singular softmax expression:
+
+$
+i^*=\operatorname*{arg\,max}_i z_i.
+$
+
+For illustration, logits $3.5,2.7,2.1,1.3,0.5$ give the following approximate probabilities (synthetic example, no measured model data):
+
+| Temperature | Token 1 | Token 2 | Token 3 | Token 4 | Token 5 |
+|---:|---:|---:|---:|---:|---:|
+| 0 (greedy) | 100% | 0% | 0% | 0% | 0% |
+| 0.5 | 78.3% | 15.8% | 4.8% | 1.0% | 0.2% |
+| 1.0 | 53.9% | 24.2% | 13.3% | 6.0% | 2.7% |
+
+Low temperature does not guarantee factual correctness or bitwise reproducibility across hardware and runtime configurations.
+
+### Sampling controls
+
+| Parameter | Meaning | Current default / range |
+|---|---|---|
+| temperature | Logit scaling; zero selects greedy decoding | 0; 0–2 |
+| max_tokens | Maximum number of newly generated tokens | Dialog: 512; 1–1024 |
+| top_k | Retain at most the K highest-ranked candidates | 40; 1–10000 |
+| top_p | Nucleus sampling, retaining candidates up to cumulative probability threshold | 0.95; (0,1] |
+| seed | Pseudorandom generator initialization | 42; unsigned 32-bit |
+
+For sorted probabilities $p_{(1)}\geq p_{(2)}\geq\cdots$, nucleus sampling selects the smallest prefix satisfying
+
+$
+k_p=\min\left\{k:\sum_{i=1}^{k}p_{(i)}\geq p\right\}.
+$
+
+The retained probabilities are renormalized before sampling. The actual distribution depends on the sampler chain and its order. Greedy decoding does not use stochastic sampling controls. The dialog currently exposes temperature and max_tokens; other controls are available through HTTP.
+
+### Token budget and context
+
+Tokens are model-specific tokenizer units, not fixed words or characters. Generation can end before the requested limit when an end-of-generation token is encountered. The current service context capacity is 4096 tokens:
+
+$
+N_{\mathrm{prompt}}+N_{\mathrm{max\_tokens}}\leq4096.
+$
+
+The prompt includes the system prompt, conversation history and chat-template tokens. The service validates the requested budget. Thinking tokens also consume generated-token budget. For Qwen3, /no_think is a model-specific prompt directive, not a guaranteed service-level switch. A response may exhaust its budget before the final answer appears.
+
+### Performance
+
+For generation throughput $r$ and generated token count $N$,
+
+$
+t_{\mathrm{gen}}\approx\frac{N}{r}.
+$
+
+An estimate of total latency is prompt processing plus generation and overhead. When using time to first token (TTFT), avoid counting the first token twice:
+
+$
+t_{\mathrm{total}}\approx t_{\mathrm{TTFT}}+\frac{\max(0,N-1)}{r}.
+$
+
+At an illustrative throughput of 83.2 tokens/s and TTFT of 2.48 s (based on a previous Qwen3-4B NVIDIA RTX 4000 Ada run), the estimates are:
+
+| Generated tokens | Generation estimate | Total estimate |
+|---:|---:|---:|
+| 128 | 1.54 s | 4.01 s |
+| 256 | 3.08 s | 5.54 s |
+| 512 | 6.15 s | 8.62 s |
+| 1024 | 12.31 s | 14.78 s |
+
+These are extrapolations, not benchmark guarantees. Prompt length, device, model, context and sampling affect actual latency.
+
+### Suggested starting points
+
+| Use case | Temperature | Max tokens |
+|---|---:|---:|
+| Classification | 0 | 64–128 |
+| Structured extraction | 0 | 256–512 |
+| VideoDubb technical translation | 0.1 | 512–1024 |
+| C++ technical questions | 0.2 | 1024 |
+| General dialogue | 0.7 | 1024 |
+| Creative writing | 0.9 | 1024 |
+
+These are experimental starting points, not qualified presets. Compare outputs on fixed prompts and record model revision, device, parameters, token counts, finish reason and timing metrics. Future dialog extensions include explicit thinking control, additional sampling controls and context-budget display.
+
 ## Dialog
 
 Start service first, then AILanguageDialog. Enter a loopback URL, system prompt, temperature, maximum tokens and arbitrary request. Send retains successful conversation turns; Clear resets them. The current GUI displays completed responses and metrics; streaming GUI and explicit cancellation are future work. HTTP transfer timeout 300 seconds. Closing cancels the client transfer only.
