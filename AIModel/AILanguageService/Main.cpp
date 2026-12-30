@@ -1,6 +1,9 @@
 #include <llama.h>
 #include <ggml-backend.h>
 #include <chrono>
+#include <charconv>
+#include <cmath>
+#include <functional>
 #include <string_view>
 #include <boost/asio.hpp>
 #include <boost/beast.hpp>
@@ -54,12 +57,15 @@ using context_ptr = std::unique_ptr<llama_context, decltype(&llama_free)>;
 using sampler_ptr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
 
 /** \brief Generates one independent response.
-    \details Uses the model chat template and a fresh context per request.
+    \details Uses the model chat template and clears the reusable context per request.
+    \param pContext Reusable inference context.
+    \param theEmit Optional cumulative output callback.
     \param theModel Loaded model.
     \param theRequest JSON containing messages and optional max_tokens.
-    \returns Generated UTF-8 text.
+    \returns Generated text and inference metrics.
     \throw std::runtime_error On inference or input failure. */
-std::string Generate(llama_model* theModel, json const& theRequest) {
+json Generate(llama_model* theModel, context_ptr& pContext, json const& theRequest,
+   std::function<void(std::string const&)> const& theEmit = {}) {
    auto const aStart = clock_ty::now();
    std::cout << "Chat: tokenization" << std::endl;
    auto const& aMessages = theRequest.at("messages");
@@ -97,14 +103,28 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
    auto const iMax = theRequest.value("max_tokens", 256);
    if(iMax < 1 || iMax > 1024 || vecTokens.size() + static_cast<std::size_t>(iMax) > 4096)
       throw std::runtime_error("Context budget exceeded");
-   std::cout << "Prompt tokens: " << vecTokens.size() << "; context creation" << std::endl;
-   auto aParams = llama_context_default_params();
-   aParams.n_ctx = 4096;
-   aParams.n_batch = 4096;
-   context_ptr pContext(llama_init_from_model(theModel, aParams), llama_free);
-   if(!pContext) throw std::runtime_error("Context creation failed");
-   sampler_ptr pSampler(llama_sampler_init_greedy(), llama_sampler_free);
+   auto const flTemperature = theRequest.value("temperature", 0.0f);
+   auto const flTopP = theRequest.value("top_p", 0.95f);
+   auto const iTopK = theRequest.value("top_k", 40);
+   auto const uSeed = theRequest.value("seed", std::uint32_t{42});
+   if(!std::isfinite(flTemperature) || flTemperature < 0 || flTemperature > 2 ||
+      !std::isfinite(flTopP) || flTopP <= 0 || flTopP > 1 || iTopK < 1 || iTopK > 10000)
+      throw std::runtime_error("Invalid sampling parameters");
+   std::cout << "Prompt tokens: " << vecTokens.size() << "; context reset" << std::endl;
+   llama_memory_clear(llama_get_memory(pContext.get()), true);
+   sampler_ptr pSampler(flTemperature == 0 ? llama_sampler_init_greedy() :
+      llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
    if(!pSampler) throw std::runtime_error("Sampler creation failed");
+   if(flTemperature > 0) {
+      auto Add = [&](llama_sampler* aSampler) {
+         if(!aSampler) throw std::runtime_error("Sampler creation failed");
+         llama_sampler_chain_add(pSampler.get(), aSampler);
+         };
+      Add(llama_sampler_init_top_k(iTopK));
+      Add(llama_sampler_init_top_p(flTopP, 1));
+      Add(llama_sampler_init_temp(flTemperature));
+      Add(llama_sampler_init_dist(uSeed));
+      }
    auto const aPromptStart = clock_ty::now();
    std::cout << "Prompt decode" << std::endl;
    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> pBatch(
@@ -121,14 +141,18 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
       }
    if(llama_process(pContext.get(), LLAMA_PROCESS_TYPE_DECODE, pBatch.get()) != 0)
       throw std::runtime_error("Prompt decode failed");
-   std::cout << "Prompt seconds: " << Seconds(aPromptStart) << std::endl;
+   auto const flPromptSeconds = Seconds(aPromptStart);
+   std::cout << "Prompt seconds: " << flPromptSeconds << std::endl;
    auto const aGenerationStart = clock_ty::now();
    int iGenerated = 0;
+   double flFirstToken = 0;
+   bool bEog = false;
    std::string strAnswer;
    for(int i = 0; i < iMax; ++i) {
       auto aToken = llama_sampler_sample(pSampler.get(), pContext.get(), -1);
-      if(llama_vocab_is_eog(pVocab, aToken)) break;
+      if(llama_vocab_is_eog(pVocab, aToken)) { bEog = true; break; }
       ++iGenerated;
+      if(iGenerated == 1) flFirstToken = Seconds(aStart);
       if(iGenerated == 1 || iGenerated % 16 == 0)
          std::cout << "Generated tokens: " << iGenerated << "; seconds: " << Seconds(aGenerationStart) << std::endl;
       std::array<char, 256> arrPiece {};
@@ -143,6 +167,7 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
          strAnswer.append(strPiece.data(), static_cast<std::size_t>(iLength));
          }
       else strAnswer.append(arrPiece.data(), static_cast<std::size_t>(iLength));
+      if(theEmit) theEmit(strAnswer);
       if(i + 1 < iMax) {
          llama_batch_ext_clear(pBatch.get());
          auto const iIndex = llama_batch_ext_add_token(pBatch.get(), 0, aToken);
@@ -158,7 +183,11 @@ std::string Generate(llama_model* theModel, json const& theRequest) {
    std::cout << "Generated: " << iGenerated << "; tokens/s: "
       << (flSeconds > 0 ? iGenerated / flSeconds : 0.0)
       << "; total seconds: " << Seconds(aStart) << std::endl;
-   return strAnswer;
+   return {{"content", strAnswer}, {"finish_reason", bEog ? "stop" : "length"},
+      {"metrics", {{"prompt_tokens", vecTokens.size()}, {"generated_tokens", iGenerated},
+         {"prompt_seconds", flPromptSeconds}, {"first_token_seconds", flFirstToken},
+         {"generation_seconds", flSeconds}, {"tokens_per_second", flSeconds > 0 ? iGenerated / flSeconds : 0.0},
+         {"total_seconds", Seconds(aStart)}}}};
    }
 }
 
@@ -171,8 +200,15 @@ int main(int argc, char** argv) {
          }
       if(argc != 4 && argc != 5)
          throw std::runtime_error("Usage: AILanguageService model.gguf port gpu-layers [device-name]");
-      int const iPort = std::stoi(argv[2]);
-      int const iLayers = std::stoi(argv[3]);
+      auto Parse = [](std::string_view sv, char const* szName) {
+         int iValue {};
+         auto const aResult = std::from_chars(sv.data(), sv.data() + sv.size(), iValue);
+         if(aResult.ec != std::errc{} || aResult.ptr != sv.data() + sv.size())
+            throw std::runtime_error(std::string("Invalid ") + szName + ": " + std::string(sv));
+         return iValue;
+         };
+      int const iPort = Parse(argv[2], "port");
+      int const iLayers = Parse(argv[3], "gpu-layers");
       if(iPort < 1024 || iPort > 65535 || iLayers < 0 || iLayers > 999)
          throw std::runtime_error("Invalid port or GPU layers");
       ListDevices();
@@ -197,6 +233,13 @@ int main(int argc, char** argv) {
       model_ptr pModel(llama_model_load_from_file(argv[1], aParams), llama_model_free);
       if(!pModel) throw std::runtime_error("Model loading failed");
       std::cout << "Model load seconds: " << Seconds(aLoadStart) << std::endl;
+      auto aContextParams = llama_context_default_params();
+      aContextParams.n_ctx = 4096;
+      aContextParams.n_batch = 4096;
+      auto const aContextStart = clock_ty::now();
+      context_ptr pContext(llama_init_from_model(pModel.get(), aContextParams), llama_free);
+      if(!pContext) throw std::runtime_error("Context creation failed");
+      std::cout << "Context init seconds: " << Seconds(aContextStart) << std::endl;
       net::io_context theIO;
       net::ip::tcp::acceptor theAcceptor(theIO, {net::ip::make_address("127.0.0.1"),
          static_cast<unsigned short>(iPort)});
@@ -211,6 +254,31 @@ int main(int argc, char** argv) {
             http::read(theStream, theBuffer, theParser);
             auto const& aRequest = theParser.get();
             std::cout << aRequest.method_string() << " " << aRequest.target() << std::endl;
+            if(aRequest.method() == http::verb::post && aRequest.target() == "/v1/chat/stream") {
+               auto const aInput = json::parse(aRequest.body());
+               http::response<http::empty_body> aHeader{http::status::ok, aRequest.version()};
+               aHeader.set(http::field::content_type, "text/event-stream");
+               aHeader.set(http::field::cache_control, "no-cache");
+               aHeader.keep_alive(false);
+               aHeader.chunked(true);
+               http::response_serializer<http::empty_body> aSerializer(aHeader);
+               http::write_header(theStream, aSerializer);
+               auto Emit = [&](std::string_view svEvent, json const& aData) {
+                  auto const strEvent = "event: " + std::string(svEvent) + "\n" +
+                     "data: " + aData.dump(-1, ' ', false, json::error_handler_t::replace) + "\n\n";
+                  net::write(theStream, http::make_chunk(net::buffer(strEvent)));
+                  };
+               try {
+                  auto const aResult = Generate(pModel.get(), pContext, aInput,
+                     [&](std::string const& strText) { Emit("snapshot", {{"content", strText}}); });
+                  Emit("done", aResult);
+                  }
+               catch(std::exception const& a) { Emit("error", {{"error", a.what()}}); }
+               net::write(theStream, http::make_chunk_last());
+               beast::error_code theError;
+               theStream.socket().shutdown(net::ip::tcp::socket::shutdown_both, theError);
+               continue;
+               }
             http::response<http::string_body> aResponse{http::status::ok, aRequest.version()};
             aResponse.set(http::field::content_type, "application/json");
             aResponse.keep_alive(false);
@@ -219,7 +287,7 @@ int main(int argc, char** argv) {
                if(aRequest.method() == http::verb::get && aRequest.target() == "/health")
                   aBody = {{"status", "ready"}};
                else if(aRequest.method() == http::verb::post && aRequest.target() == "/v1/chat")
-                  aBody = {{"content", Generate(pModel.get(), json::parse(aRequest.body()))}};
+                  aBody = Generate(pModel.get(), pContext, json::parse(aRequest.body()));
                else {
                   aResponse.result(http::status::not_found);
                   aBody = {{"error", "Unknown endpoint"}};
