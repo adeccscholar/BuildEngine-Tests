@@ -23,7 +23,7 @@ set_property(TARGET AILanguageDialog APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRE
 cb_set_embt_vcl_target(AILanguageDialog)
 set_target_properties(AILanguageDialog PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF CXX_SCAN_FOR_MODULES OFF)
 target_include_directories(AILanguageDialog PRIVATE "${CURL_PACKAGE}/include" "${JSON_PACKAGE}/include")
-target_link_libraries(AILanguageDialog PRIVATE "${CURL_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/${_curl_imp}" shlwapi)
+target_link_libraries(AILanguageDialog PRIVATE "${CURL_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/${_curl_imp}" vcledge.lib shlwapi)
 adecc_test_install(AILanguageDialog RUNTIME_CLOSURE PACKAGE_ROOTS "${CURL_PACKAGE}" "${JSON_PACKAGE}" "${CMARK_PACKAGE}" ${_deps} ${_cmark_deps} TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 ai_install_config(AILanguageDialog)
 
