@@ -6,6 +6,10 @@
 #include <memory>
 #include <stdexcept>
 #include <cmath>
+#include <fstream>
+#include <filesystem>
+#include <Shlwapi.h>
+#include "../../docu-server/markdown_page.h"
 #pragma package(smart_init)
 #pragma resource "*.dfm"
 TMainForm* MainForm=nullptr;
@@ -89,9 +93,56 @@ json Send(std::string const& strUrl,json const& aRequest,std::stop_token aStop) 
    return aResult;
    }
 }
-__fastcall TMainForm::TMainForm(TComponent* aOwner):TForm(aOwner) {}
+__fastcall TMainForm::TMainForm(TComponent* aOwner):TForm(aOwner) {
+   }
+void __fastcall TMainForm::MarkdownViewClick(TObject*) {
+   Conversation->Visible=!MarkdownView->Checked;
+   RenderedConversation->Visible=MarkdownView->Checked;
+   RefreshMarkdown();
+   }
+void TMainForm::RefreshMarkdown() {
+   if(!MarkdownView->Checked) return;
+   try {
+      namespace fs=std::filesystem;
+      using namespace buildengine_tests::docu;
+      auto aRuntime=fs::path(Application->ExeName.c_str()).parent_path();
+      if(aPageDirectory.empty()) {
+         auto aDirectory=fs::temp_directory_path() / (L"adecc-ai-dialog-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(GetTickCount64()));
+         if(!fs::create_directory(aDirectory)) throw std::runtime_error("Cannot create dialog page directory");
+         aPageDirectory=std::move(aDirectory);
+         fs::copy(aRuntime/L"AIModelWeb",aPageDirectory/L"js",fs::copy_options::recursive);
+         }
+      auto aRendered=MarkdownRenderer::Render(aRuntime,ToUtf8(Conversation->Text));
+      // cmark safe mode omits raw HTML. Remove generated link and image
+      // destinations before embedding untrusted model output.
+      for(std::string_view svAttr:{" href=\""," src=\""}) {
+         for(std::size_t uPos=0;(uPos=aRendered.strHtml.find(svAttr,uPos))!=std::string::npos;) {
+            aRendered.strHtml.insert(uPos+1,"data-disabled-");
+            uPos+=svAttr.size()+14;
+            }
+         }
+      auto strPage=Page("AI Language Dialog","<article class=\"markdown\">"+aRendered.strHtml+"</article>",aRendered.aFeatures,false,true);
+      auto aFile=aPageDirectory/L"conversation.html";
+      std::ofstream os(aFile,std::ios::binary|std::ios::trunc);
+      os.write(strPage.data(),static_cast<std::streamsize>(strPage.size()));
+      os.close();
+      if(!os) throw std::runtime_error("Cannot write dialog page");
+      wchar_t szUrl[32768]{};
+      DWORD uSize=static_cast<DWORD>(std::size(szUrl));
+      if(FAILED(UrlCreateFromPathW(aFile.c_str(),szUrl,&uSize,0))) throw std::runtime_error("Cannot create dialog URL");
+      RenderedConversation->Navigate(UnicodeString(szUrl));
+      }
+   catch(std::exception const& e) {
+      MarkdownView->Checked=false;
+      RenderedConversation->Visible=false;
+      Conversation->Visible=true;
+      Conversation->Lines->Add(L"Markdown display: "+UnicodeString(e.what()));
+      }
+   }
 __fastcall TMainForm::~TMainForm() {
    Timer->Enabled=false;
+   RenderedConversation->CloseWebView();
+   if(!aPageDirectory.empty()) { std::error_code aError; std::filesystem::remove_all(aPageDirectory,aError); }
    if(aWorker.joinable()) { aWorker.request_stop(); aWorker.join(); }
    }
 void __fastcall TMainForm::SendClick(TObject*) {
@@ -113,7 +164,8 @@ void __fastcall TMainForm::SendClick(TObject*) {
       if(!std::isfinite(fl)||fl<0||fl>2||iMax<1||iMax>1024) throw std::runtime_error("Invalid sampling parameters");
       json aRequest={{"messages",aMessages},{"temperature",fl},{"max_tokens",iMax}};
       strPending=str;
-      AppendDisplay(Conversation,L"User:\r\n"+Request->Text+L"\r\n");
+      AppendDisplay(Conversation,L"## User\r\n\r\n"+Request->Text+L"\r\n");
+      RefreshMarkdown();
       SendButton->Enabled=false;
       NewConversationButton->Enabled=false;
       aWorker=std::jthread([this,strUrl,aRequest](std::stop_token aStop) {
@@ -125,15 +177,17 @@ void __fastcall TMainForm::SendClick(TObject*) {
          });
       Request->Clear();
       }
-   catch(std::exception const& e) { Conversation->Lines->Add(UnicodeString(e.what())); SendButton->Enabled=true; NewConversationButton->Enabled=true; }
+   catch(std::exception const& e) { Conversation->Lines->Add(UnicodeString(e.what())); SendButton->Enabled=true; NewConversationButton->Enabled=true; RefreshMarkdown(); }
    }
 void __fastcall TMainForm::ClearClick(TObject*) {
    Conversation->Clear();
+   RefreshMarkdown();
    }
 void __fastcall TMainForm::NewConversationClick(TObject*) {
    if(aWorker.joinable()) return;
    aHistory=json::array();
    Conversation->Clear();
+   RefreshMarkdown();
    }
 void __fastcall TMainForm::TimerTick(TObject*) {
    std::optional<json> a;
@@ -146,11 +200,12 @@ void __fastcall TMainForm::TimerTick(TObject*) {
       if(a->contains("error")) Conversation->Lines->Add(L"Error: "+ToUnicode(a->at("error").get<std::string>()));
       else {
          auto str=a->at("content").get<std::string>();
-         AppendDisplay(Conversation,L"Assistant:\r\n"+ToUnicode(str)+L"\r\n");
+         AppendDisplay(Conversation,L"## Assistant\r\n\r\n"+ToUnicode(str)+L"\r\n");
          aHistory.push_back({{"role","user"},{"content",strPending}});
          aHistory.push_back({{"role","assistant"},{"content",str}});
-         if(a->contains("metrics")) AppendDisplay(Conversation,L"Metrics:\r\n"+ToUnicode(a->at("metrics").dump(2))+L"\r\n");
+         if(a->contains("metrics")) AppendDisplay(Conversation,L"### Metrics\r\n\r\n```json\r\n"+ToUnicode(a->at("metrics").dump(2))+L"\r\n```\r\n");
          }
       }
    catch(std::exception const& e) { Conversation->Lines->Add(UnicodeString(e.what())); }
+   RefreshMarkdown();
    }

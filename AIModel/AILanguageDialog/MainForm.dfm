@@ -66,6 +66,15 @@ object MainForm: TMainForm
       Checked = True
       State = cbChecked
     end
+    object MarkdownView: TCheckBox
+      Left = 700
+      Top = 72
+      Width = 180
+      Caption = 'Formatted Markdown'
+      Checked = True
+      State = cbChecked
+      OnClick = MarkdownViewClick
+    end
   end
   object InputPanel: TPanel
     Align = alBottom
@@ -108,9 +117,13 @@ object MainForm: TMainForm
   end
   object Conversation: TMemo
     Align = alClient
+    Visible = False
     ReadOnly = True
     WordWrap = True
     ScrollBars = ssVertical
+  end
+  object RenderedConversation: TEdgeBrowser
+    Align = alClient
   end
   object Timer: TTimer
     Interval = 100

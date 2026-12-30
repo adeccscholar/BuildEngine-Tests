@@ -4,6 +4,8 @@
 #include <Vcl.Forms.hpp>
 #include <Vcl.StdCtrls.hpp>
 #include <Vcl.ExtCtrls.hpp>
+#include <Vcl.Edge.hpp>
+#include <filesystem>
 #include <nlohmann/json.hpp>
 #include <thread>
 #include <mutex>
@@ -24,6 +26,9 @@ __published:
    TEdit* MaxTokens;
    TCheckBox* Thinking;
    TMemo* Conversation;
+   TEdgeBrowser* RenderedConversation;
+   TCheckBox* MarkdownView;
+   void __fastcall MarkdownViewClick(TObject* Sender);
    TPanel* InputPanel;
    TMemo* Request;
    TButton* SendButton;
@@ -40,6 +45,8 @@ private:
    std::mutex aMutex;
    std::optional<nlohmann::json> aResult;
    std::string strPending;
+   std::filesystem::path aPageDirectory;
+   void RefreshMarkdown();
 public:
    __fastcall TMainForm(TComponent* aOwner);
    __fastcall ~TMainForm();

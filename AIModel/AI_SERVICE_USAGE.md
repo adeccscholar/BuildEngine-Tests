@@ -162,3 +162,7 @@ Start service first, then AILanguageDialog. Enter a loopback URL, system prompt,
 ## Qualification
 
 Composer and Manager standalone builds were confirmed by the operator. New shared deployment and dialog require native build and runtime tests. Verify DLL closure, model integrity, health, direct requests, conversation history and repeated install. No model files are redistributed.
+
+## Formatted Markdown dialog
+
+The dialog uses the existing docu-server MarkdownRenderer and shared HTML page, managed cmark-gfm DLLs, and the same bootstrap-prepared Highlight.js, Mermaid and MathJax assets. Install copies them to AIModelWeb beside the executable. TEdgeBrowser requires the Microsoft Edge WebView2 Runtime on the target machine. Formatted Markdown is enabled by default; uncheck it for the original transcript. The service and stored conversation history are unchanged. Generated raw HTML is disabled by cmark; generated link/image destinations are disabled, Mermaid uses strict mode, and a restrictive CSP blocks network connections and frames. Temporary local HTML is removed on normal shutdown. Native compilation, WebView2 behavior and security regression tests remain required.
