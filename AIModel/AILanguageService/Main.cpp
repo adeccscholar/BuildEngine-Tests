@@ -59,7 +59,7 @@ using sampler_ptr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)
 /** \brief Generates one independent response.
     \details Uses the model chat template and clears the reusable context per request.
     \param pContext Reusable inference context.
-    \param theEmit Optional cumulative output callback.
+    \param theEmit Optional cumulative output callback (internal; SSE emits UTF-8 deltas).
     \param theModel Loaded model.
     \param theRequest JSON containing messages and optional max_tokens.
     \returns Generated text and inference metrics.
@@ -269,8 +269,17 @@ int main(int argc, char** argv) {
                   net::write(theStream, http::make_chunk(net::buffer(strEvent)));
                   };
                try {
+                  std::size_t uSent = 0;
                   auto const aResult = Generate(pModel.get(), pContext, aInput,
-                     [&](std::string const& strText) { Emit("snapshot", {{"content", strText}}); });
+                     [&](std::string const& strText) {
+                        auto const strDelta = strText.substr(uSent);
+                        try { (void)json(strDelta).dump(); }
+                        catch(json::type_error const&) { return; }
+                        Emit("delta", {{"content", strDelta}});
+                        uSent = strText.size();
+                        });
+                  if(auto const& strText = aResult.at("content").get_ref<std::string const&>(); uSent < strText.size())
+                     Emit("delta", {{"content", strText.substr(uSent)}});
                   Emit("done", aResult);
                   }
                catch(std::exception const& a) { Emit("error", {{"error", a.what()}}); }

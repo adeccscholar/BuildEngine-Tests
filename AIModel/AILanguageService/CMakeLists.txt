@@ -25,3 +25,6 @@ target_include_directories(AILanguageService PRIVATE "${LLAMA_CPP_PACKAGE}/inclu
 adecc_test_use_boost(AILanguageService "${BOOST_PACKAGE}")
 target_link_libraries(AILanguageService PRIVATE "${_llama_import}" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml.lib" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml-base.lib" ws2_32 mswsock)
 adecc_test_install(AILanguageService RUNTIME_CLOSURE PACKAGE_ROOTS ${AI_PACKAGE_ROOTS} TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+
+include("../AICommon.cmake")
+ai_install_config(AILanguageService)

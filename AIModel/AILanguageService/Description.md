@@ -25,3 +25,7 @@ Run `AILanguageService.exe --list-devices` to enumerate registered ggml devices,
 Operator-reported NVIDIA Vulkan1 run: 512 generated tokens, 79.4921 tokens/s, 11.8791 seconds total, HTTP 200; Vulkan1 compute buffer 320.7656 MiB. Full tensor placement was not established by this excerpt. This measurement predates context reuse.
 
 The context is initialized before readiness and its memory cleared for each independent request. POST /v1/chat returns content, finish_reason and metrics. Optional sampling fields: temperature (default 0, greedy), top_k (40), top_p (0.95), seed (42). POST /v1/chat/stream uses HTTP chunked SSE with cumulative snapshot events, done (full response and metrics), or error events. Snapshots are cumulative, not deltas; clients replace displayed content. The stream is still synchronous and only one request is handled at a time. No concurrent health, explicit cancellation or native qualification of this revision yet. Qwen3 /no_think remains a prompt directive. Compare repeated requests against the baseline. Use curl -N for streaming.
+
+### Incremental SSE
+
+`delta` events contain only newly generated UTF-8 text. Incomplete UTF-8 sequences are buffered until complete; `done` retains the full response and metrics. Clients append deltas, not snapshots. Native qualification pending. Concurrent status, cancellation and graceful shutdown remain open.
