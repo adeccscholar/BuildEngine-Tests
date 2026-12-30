@@ -1,0 +1,29 @@
+# Knowledge-assisted VideoDubb architecture
+
+Status: design and initial seed, not runtime implementation. Existing extraction and transcription remain unchanged. Offline and Wirecast live target (10–20 seconds end-to-end, not measured) share stage contracts.
+
+## Sources and lifecycle
+The central BuildEngine Admin catalogs remain authoritative. Import library/tool/model identifiers and metadata by pinned repository revision; deduplicate identities across versions without losing version provenance. The seed JSON is a snapshot, not another authoritative catalog. Import book terminology from authorized local manuscripts with document digest and page/section provenance; do not publish manuscript text. Current seed uses retrieved excerpts of C++ anders denken(2).docx only. Separate database manuscript not available in this review. Keep private corpora local. Maintain canonical spelling, language, domain, aliases, pronunciation candidates, definitions, translation candidates and approval state separately. Never treat model-generated corrections as ground truth.
+
+## Stage contracts
+1. Extraction: existing PCM and absolute sample coordinates.
+2. Context selection: global/project/video/local scopes, deterministic token budget using Whisper tokenizer, relevant terms only; persist exact prompt and source revision. Baseline without prompt retained.
+3. ASR: immutable raw segment JSON, model digest, device request and observed backend where available; retain overlaps and timestamps.
+4. Assembly: deterministic chronological ordering, source span IDs, explicit gaps, overlap reconciliation with evidence; no blind text deletion. Export JSON, TXT, SRT and WebVTT; preserve raw records.
+5. Semantic correction: Qwen3 via native llama.cpp, bounded context with selected glossary and book evidence. Structured proposed edits referencing original spans, no new factual assertions; reject invalid IDs, unsupported additions and malformed output. Uncertain edits remain reviewable. Preserve original and corrected versions.
+6. Translation: separate from correction; preserve code identifiers, numbers, negation, modality and technical meaning; terminology consistency across windows. Store source/target alignment and model/prompt provenance.
+7. TTS and timing: separate speaker/prosody and duration control; no unqualified runtime assumption. Preserve original audio/video and add target tracks.
+8. Feedback: human-confirmed audio/text pairs, versioned glossary and held-out evaluation set. No automatic fine-tuning or promotion of generated labels.
+
+## Storage and execution
+Native C++23, BCC64X Win64x, dynamic managed DLLs only; no Python or new external runtime. Use existing AIConfiguration and Composer for models. Knowledge snapshots are separate from model artifacts and library contracts. Start with versioned JSON and deterministic lexical retrieval; evaluate semantic retrieval only with qualified embedding model/runtime. Bounded queues, immutable checkpoints, atomic publication, explicit stage version and input fingerprints, resume by validated checkpoint. No changes to running jobs. For live mode use bounded lookahead and committed vs provisional text; deadline-aware scheduling and explicit degradation, never silent loss. CPU and selected GPU resources are scheduled explicitly.
+
+## Quality gates
+Compare raw ASR vs prompted ASR vs corrected transcript on human-reviewed reference audio. Measure WER/CER, exact technical-term accuracy, false correction rate, omissions/additions, timestamp drift and boundary duplication. Translation review measures meaning, identifiers and terminology preservation. Record model revisions, prompts, device, throughput, peak memory and live p50/p95 latency. Split evaluation by video to avoid leakage. No quality or latency claim until measured. Initial seed observations are candidate mappings, not approved automatic substitutions.
+
+## Implementation order
+A: deterministic assembly and exports, prompt input and provenance, seed importer/selector.
+B: native Qwen correction with validated edit schema and review workflow.
+C: translation and alignment, evaluation harness.
+D: qualified TTS, synchronization and live scheduling.
+E: optional supervised adaptation only after a sufficient reviewed corpus and separate authorization.

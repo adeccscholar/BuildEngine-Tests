@@ -1,0 +1,882 @@
+{
+   "schemaVersion": 1,
+   "sources": [
+      {
+         "source": "build-libraries.xml",
+         "revision": "37cc36e1e4bc3dacd43e619beb8137acdacfba6b",
+         "terms": [
+            {
+               "canonical": "pugixml",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "zlib",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libdeflate",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "lz4",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "brotli",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "zstd",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "xz",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libzip",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libarchive",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "openssl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "curl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "boost",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "nlohmann-json",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "ace-tao",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "ace",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "tao",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "bzip2",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "glew",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "dxil-validator",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "opengl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "raylib",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "sdl2",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "sqlite",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libpq",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libpqxx",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "xerces-c",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "soil2",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "vtk",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "leptonica",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "tesseract",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "wil",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "opencv",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "cmark-gfm",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "googletest",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "google-benchmark",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "catch2",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "bitmapplusplus",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libjpeg-turbo",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libpng",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "harfbuzz",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "freetype",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libtiff",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "skia",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "piex",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libgav1",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libwebp",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "xmp-toolkit",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "dng-sdk",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "graphite2",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "expat",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "teckit",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "icu",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libxml2",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "qpdf",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "podofo",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "win-iconv",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "poppler",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "openxlsx",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "fast_float",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "abseil",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "lcms2",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "openjpeg",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "simdutf",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "agg",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "pdfium",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "onetbb",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "llvm-openmp",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "eigen",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "mariadb-connector-c",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "vulkan-loader",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "vulkan-headers",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "vulkan-memory-allocator",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "highway",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "wuffs",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "spirv-headers",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "spirv-cross",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "glslang",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "spirv-tools",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libjxl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libyuv",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libaom",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libavif",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "sdl3",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "box2d",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "imgui",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "implot",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "raygui",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "matplotplusplus",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "hnswlib",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "miniaudio",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libigl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "zxing-cpp",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "recastnavigation",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "jolt-physics",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "zint",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "gflags",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "glog",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "imath",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "openjph",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "ceres-solver",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "openexr",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "xtl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "xsimd",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "xtensor",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "assimp",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "cgal",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "openal-soft",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "doctest",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "directx-headers",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "detours",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "directxmath",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "directxmesh",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "directxtex",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "winmd",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "cppwinrt",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "dxc",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "directxtk12",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "directstorage-gdeflate",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libdeflate-gdeflate",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "jsoncpp",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "verdict",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "scn",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "kissfft",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "fmt",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "pegtl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "loguru",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "token",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "pocketfft",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "signalsmith-linear",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "signalsmith-stretch",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libsamplerate",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "libsndfile",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "ggml",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "llama.cpp",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "whisper.cpp",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "srt",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "shaderc",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "ffmpeg",
+               "status": "source-derived"
+            }
+         ]
+      },
+      {
+         "source": "build-tools.xml",
+         "revision": "37cc36e1e4bc3dacd43e619beb8137acdacfba6b",
+         "terms": [
+            {
+               "canonical": "git",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "bash",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "cmake",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "gn",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "ninja",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "nuget",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "perl",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "python",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "fonttools",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "meson",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "winflexbison",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "pkg-config",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "doxygen",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "graphviz",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "web-mermaid",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "web-highlight",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "web-mathjax",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "bcc64x",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "embarcadero-make",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "jom",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "llvm-ar",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "llvm-ranlib",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "ld-lld",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "bcc64x-windres",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "bcc64x-ucrt-compat",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "tdump",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "llvm-cov",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "llvm-readobj",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "llvm-ml",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "windows-rc",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "windows-midlrt",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "nasm",
+               "status": "source-derived"
+            }
+         ]
+      },
+      {
+         "source": "build-source-tools.xml",
+         "revision": "37cc36e1e4bc3dacd43e619beb8137acdacfba6b",
+         "terms": [
+            {
+               "canonical": "gn",
+               "status": "source-derived"
+            }
+         ]
+      },
+      {
+         "source": "build-ai-models.xml",
+         "revision": "37cc36e1e4bc3dacd43e619beb8137acdacfba6b",
+         "terms": [
+            {
+               "canonical": "whisper-large-v3-turbo",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "whisper-large-v3",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "qwen3-4b-q4-k-m",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "qwen3-8b-q4-k-m",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "dinov2-small-onnx",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "clip-vit-b32-vision",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "qwen3-tts-12hz-0.6b-base",
+               "status": "source-derived"
+            },
+            {
+               "canonical": "speaker-diarization",
+               "status": "source-derived"
+            }
+         ]
+      }
+   ],
+   "book": {
+      "source": "C++ anders denken(2).docx",
+      "scope": "retrieved excerpts, parts I and II",
+      "terms": [
+         {
+            "canonical": "Typraum",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "fachliche Wahrheit",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "fachlicher Kern",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Kern und Rand",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "strukturelle Kohärenz unter Evolution",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "kontrollierte Konvertierung",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Projektion",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Transformation",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Source",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Sink",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Concepts",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Traits",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Policies",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Variadic Templates",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "tuple-like",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Ranges",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "RAII",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Invarianten",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Menge",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Tupel",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Relation",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Prädikat",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Abbildung",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "relationales Denken",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "funktionale Abhängigkeiten",
+            "status": "source-derived"
+         },
+         {
+            "canonical": "Normalisierung",
+            "status": "source-derived"
+         }
+      ]
+   },
+   "observations": [
+      {
+         "heard": "Puki XML",
+         "candidate": "pugixml",
+         "status": "candidate"
+      },
+      {
+         "heard": "CIMEG",
+         "candidate": "CMake",
+         "status": "candidate"
+      },
+      {
+         "heard": "GNU-Meg",
+         "candidate": "GNU Make",
+         "status": "candidate"
+      }
+   ],
+   "preferredSpellings": [
+      {
+         "canonical": "CMake",
+         "catalogId": "cmake"
+      },
+      {
+         "canonical": "GNU Make",
+         "status": "candidate"
+      }
+   ]
+}
