@@ -1,4 +1,12 @@
 #include <filesystem>
+#include <fstream>
+#include <vector>
+#include <algorithm>
+#include <charconv>
+#include <limits>
+#include <span>
+#include <cstring>
+#include <cerrno>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -11,6 +19,8 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/error.h>
+#include <libavutil/mathematics.h>
+#include <libswresample/swresample.h>
 }
 
 namespace {
@@ -84,12 +94,238 @@ json Inspect(std::filesystem::path const& aPath) {
       }
    return aResult;
    }
+
+/** \brief Persist bounded PCM segments and their source timeline.
+\details Each segment is published by rename; the final manifest marks completion.
+A discontinuity starts a new segment rather than silently stretching the timeline.
+\note Raw signed 16-bit little-endian mono PCM, 16000 Hz, on Win64x.
+*/
+class SegmentWriter {
+   std::filesystem::path aDirectory;
+   std::vector<int16_t> vecSamples;
+   int64_t iStart = 0;
+   std::size_t uIndex = 0;
+   std::size_t uLimit;
+public:
+   SegmentWriter(std::filesystem::path const& aPath, unsigned uSeconds)
+      : aDirectory(aPath), uLimit(static_cast<std::size_t>(uSeconds) * 16000) {
+      if(!std::filesystem::create_directory(aDirectory)) {
+         throw std::runtime_error("Output directory must not already exist");
+         }
+      vecSamples.reserve(uLimit);
+      }
+
+   void Flush() {
+      if(vecSamples.empty()) return;
+      std::string const strName = "segment-" + std::to_string(uIndex) + ".pcm";
+      auto const aFinal = aDirectory / strName;
+      auto const aTemp = aDirectory / (strName + ".partial");
+      std::ofstream aFile(aTemp, std::ios::binary);
+      aFile.write(reinterpret_cast<char const*>(vecSamples.data()),
+         static_cast<std::streamsize>(vecSamples.size() * sizeof(int16_t)));
+      aFile.close();
+      if(!aFile) throw std::runtime_error("PCM write failed");
+      std::filesystem::rename(aTemp, aFinal);
+      json const aRecord = {{"id", uIndex}, {"file", strName},
+         {"start_sample", iStart}, {"sample_count", vecSamples.size()},
+         {"end_sample", iStart + static_cast<int64_t>(vecSamples.size())}};
+      auto const aMeta = aDirectory / (strName + ".json");
+      auto const aMetaTemp = aDirectory / (strName + ".json.partial");
+      std::ofstream aJson(aMetaTemp);
+      aJson << aRecord.dump(2) << '\n';
+      aJson.close();
+      if(!aJson) throw std::runtime_error("Segment metadata write failed");
+      std::filesystem::rename(aMetaTemp, aMeta);
+      std::cerr << "Segment " << uIndex << ": " << vecSamples.size() << " samples\n";
+      ++uIndex;
+      vecSamples.clear();
+      }
+
+   void Append(std::span<int16_t const> aSamples, int64_t iPosition) {
+      if(!vecSamples.empty() && iPosition != iStart + static_cast<int64_t>(vecSamples.size())) Flush();
+      while(!aSamples.empty()) {
+         if(vecSamples.empty()) iStart = iPosition;
+         auto const uCount = std::min(aSamples.size(), uLimit - vecSamples.size());
+         vecSamples.insert(vecSamples.end(), aSamples.begin(), aSamples.begin() + uCount);
+         aSamples = aSamples.subspan(uCount);
+         iPosition += static_cast<int64_t>(uCount);
+         if(vecSamples.size() == uLimit) Flush();
+         }
+      }
+
+   void Finish(json aManifest) {
+      Flush();
+      aManifest["segment_count"] = uIndex;
+      aManifest["complete"] = true;
+      auto const aTemp = aDirectory / "manifest.json.partial";
+      std::ofstream aFile(aTemp);
+      aFile << aManifest.dump(2) << '\n';
+      aFile.close();
+      if(!aFile) throw std::runtime_error("Manifest write failed");
+      std::filesystem::rename(aTemp, aDirectory / "manifest.json");
+      }
+   };
+
+struct CodecDeleter {
+   void operator()(AVCodecContext* p) const noexcept { avcodec_free_context(&p); }
+   };
+struct PacketDeleter {
+   void operator()(AVPacket* p) const noexcept { av_packet_free(&p); }
+   };
+struct FrameDeleter {
+   void operator()(AVFrame* p) const noexcept { av_frame_free(&p); }
+   };
+struct ResamplerDeleter {
+   void operator()(SwrContext* p) const noexcept { swr_free(&p); }
+   };
+
+/** \brief Decode a selected audio stream into bounded PCM segments.
+\details Preserve absolute source timestamps in a 1/16000 time base.
+\param aPath Local media file.
+\param aOutput New output directory.
+\param iStream Selected audio stream index.
+\param uSeconds Maximum segment duration.
+\throw std::runtime_error On decode, resampling, timestamp or I/O failure.
+*/
+void Extract(std::filesystem::path const& aPath, std::filesystem::path const& aOutput,
+             int iStream, unsigned uSeconds) {
+   if(!std::filesystem::is_regular_file(aPath)) throw std::runtime_error("Input must be a local regular file");
+   auto const strUtf8 = aPath.u8string();
+   std::string const strPath(strUtf8.begin(), strUtf8.end());
+   AVFormatContext* pRaw = nullptr;
+   Check(avformat_open_input(&pRaw, strPath.c_str(), nullptr, nullptr), "Open input");
+   std::unique_ptr<AVFormatContext, InputDeleter> upInput(pRaw);
+   Check(avformat_find_stream_info(upInput.get(), nullptr), "Read stream information");
+   if(iStream < 0 || static_cast<unsigned>(iStream) >= upInput->nb_streams)
+      throw std::runtime_error("Invalid stream index");
+   auto const* pStream = upInput->streams[iStream];
+   if(pStream->codecpar->codec_type != AVMEDIA_TYPE_AUDIO) throw std::runtime_error("Selected stream is not audio");
+   auto const* pCodec = avcodec_find_decoder(pStream->codecpar->codec_id);
+   if(!pCodec) throw std::runtime_error("Audio decoder unavailable");
+   std::unique_ptr<AVCodecContext, CodecDeleter> upCodec(avcodec_alloc_context3(pCodec));
+   std::unique_ptr<AVPacket, PacketDeleter> upPacket(av_packet_alloc());
+   std::unique_ptr<AVFrame, FrameDeleter> upFrame(av_frame_alloc());
+   if(!upCodec || !upPacket || !upFrame) throw std::bad_alloc();
+   Check(avcodec_parameters_to_context(upCodec.get(), pStream->codecpar), "Decoder parameters");
+   upCodec->pkt_timebase = pStream->time_base;
+   Check(avcodec_open2(upCodec.get(), pCodec, nullptr), "Open decoder");
+   SegmentWriter aWriter(aOutput, uSeconds);
+   std::unique_ptr<SwrContext, ResamplerDeleter> upSwr;
+   constexpr AVRational aOutputTime{1, 16000};
+   int64_t iNext = 0;
+   int64_t iOrigin = 0;
+   int64_t iInputSamples = 0;
+   int iRate = 0;
+   int iFormat = -1;
+   AVChannelLayout aInputLayout{};
+   struct LayoutGuard {
+      AVChannelLayout* pLayout;
+      ~LayoutGuard() { av_channel_layout_uninit(pLayout); }
+      } aLayoutGuard{&aInputLayout};
+   auto Convert = [&](uint8_t const** ppInput, int iCount) {
+      int const iCapacity = swr_get_out_samples(upSwr.get(), iCount);
+      Check(iCapacity, "Resampler capacity");
+      if(iCapacity == 0) return 0;
+      std::vector<int16_t> vecOutput(static_cast<std::size_t>(iCapacity));
+      uint8_t* pOutput = reinterpret_cast<uint8_t*>(vecOutput.data());
+      int const iProduced = swr_convert(upSwr.get(), &pOutput, iCapacity, ppInput, iCount);
+      Check(iProduced, "Resample");
+      aWriter.Append(std::span<int16_t const>(vecOutput.data(), static_cast<std::size_t>(iProduced)), iNext);
+      iNext += iProduced;
+      return iProduced;
+      };
+   auto Drain = [&]() {
+      if(upSwr) while(Convert(nullptr, 0) > 0) {}
+      };
+   auto Process = [&]() {
+      auto* pFrame = upFrame.get();
+      if(pFrame->sample_rate <= 0 || !av_channel_layout_check(&pFrame->ch_layout))
+         throw std::runtime_error("Invalid decoded audio format");
+      int64_t const iPts = pFrame->best_effort_timestamp;
+      if(iPts == AV_NOPTS_VALUE && !upSwr) throw std::runtime_error("Initial audio timestamp missing");
+      int64_t const iExpected = iRate > 0 ? iOrigin + av_rescale_q(iInputSamples, AVRational{1,iRate}, aOutputTime) : 0;
+      int64_t const iPosition = iPts == AV_NOPTS_VALUE ? iExpected : av_rescale_q(iPts, pStream->time_base, aOutputTime);
+      // Allow timestamp quantization of one source tick plus one output sample.
+      int64_t const iTolerance = std::max<int64_t>(1, av_rescale_q_rnd(1, pStream->time_base, aOutputTime, AV_ROUND_UP)) + 1;
+      bool const bChange = !upSwr || iRate != pFrame->sample_rate || iFormat != pFrame->format ||
+         av_channel_layout_compare(&aInputLayout, &pFrame->ch_layout) != 0 ||
+         iPosition < iExpected - iTolerance || iPosition > iExpected + iTolerance;
+      if(bChange) {
+         Drain();
+         aWriter.Flush();
+         upSwr.reset();
+         av_channel_layout_uninit(&aInputLayout);
+         Check(av_channel_layout_copy(&aInputLayout, &pFrame->ch_layout), "Channel layout");
+         AVChannelLayout aMono = AV_CHANNEL_LAYOUT_MONO;
+         SwrContext* pSwr = nullptr;
+         int const iResult = swr_alloc_set_opts2(&pSwr, &aMono, AV_SAMPLE_FMT_S16, 16000,
+            &aInputLayout, static_cast<AVSampleFormat>(pFrame->format), pFrame->sample_rate, 0, nullptr);
+         upSwr.reset(pSwr);
+         Check(iResult, "Allocate resampler");
+         Check(swr_init(upSwr.get()), "Initialize resampler");
+         iRate = pFrame->sample_rate;
+         iFormat = pFrame->format;
+         iOrigin = iNext = iPosition;
+         iInputSamples = 0;
+         }
+      int const iPlanes = av_sample_fmt_is_planar(static_cast<AVSampleFormat>(pFrame->format)) ? pFrame->ch_layout.nb_channels : 1;
+      std::vector<uint8_t const*> vecInput(static_cast<std::size_t>(iPlanes));
+      for(int i = 0; i < iPlanes; ++i) vecInput[i] = pFrame->extended_data[i];
+      Convert(vecInput.data(), pFrame->nb_samples);
+      iInputSamples += pFrame->nb_samples;
+      av_frame_unref(pFrame);
+      };
+   auto Receive = [&]() {
+      for(;;) {
+         int const iResult = avcodec_receive_frame(upCodec.get(), upFrame.get());
+         if(iResult == AVERROR(EAGAIN) || iResult == AVERROR_EOF) return;
+         Check(iResult, "Decode audio");
+         Process();
+         }
+      };
+   for(;;) {
+      int const iResult = av_read_frame(upInput.get(), upPacket.get());
+      if(iResult == AVERROR_EOF) break;
+      Check(iResult, "Read packet");
+      if(upPacket->stream_index == iStream) {
+         Check(avcodec_send_packet(upCodec.get(), upPacket.get()), "Send audio packet");
+         Receive();
+         }
+      av_packet_unref(upPacket.get());
+      }
+   Check(avcodec_send_packet(upCodec.get(), nullptr), "Flush decoder");
+   Receive();
+   Drain();
+   if(!upSwr) throw std::runtime_error("No audio decoded");
+   aWriter.Finish({{"schemaVersion", 1}, {"source", strPath}, {"stream_index", iStream},
+      {"sample_rate", 16000}, {"channels", 1}, {"format", "s16le"},
+      {"time_base", {{"num", 1}, {"den", 16000}}}, {"segment_seconds", uSeconds},
+      {"source_time_base", {{"num", pStream->time_base.num}, {"den", pStream->time_base.den}}}});
+   }
+
+int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
+   std::wstring_view const svValue(szValue);
+   if(svValue.empty()) throw std::runtime_error("Missing numeric argument");
+   int iValue = 0;
+   for(wchar_t ch : svValue) {
+      if(ch < L'0' || ch > L'9' || iValue > (iMax - (ch - L'0')) / 10)
+         throw std::runtime_error("Invalid numeric argument");
+      iValue = iValue * 10 + static_cast<int>(ch - L'0');
+      }
+   if(iValue < iMin || iValue > iMax) throw std::runtime_error("Numeric argument out of range");
+   return iValue;
+   }
+
 }
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
    try {
+      if(iArgc == 6 && std::wstring_view(aArgv[1]) == L"extract") {
+         Extract(aArgv[2], aArgv[3], ParseNumber(aArgv[4], 0, 100000), static_cast<unsigned>(ParseNumber(aArgv[5], 1, 300)));
+         return 0;
+         }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n";
+         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';

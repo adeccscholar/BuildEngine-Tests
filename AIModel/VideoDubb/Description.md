@@ -1,6 +1,6 @@
 # VideoDubb
 
-Native C++23 technical video dubbing. This first executable implements read-only FFmpeg media inspection, not audio extraction or transcription yet. It preserves rational stream time bases and integer timestamps, including unknown values as JSON null. It accepts local regular files only; no output media is modified.
+Native C++23 technical video dubbing. This executable implements read-only FFmpeg media inspection and segmented audio extraction; transcription is not implemented yet. It preserves rational stream time bases and integer timestamps, including unknown values as JSON null. It accepts local regular files only; no output media is modified.
 
 ## Production goals
 
@@ -8,8 +8,12 @@ Support multi-hour recordings with bounded queues and persistent segment checkpo
 
 Use stable segment IDs, source timestamps, speaker IDs and provenance for each transcript, translation and synthesized segment. Invalidate only dependent stages when glossary, model or manual corrections change. Persist checkpoints atomically. Offline mode can revise earlier segments; live mode uses bounded lookahead and backpressure. Wirecast original output must remain independent; 10–20 seconds additional latency is a target, not a measured result.
 
-Next implementation: streaming audio decode/resampling to mono 16 kHz PCM with timestamp mapping and bounded segments, then whisper.cpp transcription. TTS, prosody transfer and diarization remain unqualified. No Python or internal BuildEngine DLLs.
+Next implementation: whisper.cpp transcription with segment overlap and timestamp mapping. TTS, prosody transfer and diarization remain unqualified. No Python or internal BuildEngine DLLs.
 
 ## Qualification
 
 Test local MP4, WAV, multiple audio tracks, missing timestamps, variable frame rate, invalid input and a multi-hour recording. Inspection must not decode the entire recording into memory. FFmpeg probing can read packets and is not a guarantee of constant latency. Compare reported metadata with FFmpeg tools. Native build and runtime tests pending.
+
+## Audio extraction
+
+Implemented native streaming decoding and libswresample conversion to mono 16 kHz signed 16-bit little-endian PCM. Select the audio stream explicitly. Segment lengths are configurable (1–300 seconds); default recommendation 30 seconds. Each PCM file has a JSON sidecar with absolute source sample coordinates, exclusive end and sample count. A timestamp discontinuity or input format change flushes the resampler and starts a new segment; gaps are not silently filled. Missing initial timestamps fail explicitly; later missing timestamps use the running sample clock. Timestamp quantization tolerance is one source tick plus one output sample. Final manifest is published only on success. Existing output directories are refused; partial results remain for diagnosis. Resume and content fingerprint verification are not implemented yet. Fixed boundaries are extraction units, not speech boundaries; ASR will need overlap or VAD. Original stereo remains in the source; mono is for ASR, not final voice reference. Native build and timestamp regression tests pending.

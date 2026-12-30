@@ -10,7 +10,7 @@ set_target_properties(VideoDubb PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED
 target_compile_options(VideoDubb PRIVATE -tU)
 target_link_options(VideoDubb PRIVATE -tU)
 target_include_directories(VideoDubb PRIVATE "${FFMPEG_PACKAGE}/include" "${JSON_PACKAGE}/include")
-foreach(_lib avformat avcodec avutil)
+foreach(_lib avformat avcodec avutil swresample)
    target_link_libraries(VideoDubb PRIVATE "${FFMPEG_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/${_lib}.lib")
 endforeach()
 adecc_test_install(VideoDubb RUNTIME_CLOSURE PACKAGE_ROOTS "${FFMPEG_PACKAGE}" "${JSON_PACKAGE}" ${_deps} TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
