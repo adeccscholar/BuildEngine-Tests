@@ -9,3 +9,8 @@ AIModels.xml is the central configuration for the showcases and is copied into e
 ## Shared deployment
 
 See [AI service usage](AI_SERVICE_USAGE.md) for all build and install commands, direct CLI/HTTP calls, architecture and limitations. All four projects use a common Release or Debug install prefix.
+
+## Further showcases and concepts
+
+- [VideoDubb](VideoDubb/Description.md): native media inspection and staged dubbing roadmap.
+- [Local knowledge and model adaptation](LOCAL_KNOWLEDGE_AND_TRAINING.md): RAG, LoRA and offline training design.
