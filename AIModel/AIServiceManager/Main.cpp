@@ -5,7 +5,6 @@
 #include <exception>
 #include "MainForm.h"
 
-USEFORM("MainForm.cpp", MainForm);
 
 int WINAPI _tWinMain(HINSTANCE, HINSTANCE, LPTSTR, int) {
    wchar_t const* szStage = L"Application initialization";
