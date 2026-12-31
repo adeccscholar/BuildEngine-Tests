@@ -328,7 +328,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       if((iArgc == 6 || iArgc == 7) && std::wstring_view(aArgv[1]) == L"correct") {
          auto const aConfig = iArgc == 7 ? std::filesystem::path(aArgv[6]) :
             std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path() / "AIModels.xml";
-         auto const aModel = videodubb::ResolveModel(aArgv[4], aConfig, "gguf");
+         auto const aModel = videodubb::ResolveModel(aArgv[4], aConfig, "GGUF");
          std::wstring_view const svDevice(aArgv[5]);
          videodubb::correction::Correct(aArgv[2], aArgv[3], aModel, std::string(svDevice.begin(), svDevice.end()));
          return 0;
