@@ -195,6 +195,33 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
       auto const iOverlap = aL.back().at("end_sample").get<int64_t>() -
          aR.front().at("start_sample").get<int64_t>();
       auto& aAudit = vecBoundary[u];
+      // Native suffix/prefix matching across multiple spans before inference.
+      if(iOverlap > 0) {
+         auto const vecLeft = QualityWords(vecGerman[u-1]);
+         auto const vecRight = QualityWords(vecGerman[u]);
+         std::string strOverlap;
+         for(auto const& aSpan : aL)
+            if(aSpan.at("end_sample").get<int64_t>() > aR.front().at("start_sample").get<int64_t>())
+               strOverlap += " " + aSpan.at("text").get<std::string>();
+         auto const vecOverlap = QualityWords(strOverlap);
+         auto uMatch = std::min({vecLeft.size(),vecRight.size(),vecOverlap.size()});
+         for(; uMatch >= 3; --uMatch)
+            if(std::equal(vecRight.begin(),vecRight.begin()+uMatch,vecLeft.end()-uMatch) &&
+               std::equal(vecRight.begin(),vecRight.begin()+uMatch,vecOverlap.end()-uMatch)) break;
+         if(uMatch >= 3 && uMatch < vecRight.size()) {
+            auto& strRight = vecGerman[u];
+            for(std::size_t uCut=1; uCut < strRight.size(); ++uCut) {
+               if(strRight[uCut] != ' ' && strRight[uCut] != '\n' && strRight[uCut] != '\t') continue;
+               if(QualityWords(strRight.substr(0,uCut)).size() != uMatch) continue;
+               auto const strRemoved = strRight.substr(0,uCut);
+               strRight.erase(0,uCut);
+               aAudit = {{"native_removed_prefix",strRemoved},{"applied",true},{"overlap_samples",iOverlap}};
+               ++uBoundaryTrimmed;
+               break;
+               }
+            }
+         }
+      auto const aNativeAudit = aAudit;
       try {
          aAudit = Ask("Inspect the German transition between left and right. Identify unintended repeated speech, incomplete sentence transitions or suspected missing words. Return ONLY JSON object with keys duplicate_prefix (exact verbatim prefix of right, or empty string), issue (none, repetition, incomplete_sentence, suspected_missing), explanation (string). Never invent words. A sentence continuing naturally is not missing speech. Do not remove intentional repetitions.",
             {{"left",vecGerman[u-1]},{"right",vecGerman[u]},{"overlap_samples",iOverlap}});
@@ -202,6 +229,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          auto const aProposal = ParseCorrection(aAudit.at("content").get<std::string>());
          auto const strPrefix = aProposal.at("duplicate_prefix").get<std::string>();
          auto const strIssue = aProposal.at("issue").get<std::string>();
+         aAudit["native_review"] = aNativeAudit;
          aAudit["proposal"] = aProposal;
          aAudit["applied"] = false;
          if(!strPrefix.empty()) {
@@ -345,6 +373,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",3},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",4},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }

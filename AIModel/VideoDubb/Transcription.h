@@ -1,4 +1,5 @@
 #pragma once
+#include "../ResourceMonitor.h"
 #include <whisper.h>
 #include <nlohmann/json.hpp>
 #include <filesystem>
@@ -155,6 +156,7 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
          }
       auto const flRms = std::sqrt(flEnergy / vecWindow.size());
       bool const bDigitalSilence = flPeak == 0.0;
+      if(!bDigitalSilence) adecc::ai::Resources().Checkpoint();
       if(!bDigitalSilence && whisper_full(upContext.get(), aParams, vecWindow.data(), static_cast<int>(vecWindow.size())) != 0)
          throw std::runtime_error("Whisper inference failed at segment " + std::to_string(uId));
       json aSpans = json::array();

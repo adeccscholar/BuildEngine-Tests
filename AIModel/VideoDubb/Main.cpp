@@ -388,7 +388,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             }();
          if(aPath.filename() == "06-reconstruction" && aManifest.value("reconstruction_revision",0) != 2)
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
-         if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 3)
+         if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 4)
             throw std::runtime_error("Old translation quality revision; regenerate stages 07-11 and speech-quality.json");
          bool const bPCM = aPath.filename() == "01-pcm";
          for(std::size_t uId = 0; uId < uCount; ++uId) {
@@ -411,6 +411,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       std::cerr << "Start " << aPath.filename().string() << '\n';
       aAction();
       };
+   adecc::ai::Resources().Configure(aRoot / "resources.csv");
    Stage(aPCM,[&] {
       auto const aInfo = Inspect(aSource);
       for(auto const& aStream : aInfo.at("streams")) {

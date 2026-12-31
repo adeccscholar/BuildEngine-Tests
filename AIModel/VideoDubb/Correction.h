@@ -1,4 +1,5 @@
 #pragma once
+#include "../ResourceMonitor.h"
 #include "Assembly.h"
 #include "ModelSelection.h"
 #include <llama.h>
@@ -97,6 +98,7 @@ inline json Generate(llama_model* theModel, context_ptr& pContext, json const& t
          throw std::runtime_error("Prompt batch construction failed");
       ++iPosition;
       }
+   adecc::ai::Resources().Checkpoint();
    if(llama_process(pContext.get(), LLAMA_PROCESS_TYPE_DECODE, pBatch.get()) != 0)
       throw std::runtime_error("Prompt decode failed");
    auto const flPromptSeconds = Seconds(aPromptStart);
@@ -130,7 +132,8 @@ inline json Generate(llama_model* theModel, context_ptr& pContext, json const& t
             !llama_batch_ext_set_output_logits(pBatch.get(), iIndex, true))
             throw std::runtime_error("Generation batch construction failed");
          ++iPosition;
-         if(llama_process(pContext.get(), LLAMA_PROCESS_TYPE_DECODE, pBatch.get()) != 0)
+         adecc::ai::Resources().Checkpoint();
+   if(llama_process(pContext.get(), LLAMA_PROCESS_TYPE_DECODE, pBatch.get()) != 0)
             throw std::runtime_error("Generation decode failed");
          }
       }
