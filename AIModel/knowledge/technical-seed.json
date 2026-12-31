@@ -1,0 +1,2296 @@
+{
+   "schemaVersion": 1,
+   "revision": "2026-12-31",
+   "status": "editorial-candidate",
+   "sources": [
+      {
+         "id": "editorial-seed-2026-12-31",
+         "kind": "generated-editorial",
+         "verified": false
+      }
+   ],
+   "terms": [
+      {
+         "id": "cpp.1",
+         "domain": "cpp",
+         "canonical": "RAII",
+         "labels": {
+            "en": "RAII",
+            "de": "Ressourcenverwaltung durch Objektlebensdauer"
+         },
+         "definition": {
+            "en": "Resource acquisition is initialization"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.2",
+         "domain": "cpp",
+         "canonical": "concept",
+         "labels": {
+            "en": "concept",
+            "de": "Concept"
+         },
+         "definition": {
+            "en": "Named compile-time constraint"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.3",
+         "domain": "cpp",
+         "canonical": "requires-expression",
+         "labels": {
+            "en": "requires-expression",
+            "de": "Requires-Ausdruck"
+         },
+         "definition": {
+            "en": "Expression testing requirements"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.4",
+         "domain": "cpp",
+         "canonical": "SFINAE",
+         "labels": {
+            "en": "SFINAE",
+            "de": "Substitutionsfehler"
+         },
+         "definition": {
+            "en": "Substitution failure is not an error"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.5",
+         "domain": "cpp",
+         "canonical": "template",
+         "labels": {
+            "en": "template",
+            "de": "Template"
+         },
+         "definition": {
+            "en": "Parameterized declaration"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.6",
+         "domain": "cpp",
+         "canonical": "fold expression",
+         "labels": {
+            "en": "fold expression",
+            "de": "Faltungsausdruck"
+         },
+         "definition": {
+            "en": "Pack expansion over an operator"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.7",
+         "domain": "cpp",
+         "canonical": "parameter pack",
+         "labels": {
+            "en": "parameter pack",
+            "de": "Parameterpaket"
+         },
+         "definition": {
+            "en": "Sequence of template or function parameters"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.8",
+         "domain": "cpp",
+         "canonical": "constexpr",
+         "labels": {
+            "en": "constexpr",
+            "de": "constexpr"
+         },
+         "definition": {
+            "en": "Permits constant evaluation subject to requirements"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.9",
+         "domain": "cpp",
+         "canonical": "consteval",
+         "labels": {
+            "en": "consteval",
+            "de": "consteval"
+         },
+         "definition": {
+            "en": "Declares an immediate function"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.10",
+         "domain": "cpp",
+         "canonical": "constinit",
+         "labels": {
+            "en": "constinit",
+            "de": "constinit"
+         },
+         "definition": {
+            "en": "Requires static initialization"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.11",
+         "domain": "cpp",
+         "canonical": "coroutine",
+         "labels": {
+            "en": "coroutine",
+            "de": "Koroutine"
+         },
+         "definition": {
+            "en": "Function that can suspend and resume"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.12",
+         "domain": "cpp",
+         "canonical": "co_await",
+         "labels": {
+            "en": "co_await",
+            "de": "co_await"
+         },
+         "definition": {
+            "en": "Coroutine await expression"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.13",
+         "domain": "cpp",
+         "canonical": "co_yield",
+         "labels": {
+            "en": "co_yield",
+            "de": "co_yield"
+         },
+         "definition": {
+            "en": "Coroutine yield expression"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.14",
+         "domain": "cpp",
+         "canonical": "std::generator",
+         "labels": {
+            "en": "std::generator",
+            "de": "std::generator"
+         },
+         "definition": {
+            "en": "Coroutine-based synchronous range"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.15",
+         "domain": "cpp",
+         "canonical": "std::ranges",
+         "labels": {
+            "en": "std::ranges",
+            "de": "std::ranges"
+         },
+         "definition": {
+            "en": "Range algorithms and utilities"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.16",
+         "domain": "cpp",
+         "canonical": "std::span",
+         "labels": {
+            "en": "std::span",
+            "de": "std::span"
+         },
+         "definition": {
+            "en": "Non-owning contiguous sequence view"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.17",
+         "domain": "cpp",
+         "canonical": "std::string_view",
+         "labels": {
+            "en": "std::string_view",
+            "de": "std::string_view"
+         },
+         "definition": {
+            "en": "Non-owning character sequence view"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.18",
+         "domain": "cpp",
+         "canonical": "std::unique_ptr",
+         "labels": {
+            "en": "std::unique_ptr",
+            "de": "std::unique_ptr"
+         },
+         "definition": {
+            "en": "Exclusive ownership smart pointer"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.19",
+         "domain": "cpp",
+         "canonical": "std::shared_ptr",
+         "labels": {
+            "en": "std::shared_ptr",
+            "de": "std::shared_ptr"
+         },
+         "definition": {
+            "en": "Shared ownership smart pointer"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.20",
+         "domain": "cpp",
+         "canonical": "std::weak_ptr",
+         "labels": {
+            "en": "std::weak_ptr",
+            "de": "std::weak_ptr"
+         },
+         "definition": {
+            "en": "Non-owning observer of shared ownership"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.21",
+         "domain": "cpp",
+         "canonical": "std::expected",
+         "labels": {
+            "en": "std::expected",
+            "de": "std::expected"
+         },
+         "definition": {
+            "en": "Value or error representation"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.22",
+         "domain": "cpp",
+         "canonical": "std::optional",
+         "labels": {
+            "en": "std::optional",
+            "de": "std::optional"
+         },
+         "definition": {
+            "en": "Possibly absent value"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.23",
+         "domain": "cpp",
+         "canonical": "std::variant",
+         "labels": {
+            "en": "std::variant",
+            "de": "std::variant"
+         },
+         "definition": {
+            "en": "Type-safe discriminated union"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.24",
+         "domain": "cpp",
+         "canonical": "std::tuple",
+         "labels": {
+            "en": "std::tuple",
+            "de": "std::tuple"
+         },
+         "definition": {
+            "en": "Fixed heterogeneous product type"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.25",
+         "domain": "cpp",
+         "canonical": "std::format",
+         "labels": {
+            "en": "std::format",
+            "de": "std::format"
+         },
+         "definition": {
+            "en": "Formatted string construction"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.26",
+         "domain": "cpp",
+         "canonical": "std::print",
+         "labels": {
+            "en": "std::print",
+            "de": "std::print"
+         },
+         "definition": {
+            "en": "Formatted output"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.27",
+         "domain": "cpp",
+         "canonical": "move semantics",
+         "labels": {
+            "en": "move semantics",
+            "de": "Verschiebesemantik"
+         },
+         "definition": {
+            "en": "Transfer of resources where supported"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.28",
+         "domain": "cpp",
+         "canonical": "perfect forwarding",
+         "labels": {
+            "en": "perfect forwarding",
+            "de": "Perfekte Weiterleitung"
+         },
+         "definition": {
+            "en": "Preservation of argument value category"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.29",
+         "domain": "cpp",
+         "canonical": "value category",
+         "labels": {
+            "en": "value category",
+            "de": "Wertkategorie"
+         },
+         "definition": {
+            "en": "Classification of expressions"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.30",
+         "domain": "cpp",
+         "canonical": "undefined behavior",
+         "labels": {
+            "en": "undefined behavior",
+            "de": "Undefiniertes Verhalten"
+         },
+         "definition": {
+            "en": "Behavior without requirements imposed by the standard"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.31",
+         "domain": "cpp",
+         "canonical": "ABI",
+         "labels": {
+            "en": "ABI",
+            "de": "Binärschnittstelle"
+         },
+         "definition": {
+            "en": "Application binary interface"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.32",
+         "domain": "cpp",
+         "canonical": "ODR",
+         "labels": {
+            "en": "ODR",
+            "de": "Ein-Definitions-Regel"
+         },
+         "definition": {
+            "en": "One definition rule"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.33",
+         "domain": "cpp",
+         "canonical": "ADL",
+         "labels": {
+            "en": "ADL",
+            "de": "Argumentabhängige Namenssuche"
+         },
+         "definition": {
+            "en": "Argument-dependent lookup"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.34",
+         "domain": "cpp",
+         "canonical": "lambda expression",
+         "labels": {
+            "en": "lambda expression",
+            "de": "Lambda-Ausdruck"
+         },
+         "definition": {
+            "en": "Expression creating a closure object"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.35",
+         "domain": "cpp",
+         "canonical": "deducing this",
+         "labels": {
+            "en": "deducing this",
+            "de": "Expliziter Objektparameter"
+         },
+         "definition": {
+            "en": "Explicit object parameter"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.36",
+         "domain": "cpp",
+         "canonical": "type erasure",
+         "labels": {
+            "en": "type erasure",
+            "de": "Typlöschung"
+         },
+         "definition": {
+            "en": "Abstraction hiding concrete types"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.37",
+         "domain": "cpp",
+         "canonical": "static polymorphism",
+         "labels": {
+            "en": "static polymorphism",
+            "de": "Statischer Polymorphismus"
+         },
+         "definition": {
+            "en": "Polymorphism resolved without dynamic dispatch"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.38",
+         "domain": "cpp",
+         "canonical": "dynamic polymorphism",
+         "labels": {
+            "en": "dynamic polymorphism",
+            "de": "Dynamischer Polymorphismus"
+         },
+         "definition": {
+            "en": "Runtime dispatch through an abstraction"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.39",
+         "domain": "cpp",
+         "canonical": "memory order",
+         "labels": {
+            "en": "memory order",
+            "de": "Speicherordnung"
+         },
+         "definition": {
+            "en": "Ordering constraints for atomic operations"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.40",
+         "domain": "cpp",
+         "canonical": "data race",
+         "labels": {
+            "en": "data race",
+            "de": "Datenrennen"
+         },
+         "definition": {
+            "en": "Conflicting concurrent accesses without required ordering"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.41",
+         "domain": "cpp",
+         "canonical": "mutex",
+         "labels": {
+            "en": "mutex",
+            "de": "Mutex"
+         },
+         "definition": {
+            "en": "Mutual exclusion primitive"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.42",
+         "domain": "cpp",
+         "canonical": "semaphore",
+         "labels": {
+            "en": "semaphore",
+            "de": "Semaphor"
+         },
+         "definition": {
+            "en": "Counter-based synchronization primitive"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "cpp.43",
+         "domain": "cpp",
+         "canonical": "std::jthread",
+         "labels": {
+            "en": "std::jthread",
+            "de": "std::jthread"
+         },
+         "definition": {
+            "en": "Joining thread with stop support"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.1",
+         "domain": "database",
+         "canonical": "relation",
+         "labels": {
+            "en": "relation",
+            "de": "Relation"
+         },
+         "definition": {
+            "en": "Set of tuples over attributes"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.2",
+         "domain": "database",
+         "canonical": "tuple",
+         "labels": {
+            "en": "tuple",
+            "de": "Tupel"
+         },
+         "definition": {
+            "en": "Assignment of values to attributes"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.3",
+         "domain": "database",
+         "canonical": "attribute",
+         "labels": {
+            "en": "attribute",
+            "de": "Attribut"
+         },
+         "definition": {
+            "en": "Named component of a relation"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.4",
+         "domain": "database",
+         "canonical": "candidate key",
+         "labels": {
+            "en": "candidate key",
+            "de": "Kandidatenschlüssel"
+         },
+         "definition": {
+            "en": "Minimal superkey"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.5",
+         "domain": "database",
+         "canonical": "primary key",
+         "labels": {
+            "en": "primary key",
+            "de": "Primärschlüssel"
+         },
+         "definition": {
+            "en": "Designated candidate key"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.6",
+         "domain": "database",
+         "canonical": "foreign key",
+         "labels": {
+            "en": "foreign key",
+            "de": "Fremdschlüssel"
+         },
+         "definition": {
+            "en": "Referential constraint"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.7",
+         "domain": "database",
+         "canonical": "functional dependency",
+         "labels": {
+            "en": "functional dependency",
+            "de": "Funktionale Abhängigkeit"
+         },
+         "definition": {
+            "en": "Determination of attributes by other attributes"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.8",
+         "domain": "database",
+         "canonical": "normalization",
+         "labels": {
+            "en": "normalization",
+            "de": "Normalisierung"
+         },
+         "definition": {
+            "en": "Schema design using dependencies"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.9",
+         "domain": "database",
+         "canonical": "relational algebra",
+         "labels": {
+            "en": "relational algebra",
+            "de": "Relationale Algebra"
+         },
+         "definition": {
+            "en": "Operations on relations"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.10",
+         "domain": "database",
+         "canonical": "selection",
+         "labels": {
+            "en": "selection",
+            "de": "Selektion"
+         },
+         "definition": {
+            "en": "Restriction by predicate"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.11",
+         "domain": "database",
+         "canonical": "projection",
+         "labels": {
+            "en": "projection",
+            "de": "Projektion"
+         },
+         "definition": {
+            "en": "Restriction to selected attributes"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.12",
+         "domain": "database",
+         "canonical": "join",
+         "labels": {
+            "en": "join",
+            "de": "Verbund"
+         },
+         "definition": {
+            "en": "Combination of related tuples"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.13",
+         "domain": "database",
+         "canonical": "transaction",
+         "labels": {
+            "en": "transaction",
+            "de": "Transaktion"
+         },
+         "definition": {
+            "en": "Logical unit of database work"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.14",
+         "domain": "database",
+         "canonical": "atomicity",
+         "labels": {
+            "en": "atomicity",
+            "de": "Atomarität"
+         },
+         "definition": {
+            "en": "All-or-nothing transaction effect"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.15",
+         "domain": "database",
+         "canonical": "isolation",
+         "labels": {
+            "en": "isolation",
+            "de": "Isolation"
+         },
+         "definition": {
+            "en": "Constraints on concurrent transaction observations"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.16",
+         "domain": "database",
+         "canonical": "durability",
+         "labels": {
+            "en": "durability",
+            "de": "Dauerhaftigkeit"
+         },
+         "definition": {
+            "en": "Persistence of committed effects"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.17",
+         "domain": "database",
+         "canonical": "MVCC",
+         "labels": {
+            "en": "MVCC",
+            "de": "Mehrversionen-Nebenläufigkeitskontrolle"
+         },
+         "definition": {
+            "en": "Concurrency control using multiple versions"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.18",
+         "domain": "database",
+         "canonical": "WAL",
+         "labels": {
+            "en": "WAL",
+            "de": "Write-Ahead Logging"
+         },
+         "definition": {
+            "en": "Log records precede relevant data persistence"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.19",
+         "domain": "database",
+         "canonical": "savepoint",
+         "labels": {
+            "en": "savepoint",
+            "de": "Sicherungspunkt"
+         },
+         "definition": {
+            "en": "Named point for partial transaction rollback"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.20",
+         "domain": "database",
+         "canonical": "deadlock",
+         "labels": {
+            "en": "deadlock",
+            "de": "Verklemmung"
+         },
+         "definition": {
+            "en": "Cycle of incompatible waits"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.21",
+         "domain": "database",
+         "canonical": "index",
+         "labels": {
+            "en": "index",
+            "de": "Index"
+         },
+         "definition": {
+            "en": "Auxiliary access structure"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.22",
+         "domain": "database",
+         "canonical": "query planner",
+         "labels": {
+            "en": "query planner",
+            "de": "Anfrageplaner"
+         },
+         "definition": {
+            "en": "Component selecting query execution plans"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.23",
+         "domain": "database",
+         "canonical": "prepared statement",
+         "labels": {
+            "en": "prepared statement",
+            "de": "Vorbereitete Anweisung"
+         },
+         "definition": {
+            "en": "Statement prepared for subsequent execution"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.24",
+         "domain": "database",
+         "canonical": "SQL injection",
+         "labels": {
+            "en": "SQL injection",
+            "de": "SQL-Injection"
+         },
+         "definition": {
+            "en": "Injection of unintended SQL syntax"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.25",
+         "domain": "database",
+         "canonical": "PostgreSQL",
+         "labels": {
+            "en": "PostgreSQL",
+            "de": "PostgreSQL"
+         },
+         "definition": {
+            "en": "Relational database management system"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.26",
+         "domain": "database",
+         "canonical": "libpq",
+         "labels": {
+            "en": "libpq",
+            "de": "libpq"
+         },
+         "definition": {
+            "en": "PostgreSQL C client library"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.27",
+         "domain": "database",
+         "canonical": "libpqxx",
+         "labels": {
+            "en": "libpqxx",
+            "de": "libpqxx"
+         },
+         "definition": {
+            "en": "C++ client library for PostgreSQL"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.28",
+         "domain": "database",
+         "canonical": "pgvector",
+         "labels": {
+            "en": "pgvector",
+            "de": "pgvector"
+         },
+         "definition": {
+            "en": "PostgreSQL extension for vector similarity search"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "database.29",
+         "domain": "database",
+         "canonical": "JSONB",
+         "labels": {
+            "en": "JSONB",
+            "de": "JSONB"
+         },
+         "definition": {
+            "en": "PostgreSQL binary JSON representation"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.1",
+         "domain": "math",
+         "canonical": "set",
+         "labels": {
+            "en": "set",
+            "de": "Menge"
+         },
+         "definition": {
+            "en": "Collection of distinct elements"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.2",
+         "domain": "math",
+         "canonical": "bijection",
+         "labels": {
+            "en": "bijection",
+            "de": "Bijektion"
+         },
+         "definition": {
+            "en": "Injective and surjective mapping"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.3",
+         "domain": "math",
+         "canonical": "invariant",
+         "labels": {
+            "en": "invariant",
+            "de": "Invariante"
+         },
+         "definition": {
+            "en": "Property preserved by specified transformations"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.4",
+         "domain": "math",
+         "canonical": "equivalence relation",
+         "labels": {
+            "en": "equivalence relation",
+            "de": "Äquivalenzrelation"
+         },
+         "definition": {
+            "en": "Reflexive symmetric transitive relation"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.5",
+         "domain": "math",
+         "canonical": "partial order",
+         "labels": {
+            "en": "partial order",
+            "de": "Halbordnung"
+         },
+         "definition": {
+            "en": "Reflexive antisymmetric transitive relation"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.6",
+         "domain": "math",
+         "canonical": "fixed point",
+         "labels": {
+            "en": "fixed point",
+            "de": "Fixpunkt"
+         },
+         "definition": {
+            "en": "Point mapped to itself"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.7",
+         "domain": "math",
+         "canonical": "metric",
+         "labels": {
+            "en": "metric",
+            "de": "Metrik"
+         },
+         "definition": {
+            "en": "Distance function satisfying metric axioms"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.8",
+         "domain": "math",
+         "canonical": "vector space",
+         "labels": {
+            "en": "vector space",
+            "de": "Vektorraum"
+         },
+         "definition": {
+            "en": "Space with vector addition and scalar multiplication"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.9",
+         "domain": "math",
+         "canonical": "inner product",
+         "labels": {
+            "en": "inner product",
+            "de": "Skalarprodukt"
+         },
+         "definition": {
+            "en": "Positive definite inner product"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.10",
+         "domain": "math",
+         "canonical": "eigenvalue",
+         "labels": {
+            "en": "eigenvalue",
+            "de": "Eigenwert"
+         },
+         "definition": {
+            "en": "Scalar associated with a nonzero eigenvector"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.11",
+         "domain": "math",
+         "canonical": "entropy",
+         "labels": {
+            "en": "entropy",
+            "de": "Entropie"
+         },
+         "definition": {
+            "en": "Measure defined relative to a probability distribution"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.12",
+         "domain": "math",
+         "canonical": "conditional probability",
+         "labels": {
+            "en": "conditional probability",
+            "de": "Bedingte Wahrscheinlichkeit"
+         },
+         "definition": {
+            "en": "Probability conditioned on an event"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.13",
+         "domain": "math",
+         "canonical": "Bayes theorem",
+         "labels": {
+            "en": "Bayes theorem",
+            "de": "Satz von Bayes"
+         },
+         "definition": {
+            "en": "Identity relating conditional probabilities"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.14",
+         "domain": "math",
+         "canonical": "dynamical system",
+         "labels": {
+            "en": "dynamical system",
+            "de": "Dynamisches System"
+         },
+         "definition": {
+            "en": "State evolution under a specified rule"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.15",
+         "domain": "math",
+         "canonical": "attractor",
+         "labels": {
+            "en": "attractor",
+            "de": "Attraktor"
+         },
+         "definition": {
+            "en": "Invariant set attracting nearby trajectories under specified conditions"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.16",
+         "domain": "math",
+         "canonical": "Lyapunov exponent",
+         "labels": {
+            "en": "Lyapunov exponent",
+            "de": "Lyapunov-Exponent"
+         },
+         "definition": {
+            "en": "Asymptotic rate of separation of nearby trajectories"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "math.17",
+         "domain": "math",
+         "canonical": "bifurcation",
+         "labels": {
+            "en": "bifurcation",
+            "de": "Bifurkation"
+         },
+         "definition": {
+            "en": "Qualitative change of dynamics under parameter variation"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.1",
+         "domain": "ai",
+         "canonical": "tokenizer",
+         "labels": {
+            "en": "tokenizer",
+            "de": "Tokenizer"
+         },
+         "definition": {
+            "en": "Maps text to model token sequences"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.2",
+         "domain": "ai",
+         "canonical": "embedding",
+         "labels": {
+            "en": "embedding",
+            "de": "Einbettung"
+         },
+         "definition": {
+            "en": "Vector representation of an input"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.3",
+         "domain": "ai",
+         "canonical": "attention",
+         "labels": {
+            "en": "attention",
+            "de": "Aufmerksamkeit"
+         },
+         "definition": {
+            "en": "Weighted aggregation of representations"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.4",
+         "domain": "ai",
+         "canonical": "context window",
+         "labels": {
+            "en": "context window",
+            "de": "Kontextfenster"
+         },
+         "definition": {
+            "en": "Token capacity of a model context"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.5",
+         "domain": "ai",
+         "canonical": "inference",
+         "labels": {
+            "en": "inference",
+            "de": "Inferenz"
+         },
+         "definition": {
+            "en": "Model execution to produce predictions"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.6",
+         "domain": "ai",
+         "canonical": "quantization",
+         "labels": {
+            "en": "quantization",
+            "de": "Quantisierung"
+         },
+         "definition": {
+            "en": "Representation with reduced numerical precision"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.7",
+         "domain": "ai",
+         "canonical": "KV cache",
+         "labels": {
+            "en": "KV cache",
+            "de": "KV-Cache"
+         },
+         "definition": {
+            "en": "Cached attention keys and values"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.8",
+         "domain": "ai",
+         "canonical": "greedy decoding",
+         "labels": {
+            "en": "greedy decoding",
+            "de": "Greedy-Decodierung"
+         },
+         "definition": {
+            "en": "Selection of highest-scoring next token"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.9",
+         "domain": "ai",
+         "canonical": "beam search",
+         "labels": {
+            "en": "beam search",
+            "de": "Strahlsuche"
+         },
+         "definition": {
+            "en": "Search maintaining multiple candidate sequences"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.10",
+         "domain": "ai",
+         "canonical": "ASR",
+         "labels": {
+            "en": "ASR",
+            "de": "Automatische Spracherkennung"
+         },
+         "definition": {
+            "en": "Automatic speech recognition"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.11",
+         "domain": "ai",
+         "canonical": "TTS",
+         "labels": {
+            "en": "TTS",
+            "de": "Sprachsynthese"
+         },
+         "definition": {
+            "en": "Text to speech"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.12",
+         "domain": "ai",
+         "canonical": "diarization",
+         "labels": {
+            "en": "diarization",
+            "de": "Sprecherdiarisierung"
+         },
+         "definition": {
+            "en": "Assignment of speech regions to speaker labels"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.13",
+         "domain": "ai",
+         "canonical": "word error rate",
+         "labels": {
+            "en": "word error rate",
+            "de": "Wortfehlerrate"
+         },
+         "definition": {
+            "en": "Word edit distance divided by reference word count"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.14",
+         "domain": "ai",
+         "canonical": "RAG",
+         "labels": {
+            "en": "RAG",
+            "de": "Retrieval Augmented Generation"
+         },
+         "definition": {
+            "en": "Generation conditioned on retrieved evidence"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.15",
+         "domain": "ai",
+         "canonical": "LoRA",
+         "labels": {
+            "en": "LoRA",
+            "de": "Low-Rank Adaptation"
+         },
+         "definition": {
+            "en": "Adaptation using low-rank weight updates"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.16",
+         "domain": "ai",
+         "canonical": "GGUF",
+         "labels": {
+            "en": "GGUF",
+            "de": "GGUF"
+         },
+         "definition": {
+            "en": "Model serialization format"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.17",
+         "domain": "ai",
+         "canonical": "Whisper",
+         "labels": {
+            "en": "Whisper",
+            "de": "Whisper"
+         },
+         "definition": {
+            "en": "Speech recognition model family"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.18",
+         "domain": "ai",
+         "canonical": "Qwen3",
+         "labels": {
+            "en": "Qwen3",
+            "de": "Qwen3"
+         },
+         "definition": {
+            "en": "Language model family"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.19",
+         "domain": "ai",
+         "canonical": "llama.cpp",
+         "labels": {
+            "en": "llama.cpp",
+            "de": "llama.cpp"
+         },
+         "definition": {
+            "en": "Native model inference project"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "ai.20",
+         "domain": "ai",
+         "canonical": "ggml",
+         "labels": {
+            "en": "ggml",
+            "de": "ggml"
+         },
+         "definition": {
+            "en": "Tensor computation library"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.1",
+         "domain": "architecture",
+         "canonical": "dependency injection",
+         "labels": {
+            "en": "dependency injection",
+            "de": "Abhängigkeitsinjektion"
+         },
+         "definition": {
+            "en": "Supplying dependencies from outside a component"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.2",
+         "domain": "architecture",
+         "canonical": "adapter",
+         "labels": {
+            "en": "adapter",
+            "de": "Adapter"
+         },
+         "definition": {
+            "en": "Interface conversion component"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.3",
+         "domain": "architecture",
+         "canonical": "facade",
+         "labels": {
+            "en": "facade",
+            "de": "Fassade"
+         },
+         "definition": {
+            "en": "Simplified interface to a subsystem"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.4",
+         "domain": "architecture",
+         "canonical": "observer",
+         "labels": {
+            "en": "observer",
+            "de": "Beobachter"
+         },
+         "definition": {
+            "en": "Notification of interested dependents"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.5",
+         "domain": "architecture",
+         "canonical": "repository pattern",
+         "labels": {
+            "en": "repository pattern",
+            "de": "Repository-Muster"
+         },
+         "definition": {
+            "en": "Abstraction of access to domain objects"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.6",
+         "domain": "architecture",
+         "canonical": "bounded queue",
+         "labels": {
+            "en": "bounded queue",
+            "de": "Begrenzte Warteschlange"
+         },
+         "definition": {
+            "en": "Queue with finite capacity"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.7",
+         "domain": "architecture",
+         "canonical": "backpressure",
+         "labels": {
+            "en": "backpressure",
+            "de": "Rückstaukontrolle"
+         },
+         "definition": {
+            "en": "Mechanism limiting producers when consumers lag"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.8",
+         "domain": "architecture",
+         "canonical": "checkpoint",
+         "labels": {
+            "en": "checkpoint",
+            "de": "Wiederaufsetzpunkt"
+         },
+         "definition": {
+            "en": "Persisted state for recovery"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.9",
+         "domain": "architecture",
+         "canonical": "idempotence",
+         "labels": {
+            "en": "idempotence",
+            "de": "Idempotenz"
+         },
+         "definition": {
+            "en": "Repeated application has same effect as one application"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.10",
+         "domain": "architecture",
+         "canonical": "provenance",
+         "labels": {
+            "en": "provenance",
+            "de": "Provenienz"
+         },
+         "definition": {
+            "en": "Recorded origin and transformation history"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.11",
+         "domain": "architecture",
+         "canonical": "SBOM",
+         "labels": {
+            "en": "SBOM",
+            "de": "Software-Stückliste"
+         },
+         "definition": {
+            "en": "Software bill of materials"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.12",
+         "domain": "architecture",
+         "canonical": "CVE",
+         "labels": {
+            "en": "CVE",
+            "de": "CVE"
+         },
+         "definition": {
+            "en": "Identifier for a publicly cataloged vulnerability"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.13",
+         "domain": "architecture",
+         "canonical": "SHA-256",
+         "labels": {
+            "en": "SHA-256",
+            "de": "SHA-256"
+         },
+         "definition": {
+            "en": "Cryptographic hash function with 256-bit output"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.14",
+         "domain": "architecture",
+         "canonical": "TLS",
+         "labels": {
+            "en": "TLS",
+            "de": "TLS"
+         },
+         "definition": {
+            "en": "Transport layer security protocol"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.15",
+         "domain": "architecture",
+         "canonical": "CORBA",
+         "labels": {
+            "en": "CORBA",
+            "de": "CORBA"
+         },
+         "definition": {
+            "en": "Distributed object interoperability architecture"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.16",
+         "domain": "architecture",
+         "canonical": "IDL",
+         "labels": {
+            "en": "IDL",
+            "de": "Schnittstellenbeschreibungssprache"
+         },
+         "definition": {
+            "en": "Interface definition language"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.17",
+         "domain": "architecture",
+         "canonical": "CMake",
+         "labels": {
+            "en": "CMake",
+            "de": "CMake"
+         },
+         "definition": {
+            "en": "Build configuration generator"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.18",
+         "domain": "architecture",
+         "canonical": "Ninja",
+         "labels": {
+            "en": "Ninja",
+            "de": "Ninja"
+         },
+         "definition": {
+            "en": "Build execution tool"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.19",
+         "domain": "architecture",
+         "canonical": "BCC64X",
+         "labels": {
+            "en": "BCC64X",
+            "de": "BCC64X"
+         },
+         "definition": {
+            "en": "Compiler identifier"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "architecture.20",
+         "domain": "architecture",
+         "canonical": "DLL",
+         "labels": {
+            "en": "DLL",
+            "de": "Dynamische Bibliothek"
+         },
+         "definition": {
+            "en": "Windows dynamic-link library"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.1",
+         "domain": "mtg",
+         "canonical": "Magic: The Gathering",
+         "labels": {
+            "en": "Magic: The Gathering",
+            "de": "Magic: The Gathering"
+         },
+         "definition": {
+            "en": "Trading card game"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.2",
+         "domain": "mtg",
+         "canonical": "mana",
+         "labels": {
+            "en": "mana",
+            "de": "Mana"
+         },
+         "definition": {
+            "en": "Resource used to pay costs"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.3",
+         "domain": "mtg",
+         "canonical": "mana cost",
+         "labels": {
+            "en": "mana cost",
+            "de": "Manakosten"
+         },
+         "definition": {
+            "en": "Mana symbols representing a card cost"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.4",
+         "domain": "mtg",
+         "canonical": "mana value",
+         "labels": {
+            "en": "mana value",
+            "de": "Manabetrag"
+         },
+         "definition": {
+            "en": "Numerical value derived from mana cost"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.5",
+         "domain": "mtg",
+         "canonical": "permanent",
+         "labels": {
+            "en": "permanent",
+            "de": "Bleibende Karte"
+         },
+         "definition": {
+            "en": "Card or token on the battlefield"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.6",
+         "domain": "mtg",
+         "canonical": "battlefield",
+         "labels": {
+            "en": "battlefield",
+            "de": "Spielfeld"
+         },
+         "definition": {
+            "en": "Zone containing permanents"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.7",
+         "domain": "mtg",
+         "canonical": "graveyard",
+         "labels": {
+            "en": "graveyard",
+            "de": "Friedhof"
+         },
+         "definition": {
+            "en": "Zone for discarded and other cards"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.8",
+         "domain": "mtg",
+         "canonical": "exile",
+         "labels": {
+            "en": "exile",
+            "de": "Exil"
+         },
+         "definition": {
+            "en": "Distinct game zone"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.9",
+         "domain": "mtg",
+         "canonical": "stack",
+         "labels": {
+            "en": "stack",
+            "de": "Stapel"
+         },
+         "definition": {
+            "en": "Zone for spells and abilities awaiting resolution"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.10",
+         "domain": "mtg",
+         "canonical": "priority",
+         "labels": {
+            "en": "priority",
+            "de": "Priorität"
+         },
+         "definition": {
+            "en": "Permission to take specified game actions"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.11",
+         "domain": "mtg",
+         "canonical": "triggered ability",
+         "labels": {
+            "en": "triggered ability",
+            "de": "Ausgelöste Fähigkeit"
+         },
+         "definition": {
+            "en": "Ability triggered by an event or condition"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.12",
+         "domain": "mtg",
+         "canonical": "activated ability",
+         "labels": {
+            "en": "activated ability",
+            "de": "Aktivierte Fähigkeit"
+         },
+         "definition": {
+            "en": "Ability activated by paying its cost"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.13",
+         "domain": "mtg",
+         "canonical": "static ability",
+         "labels": {
+            "en": "static ability",
+            "de": "Statische Fähigkeit"
+         },
+         "definition": {
+            "en": "Ability applying continuously when applicable"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.14",
+         "domain": "mtg",
+         "canonical": "state-based action",
+         "labels": {
+            "en": "state-based action",
+            "de": "Zustandsbasierte Aktion"
+         },
+         "definition": {
+            "en": "Automatic rule action"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.15",
+         "domain": "mtg",
+         "canonical": "Scryfall",
+         "labels": {
+            "en": "Scryfall",
+            "de": "Scryfall"
+         },
+         "definition": {
+            "en": "Magic card data service"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "mtg.16",
+         "domain": "mtg",
+         "canonical": "MTGJSON",
+         "labels": {
+            "en": "MTGJSON",
+            "de": "MTGJSON"
+         },
+         "definition": {
+            "en": "Structured Magic data project"
+         },
+         "status": "candidate",
+         "source": "editorial-seed-2026-12-31"
+      }
+   ],
+   "relations": [
+      {
+         "from": "database.4",
+         "to": "database.7",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "database.5",
+         "to": "database.4",
+         "type": "specialization",
+         "status": "candidate"
+      },
+      {
+         "from": "database.6",
+         "to": "database.1",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "database.11",
+         "to": "database.9",
+         "type": "operation-of",
+         "status": "candidate"
+      },
+      {
+         "from": "database.10",
+         "to": "database.9",
+         "type": "operation-of",
+         "status": "candidate"
+      },
+      {
+         "from": "database.12",
+         "to": "database.9",
+         "type": "operation-of",
+         "status": "candidate"
+      },
+      {
+         "from": "database.27",
+         "to": "database.26",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "database.28",
+         "to": "database.25",
+         "type": "extension-of",
+         "status": "candidate"
+      },
+      {
+         "from": "cpp.14",
+         "to": "cpp.11",
+         "type": "uses",
+         "status": "candidate"
+      },
+      {
+         "from": "cpp.12",
+         "to": "cpp.11",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "cpp.13",
+         "to": "cpp.11",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "cpp.20",
+         "to": "cpp.19",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "cpp.2",
+         "to": "cpp.3",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "cpp.4",
+         "to": "cpp.5",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "ai.14",
+         "to": "ai.2",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "ai.17",
+         "to": "ai.10",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "ai.19",
+         "to": "ai.16",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "ai.7",
+         "to": "ai.3",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "ai.13",
+         "to": "ai.10",
+         "type": "evaluation-of",
+         "status": "candidate"
+      },
+      {
+         "from": "mtg.4",
+         "to": "mtg.3",
+         "type": "derived-from",
+         "status": "candidate"
+      },
+      {
+         "from": "mtg.11",
+         "to": "mtg.9",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "mtg.12",
+         "to": "mtg.9",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "architecture.7",
+         "to": "architecture.6",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "architecture.13",
+         "to": "architecture.10",
+         "type": "related",
+         "status": "candidate"
+      }
+   ],
+   "phonetics": [
+      {
+         "term": "cpp.4",
+         "form": "sfinae",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "cpp.1",
+         "form": "R A I I",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "cpp.15",
+         "form": "standard ranges",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "cpp.24",
+         "form": "standard tuple",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "database.27",
+         "form": "lib p q x x",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "database.25",
+         "form": "post gres",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "ai.18",
+         "form": "kwen drei",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "ai.16",
+         "form": "G G U F",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "ai.19",
+         "form": "llama c plus plus",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "architecture.17",
+         "form": "C make",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "architecture.19",
+         "form": "B C C 64 X",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "mtg.15",
+         "form": "scry fall",
+         "status": "candidate",
+         "observed": false
+      }
+   ],
+   "rules": [
+      {
+         "id": "preserve-identifiers",
+         "instruction": "Preserve exact code identifiers, namespaces and case; do not translate them."
+      },
+      {
+         "id": "preserve-semantics",
+         "instruction": "Preserve numbers, negation, modality and technical meaning."
+      },
+      {
+         "id": "no-invention",
+         "instruction": "Do not add facts absent from the source transcript."
+      },
+      {
+         "id": "ambiguity",
+         "instruction": "Return uncertain corrections for review; do not silently substitute."
+      }
+   ],
+   "examples": [
+      {
+         "input": "standard ranges",
+         "candidate": "std::ranges",
+         "condition": "Only when context identifies the C++ namespace.",
+         "status": "synthetic"
+      },
+      {
+         "input": "lib p q x x",
+         "candidate": "libpqxx",
+         "condition": "Only in PostgreSQL C++ client context.",
+         "status": "synthetic"
+      }
+   ]
+}
