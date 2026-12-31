@@ -1091,6 +1091,13 @@
          "status": "candidate",
          "verified": false,
          "source": "user-reported technical homophone; context required"
+      },
+      {
+         "heard": "Build engine",
+         "candidate": "BuildEngine",
+         "status": "candidate",
+         "verified": false,
+         "source": "user-confirmed product spelling; technical context required"
       }
    ],
    "preferredSpellings": [

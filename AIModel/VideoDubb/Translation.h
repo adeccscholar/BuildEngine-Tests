@@ -309,6 +309,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
                {"Cash","Cache"},{"cash","cache"},{"CIMEG","CMake"},{"CMEG","CMake"},
                {"Puki XML","pugixml"},{"GNU-Meg","GNU Make"},{"Bildengine","BuildEngine"},
+               {"Build engine","BuildEngine"},{"Build Engine","BuildEngine"},{"build engine","BuildEngine"},
                {"M-Pagadero","Embarcadero"},{"Include-Fade","Include-Pfade"}})
                Replace(svFrom,svTo);
             }
@@ -616,6 +617,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",10},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",11},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
