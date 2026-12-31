@@ -388,7 +388,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             }();
          if(aPath.filename() == "06-reconstruction" && aManifest.value("reconstruction_revision",0) != 2)
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
-         if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 6)
+         if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 7)
             throw std::runtime_error("Old translation quality revision; regenerate stages 07-11 and speech-quality.json");
          bool const bPCM = aPath.filename() == "01-pcm";
          for(std::size_t uId = 0; uId < uCount; ++uId) {
@@ -437,6 +437,9 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       auto const aModel = videodubb::ResolveModel("qwen3-4b-q4-k-m",aConfig,"GGUF");
       videodubb::correction::Translate(aReconstruction,aTranslation,aModel,"Vulkan1");
       });
+   auto const aTranslationCoverage=videodubb::ReadRecord(aTranslation / "manifest.json");
+   if(!aTranslationCoverage.value("coverage_complete",false))
+      throw std::runtime_error("Unresolved translation coverage; synthesis blocked. See 07-translation/global-review.json");
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
    Stage(aRoot / "09-synthesis",[&] { videodubb::Speak(aTranslation,aRoot / "09-synthesis"); });
    auto const aReport = aRoot / "speech-quality.json";

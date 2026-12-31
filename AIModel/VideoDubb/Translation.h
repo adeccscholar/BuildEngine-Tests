@@ -399,6 +399,47 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             aIssues.push_back({{"id",uId},{"kind","repair_failed"},{"error",aError.what()}});
             }
          }
+      // Final coverage escalation: independent plain-text generation avoids
+      // JSON formatting failures. Never substitute silence for missing speech.
+      if(strStatus=="rejected") {
+         for(unsigned uAttempt=0;uAttempt<3 && strStatus=="rejected";++uAttempt) {
+            try {
+               auto const aRepair=Generate(pModel.get(),pContext,{{"messages",json::array({
+                  {{"role","system"},{"content","/no_think\\nTranslate the German technical speech into fluent English. Preserve all facts, numbers, negations and identifiers. Output only the English speech as plain text, without JSON, labels or commentary."}},
+                  {{"role","user"},{"content",strSource}}
+                  })},{"max_tokens",2048},{"temperature",uAttempt==0?0.0:0.2+0.1*uAttempt}});
+               aAttempts.push_back({{"coverage_repair",aRepair}});
+               if(aRepair.at("finish_reason")!="stop") throw std::runtime_error("Incomplete coverage repair");
+               auto strCandidate=aRepair.at("content").get<std::string>();
+               auto uBegin=strCandidate.find_first_not_of(" \\t\\r\\n");
+               if(uBegin==std::string::npos) throw std::runtime_error("Empty coverage repair");
+               strCandidate.erase(0,uBegin);
+               if(strCandidate.starts_with("<think>")) {
+                  auto const uEnd=strCandidate.find("</think>");
+                  if(uEnd==std::string::npos || strCandidate.substr(7,uEnd-7).find_first_not_of(" \\t\\r\\n")!=std::string::npos)
+                     throw std::runtime_error("Unexpected reasoning in coverage repair");
+                  strCandidate.erase(0,uEnd+8);
+                  }
+               auto const uText=strCandidate.find_first_not_of(" \\t\\r\\n");
+               if(uText==std::string::npos) throw std::runtime_error("Empty coverage repair");
+               strCandidate.erase(0,uText);
+               if(strCandidate.front()=='"' || strCandidate.front()=='{')
+                  strCandidate=TranslationText(aRepair);
+               if(strCandidate.find("<think>")!=std::string::npos || strCandidate.find("</think>")!=std::string::npos || strCandidate.starts_with("```"))
+                  throw std::runtime_error("Unexpected markup in coverage repair");
+               auto const aCandidateQuality=TranslationQuality(strSource,strCandidate,strPrevious,strPreviousSource);
+               if(!aCandidateQuality.at("flags").empty()) throw std::runtime_error("Coverage repair quality flags");
+               auto const aCheck=Ask("Check whether the English passage conveys every factual assertion in the German passage without added facts. Return only JSON boolean true or false.",{{"german",strSource},{"english",strCandidate}});
+               aAttempts.push_back({{"coverage_check",aCheck}});
+               if(aCheck.at("finish_reason")!="stop" || ParseCorrection(aCheck.at("content").get<std::string>())!=true)
+                  throw std::runtime_error("Coverage verification failed");
+               strTarget=std::move(strCandidate); aQuality=aCandidateQuality; strStatus="review"; --uFailed;
+               }
+            catch(std::exception const& aError) {
+               aAttempts.push_back({{"coverage_error",aError.what()}});
+               }
+            }
+         }
       // Compare against the entire accepted manuscript before publishing.
       // A repeated English passage is suspicious only when the corresponding
       // German passages do not share comparable lexical evidence.
@@ -480,6 +521,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",6},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",7},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
