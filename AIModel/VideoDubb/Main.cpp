@@ -386,12 +386,20 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
                return aManifest.at("assembly").at("segment_count").get<std::size_t>();
             throw std::runtime_error("Missing segment_count in stage manifest: " + aPath.string());
             }();
+         if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 1)
+            throw std::runtime_error("Old translation quality revision; regenerate stages 07-11 and speech-quality.json");
          bool const bPCM = aPath.filename() == "01-pcm";
          for(std::size_t uId = 0; uId < uCount; ++uId) {
             auto const strName = "segment-" + std::to_string(uId);
             if(!fs::is_regular_file(aPath / (strName + (bPCM?".pcm.json":".json"))) ||
                (bPCM && !fs::is_regular_file(aPath / (strName+".pcm"))))
                throw std::runtime_error("Missing stage record; remove manually: " + aPath.string());
+            if(aPath.filename() == "09-synthesis") {
+               auto const aRecord = videodubb::ReadRecord(aPath / (strName+".json"));
+               if(aRecord.at("status") == "review" && (!aRecord.contains("file") ||
+                  !fs::is_regular_file(aPath / (strName+".wav")) || fs::file_size(aPath / (strName+".wav")) <= 44))
+                  throw std::runtime_error("Missing or empty synthesized WAV: "+strName);
+               }
             }
          if(aManifest.contains("file") && !fs::is_regular_file(aPath / aManifest.at("file").get<std::string>()))
             throw std::runtime_error("Missing stage output: " + aPath.string());

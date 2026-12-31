@@ -94,10 +94,6 @@ inline void Speak(fs::path const& aInput, fs::path const& aOutput) {
       auto const strGerman = aRecord.at("source_text").get<std::string>();
       auto strEnglish = aRecord.at("target_text").get<std::string>();
       auto strStatus = aRecord.at("status").get<std::string>();
-      if(strStatus == "rejected") {
-         try { strEnglish = correction::TranslationText(aRecord.at("response")); strStatus = "review"; }
-         catch(std::exception const&) {}
-         }
       if(!strGerman.empty()) aGerman << strGerman << "\n\n";
       if(strStatus == "review") aEnglish << strEnglish << "\n\n";
       else if(strStatus != "empty") aEnglish << "[Untranslated segment " << uId << "]\n\n";
@@ -135,6 +131,8 @@ inline void Speak(fs::path const& aInput, fs::path const& aOutput) {
          arrSpeak[1] = aText.aValue;
          speech::Invoke(pVoice.get(),L"Speak",DISPATCH_METHOD,arrSpeak,2);
          speech::Invoke(pStream.get(),L"Close",DISPATCH_METHOD,nullptr,0);
+         if(!fs::is_regular_file(aFile) || fs::file_size(aFile) <= 44)
+            throw std::runtime_error("Missing or empty synthesized WAV: "+strFile);
          aResult["file"] = strFile;
          ++uSpoken;
          }

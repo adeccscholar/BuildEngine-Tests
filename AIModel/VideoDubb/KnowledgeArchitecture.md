@@ -53,3 +53,7 @@ Stages 10-synchronization and 11-video use native FFmpeg filters, AAC encoding a
 
 ## Speech quality gates
 Exact identical spans with overlapping timestamps are removed from reconstruction, with original records retained. Translation no longer receives neighboring text, to reduce context leakage. A speech-quality.json report measures WAV duration, sample rate, word counts and exact repeated eight-token sequences. Tempo above 1.20 fails explicitly rather than producing extreme speech. These are conservative diagnostics, not semantic deduplication or adaptive sentence alignment. Native qualification pending.
+
+### Translation quality revision 1
+
+Current segment only; deterministic expansion, contraction and repeated eight-word window diagnostics, including comparison with the previous accepted translation and source. One retry with the same model. Persistent failures remain rejected, with both attempts retained; synthesis cannot bypass rejection by parsing raw responses. Thresholds are provisional heuristics, not semantic verification. WAV existence and minimum size are checked on creation and reuse. Regenerate stages 07 through 11 and speech-quality.json together; stages 01 through 06 remain reusable. Native Windows qualification pending.
