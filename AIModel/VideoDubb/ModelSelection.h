@@ -15,7 +15,7 @@ namespace videodubb {
 \note Integrity verification remains the responsibility of AIModelComposer.
 */
 inline std::filesystem::path ResolveModel(std::filesystem::path const& aModel,
-                                          std::filesystem::path const& aConfig) {
+                                          std::filesystem::path const& aConfig, std::string_view svFormat = "whisper-ggml") {
    namespace fs = std::filesystem;
    if(fs::is_regular_file(aModel)) return fs::absolute(aModel);
    if(aModel.has_parent_path() || aModel.has_root_path())
@@ -29,9 +29,9 @@ inline std::filesystem::path ResolveModel(std::filesystem::path const& aModel,
       throw std::runtime_error("Unsupported model catalog");
    auto const strId = aModel.string();
    auto const aEntry = aRoot.find_child_by_attribute("model", "id", strId.c_str());
-   if(!aEntry || std::string_view(aEntry.attribute("format").value()) != "whisper-ggml" ||
+   if(!aEntry || std::string_view(aEntry.attribute("format").value()) != svFormat ||
       std::string_view(aEntry.attribute("download").value()) != "eligible")
-      throw std::runtime_error("Unknown, blocked or incompatible Whisper model: " + strId);
+      throw std::runtime_error("Unknown, blocked or incompatible model: " + strId);
    std::string const strRevision = aEntry.child("source").attribute("revision").value();
    auto const aArtifact = aEntry.child("artifact");
    std::string const strArtifact = aArtifact.attribute("path").value();
@@ -46,7 +46,7 @@ inline std::filesystem::path ResolveModel(std::filesystem::path const& aModel,
       !std::ranges::all_of(strRevision, [](char c) {
          return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
          }) || aArtifact.next_sibling("artifact"))
-      throw std::runtime_error("Invalid Whisper artifact declaration");
+      throw std::runtime_error("Invalid model artifact declaration");
    auto const aPath = aSettings.theRoot / strId / strRevision / strArtifact;
    if(!fs::is_regular_file(aPath))
       throw std::runtime_error("Model not installed; use AIModelComposer install " + strId);
