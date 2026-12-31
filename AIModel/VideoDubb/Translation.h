@@ -166,7 +166,8 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    if(!pContext) throw std::runtime_error("Context creation failed");
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
    auto const uCount = aManifest.at("segment_count").get<std::size_t>();
-   std::size_t uFailed = 0, uRetried = 0;
+   std::size_t uFailed = 0, uRetried = 0, uReviewed = 0, uPunctuated = 0;
+   json aIssues = json::array();
    std::string strPrevious, strPreviousSource;
    auto aHeartbeat = clock_ty::now();
    for(std::size_t uId = 0; uId < uCount; ++uId) {
@@ -174,12 +175,51 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
       auto const& aSegment = aRecord.at("segment");
       if(aRecord.at("id") != uId || aSegment.at("id") != uId)
          throw std::runtime_error("Segment ID mismatch");
-      auto const strSource = SegmentText(aRecord);
+      auto const strOriginalSource = SegmentText(aRecord);
+      auto strSource = strOriginalSource;
+      std::string strNext;
+      if(uId+1 < uCount)
+         strNext = SegmentText(ReadRecord(aInput / ("segment-"+std::to_string(uId+1)+".json")));
+      json aLinguistic, aReview;
+      auto Ask = [&](std::string const& strInstruction, json const& aData) {
+         return Generate(pModel.get(),pContext,{{"messages",json::array({
+            {{"role","system"},{"content","/no_think\n"+strInstruction}},
+            {{"role","user"},{"content",aData.dump()}}
+            })},{"max_tokens",2048},{"temperature",0.0}});
+         };
+      // Only sentence punctuation and ASCII case may change. Preserve all
+      // other bytes, including technical punctuation and numeric separators.
+      auto Signature = [](std::string const& str) {
+         std::string strResult;
+         for(std::size_t u = 0; u < str.size(); ++u) {
+            unsigned char ch = str[u];
+            bool const bLeft = u && str[u-1] >= '0' && str[u-1] <= '9';
+            bool const bRight = u+1 < str.size() && str[u+1] >= '0' && str[u+1] <= '9';
+            if((ch == '.' || ch == ',' || ch == ':' || ch == ';' || ch == '?' || ch == '!') &&
+               !(bLeft || bRight) && (u+1 == str.size() || str[u+1] == ' ' || str[u+1] == '\n')) continue;
+            if(ch >= 'A' && ch <= 'Z') ch += 'a'-'A';
+            strResult += static_cast<char>(ch);
+            }
+         return strResult;
+         };
+      if(!QualityWords(strSource).empty()) {
+         try {
+            aLinguistic = Ask("Correct only sentence punctuation and sentence-start capitalization of current German text. Previous and next are read-only context. Preserve every word, whitespace, technical identifier and number. Return a JSON string or object with translation key containing only current text.",
+               {{"previous",strPreviousSource},{"current",strSource},{"next",strNext}});
+            auto const strCandidate = TranslationText(aLinguistic);
+            if(Signature(strCandidate) == Signature(strSource)) {
+               if(strCandidate != strSource) ++uPunctuated;
+               strSource = strCandidate;
+               }
+            else aLinguistic["validation_error"] = "Source signature changed";
+            }
+         catch(std::exception const& aError) { aLinguistic["error"] = aError.what(); }
+         }
       json aResult, aQuality, aAttempts = json::array();
       std::string strTarget, strStatus = "review";
       try {
          if(strSource.find_first_not_of(" \t\r\n") != std::string::npos) {
-            for(unsigned uAttempt = 0; uAttempt < 2; ++uAttempt) {
+            for(unsigned uAttempt = 0; uAttempt < 3; ++uAttempt) {
                if(uAttempt) ++uRetried;
                aResult = json::object();
                try {
@@ -192,12 +232,12 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             aQuality = TranslationQuality(strSource,strTarget,strPrevious,strPreviousSource);
             aAttempts.push_back({{"response",aResult},{"quality",aQuality}});
             if(aQuality.at("flags").empty()) break;
-            if(uAttempt == 1) throw std::runtime_error("Translation quality requires review");
+            if(uAttempt == 2) throw std::runtime_error("Translation quality requires review");
                }
                catch(std::exception const& aError) {
                   if(aAttempts.size() <= uAttempt)
                      aAttempts.push_back({{"response",aResult},{"error",aError.what()}});
-                  if(uAttempt == 1) throw;
+                  if(uAttempt == 2) throw;
                   }
                }
             }
@@ -209,12 +249,34 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          strTarget.clear();
          aResult["error"] = aError.what();
          }
+      if(!QualityWords(strSource).empty()) {
+         try {
+            aReview = Ask("Review the current English translation against the current German source. Correct omissions, mistranslations, unintended repetitions and punctuation. If current translation is empty, translate it completely. Previous and next German and previous English are read-only context, never translate or repeat their content. Preserve all facts, numbers, negations and identifiers. Keep length close to current German speech, without omitting information. Return only the complete current English translation as a JSON string or object with translation key.",
+               {{"previous_source",strPreviousSource},{"previous_target",strPrevious},
+                {"current_source",strSource},{"current_target",strTarget},{"next_source",strNext}});
+            auto const strCandidate = TranslationText(aReview);
+            auto const aCandidateQuality = TranslationQuality(strSource,strCandidate,strPrevious,strPreviousSource);
+            aReview["quality"] = aCandidateQuality;
+            if(!aCandidateQuality.at("flags").empty()) throw std::runtime_error("Review quality flags");
+            if(strStatus == "rejected") --uFailed;
+            strTarget = strCandidate;
+            aQuality = aCandidateQuality;
+            strStatus = "review";
+            ++uReviewed;
+            }
+         catch(std::exception const& aError) {
+            aReview["error"] = aError.what();
+            aIssues.push_back({{"id",uId},{"kind","translation_review_unresolved"},{"error",aError.what()}});
+            }
+         }
+      if(strStatus == "rejected")
+         aIssues.push_back({{"id",uId},{"kind","missing_translation"},{"start_sample",aSegment.at("start_sample")},{"end_sample",aSegment.at("end_sample")}});
       strPrevious = strStatus == "review" ? strTarget : std::string{};
       strPreviousSource = strSource;
       Publish(aOutput / ("segment-"+std::to_string(uId)+".json"),
          {{"schemaVersion",1},{"id",uId},{"start_sample",aSegment.at("start_sample")},
           {"end_sample",aSegment.at("end_sample")},{"source_text",strSource},
-          {"target_text",strTarget},{"status",strStatus},{"response",aResult},{"quality",aQuality},{"attempts",aAttempts},{"source",aRecord}});
+          {"original_source_text",strOriginalSource},{"linguistic_review",aLinguistic},{"translation_review",aReview},{"target_text",strTarget},{"status",strStatus},{"response",aResult},{"quality",aQuality},{"attempts",aAttempts},{"source",aRecord}});
       if(Seconds(aHeartbeat) >= 10 || uId+1 == uCount) {
          std::cerr << "Translation " << uId+1 << "/" << uCount << "; rejected " << uFailed << '\n';
          aHeartbeat = clock_ty::now();
@@ -223,6 +285,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",1},{"retried_segments",uRetried},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",2},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
