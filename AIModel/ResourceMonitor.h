@@ -11,6 +11,9 @@
 #include <cstdlib>
 #include <stdexcept>
 #include <vector>
+#include <psapi.h>
+#include <cstdint>
+#include <algorithm>
 
 namespace adecc::ai {
 /** \brief Optional NVIDIA driver telemetry and cooperative thermal governor.
@@ -25,6 +28,24 @@ class ResourceMonitor {
    using handle_ty = int (*)(unsigned,device_ty*);
    using temp_ty = int (*)(device_ty,unsigned,unsigned*);
    using value_ty = int (*)(device_ty,unsigned*);
+   struct ProcessorPower { ULONG Number, MaxMhz, CurrentMhz, MhzLimit, MaxIdleState, CurrentIdleState; };
+   struct GpuMemory { unsigned long long total, free, used; };
+   struct GpuUtilization { unsigned gpu, memory; };
+   using power_info_ty = LONG (WINAPI*)(int,void*,ULONG,void*,ULONG);
+   using process_info_ty = BOOL (WINAPI*)(HANDLE,PROCESS_MEMORY_COUNTERS*,DWORD);
+   using performance_info_ty = BOOL (WINAPI*)(PPERFORMANCE_INFORMATION,DWORD);
+   using gpu_memory_ty = int (*)(device_ty,GpuMemory*);
+   using gpu_util_ty = int (*)(device_ty,GpuUtilization*);
+   HMODULE aPowerModule = nullptr, aPsapiModule = nullptr;
+   power_info_ty pCpuPower = nullptr;
+   process_info_ty pProcessInfo = nullptr;
+   performance_info_ty pPerformance = nullptr;
+   gpu_memory_ty pGpuMemory = nullptr;
+   gpu_util_ty pGpuUtil = nullptr;
+   std::uint64_t uPreviousIdle=0,uPreviousTotal=0,uPreviousProcess=0;
+   bool bCpuBaseline=false;
+   unsigned uSlowSeconds=0;
+   std::chrono::steady_clock::time_point aCpuCooldown {}, aLastStatus {};
    HMODULE aModule = nullptr;
    init_ty pShutdown = nullptr;
    temp_ty pTemperature = nullptr;
@@ -40,6 +61,14 @@ class ResourceMonitor {
       }
 public:
    ResourceMonitor() {
+      aPowerModule = LoadLibraryExW(L"powrprof.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+      aPsapiModule = LoadLibraryExW(L"psapi.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+      if(aPowerModule) pCpuPower = reinterpret_cast<power_info_ty>(GetProcAddress(aPowerModule,"CallNtPowerInformation"));
+      if(aPsapiModule) {
+         pProcessInfo = reinterpret_cast<process_info_ty>(GetProcAddress(aPsapiModule,"GetProcessMemoryInfo"));
+         pPerformance = reinterpret_cast<performance_info_ty>(GetProcAddress(aPsapiModule,"GetPerformanceInfo"));
+         }
+      std::cerr << "[RESOURCE] CPU frequency telemetry: " << (pCpuPower?"available":"unavailable") << '\n';
       aModule = LoadLibraryExW(L"nvml.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
       if(!aModule) {
          wchar_t szProgramFiles[32768] {};
@@ -56,6 +85,8 @@ public:
       pTemperature = Symbol<temp_ty>("nvmlDeviceGetTemperature");
       pPower = Symbol<value_ty>("nvmlDeviceGetPowerUsage");
       pClock = Symbol<temp_ty>("nvmlDeviceGetClockInfo");
+      pGpuMemory = Symbol<gpu_memory_ty>("nvmlDeviceGetMemoryInfo");
+      pGpuUtil = Symbol<gpu_util_ty>("nvmlDeviceGetUtilizationRates");
       if(!pInit || !pCount || !pHandle || !pTemperature || pInit() != 0) {
          std::cerr << "[THERMAL] NVML initialization failed\n"; return;
          }
@@ -71,54 +102,116 @@ public:
    ~ResourceMonitor() {
       if(pShutdown) pShutdown();
       if(aModule) FreeLibrary(aModule);
+      if(aPowerModule) FreeLibrary(aPowerModule);
+      if(aPsapiModule) FreeLibrary(aPsapiModule);
       }
    ResourceMonitor(ResourceMonitor const&) = delete;
    ResourceMonitor& operator=(ResourceMonitor const&) = delete;
    void Configure(std::filesystem::path const& aPath,unsigned uHigh=82,unsigned uLow=74) {
       if(uLow >= uHigh || uHigh > 90) throw std::invalid_argument("Invalid thermal thresholds");
       uStop = uHigh; uResume = uLow;
-      aLog.open(aPath,std::ios::app);
+      auto aNewPath = aPath.parent_path() / "resources-v2.csv";
+      bool const bHeader = !std::filesystem::exists(aNewPath) || std::filesystem::file_size(aNewPath)==0;
+      aLog.open(aNewPath,std::ios::app);
       if(!aLog) throw std::runtime_error("Cannot open resource log");
+      if(bHeader) aLog << "unix_ms,cpu_percent,process_cpu_percent,cpu_mean_mhz,cpu_min_mhz,cpu_mean_limit_mhz,ram_total,ram_available,process_working_set,process_private,commit_total,commit_limit,gpu_index,gpu_temp_c,gpu_power_mw,gpu_clock_mhz,gpu_used_bytes,gpu_total_bytes,gpu_percent,gpu_paused,cpu_cooldown\n";
       }
    void Checkpoint() {
       using namespace std::chrono;
-      if(vecDevices.empty()) return;
       do {
          auto const aNow = steady_clock::now();
-         if(!bPaused && aNow-aLast < seconds(1)) return;
+         if(!bPaused && aNow >= aCpuCooldown && aNow-aLast < seconds(1)) return;
          aLast = aNow;
-         unsigned uMax = 0, uValid = 0;
-         for(auto aDevice : vecDevices) {
-            unsigned uTemp=0,uPower=0,uClock=0;
-            if(pTemperature(aDevice,0,&uTemp) != 0) continue;
-            ++uValid;
-            if(uTemp > uMax) uMax = uTemp;
-            bool const bPower = pPower && pPower(aDevice,&uPower)==0;
-            bool const bClock = pClock && pClock(aDevice,0,&uClock)==0;
-            MEMORYSTATUSEX aMemory {}; aMemory.dwLength=sizeof(aMemory);
-            bool const bMemory = GlobalMemoryStatusEx(&aMemory)!=0;
-            if(aLog) {
-               aLog << duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()
-                    << ',' << uTemp << ',' << (bPower?static_cast<long long>(uPower):-1)
-                    << ',' << (bClock?static_cast<long long>(uClock):-1)
-                    << ',' << (bMemory?static_cast<long long>(aMemory.ullAvailPhys):-1) << '\n';
-               aLog.flush();
+         auto ToTicks = [](FILETIME const& a) {
+            return (static_cast<std::uint64_t>(a.dwHighDateTime)<<32) | a.dwLowDateTime;
+            };
+         FILETIME aIdle{},aKernel{},aUser{},aCreation{},aExit{},aProcKernel{},aProcUser{};
+         double flCpu=-1,flProcess=-1;
+         if(GetSystemTimes(&aIdle,&aKernel,&aUser) &&
+            GetProcessTimes(GetCurrentProcess(),&aCreation,&aExit,&aProcKernel,&aProcUser)) {
+            auto const uIdle=ToTicks(aIdle),uTotal=ToTicks(aKernel)+ToTicks(aUser);
+            auto const uProcess=ToTicks(aProcKernel)+ToTicks(aProcUser);
+            if(bCpuBaseline && uTotal>uPreviousTotal && uIdle>=uPreviousIdle && uProcess>=uPreviousProcess) {
+               auto const flDelta=static_cast<double>(uTotal-uPreviousTotal);
+               flCpu=100.0*(1.0-static_cast<double>(uIdle-uPreviousIdle)/flDelta);
+               flProcess=100.0*static_cast<double>(uProcess-uPreviousProcess)/flDelta;
+               }
+            uPreviousIdle=uIdle; uPreviousTotal=uTotal; uPreviousProcess=uProcess; bCpuBaseline=true;
+            }
+         SYSTEM_INFO aSystem{}; GetSystemInfo(&aSystem);
+         long long iMean=-1,iMin=-1,iLimit=-1;
+         std::vector<ProcessorPower> vecPower(aSystem.dwNumberOfProcessors);
+         if(pCpuPower && !vecPower.empty() && pCpuPower(11,nullptr,0,vecPower.data(),
+            static_cast<ULONG>(vecPower.size()*sizeof(ProcessorPower)))==0) {
+            std::uint64_t uSum=0,uLimit=0; unsigned uMin=~0u,uCount=0;
+            for(auto const& a : vecPower) if(a.CurrentMhz) {
+               uSum+=a.CurrentMhz; uLimit+=a.MhzLimit;
+               uMin=std::min(uMin,static_cast<unsigned>(a.CurrentMhz)); ++uCount;
+               }
+            if(uCount) { iMean=uSum/uCount; iMin=uMin; iLimit=uLimit/uCount; }
+            }
+         MEMORYSTATUSEX aMemory{}; aMemory.dwLength=sizeof(aMemory);
+         bool const bMemory=GlobalMemoryStatusEx(&aMemory)!=0;
+         PROCESS_MEMORY_COUNTERS_EX aProcess{}; aProcess.cb=sizeof(aProcess);
+         bool const bProcess=pProcessInfo && pProcessInfo(GetCurrentProcess(),
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&aProcess),sizeof(aProcess));
+         PERFORMANCE_INFORMATION aPerf{}; aPerf.cb=sizeof(aPerf);
+         bool const bPerf=pPerformance && pPerformance(&aPerf,sizeof(aPerf));
+         auto Value=[](bool b,auto u)->long long { return b?static_cast<long long>(u):-1; };
+         // Low clock alone is not evidence of throttling. Bound each cooldown
+         // and permit a fresh workload observation before another pause.
+         if(aNow>=aCpuCooldown) {
+            if(iMean>0 && iMean<1000 && flCpu>=15 && flProcess>=3) ++uSlowSeconds;
+            else uSlowSeconds=0;
+            if(uSlowSeconds>=10) {
+               aCpuCooldown=aNow+seconds(15); uSlowSeconds=0;
+               std::cerr << "[RESOURCE] CPU cooldown: " << iMean << " MHz, load " << flCpu << "%\n";
                }
             }
-         if(!uValid) {
-            if(bPaused) throw std::runtime_error("Thermal telemetry lost during cooldown");
-            return;
+         unsigned uMax=0,uValid=0;
+         auto Log=[&](long long iGpu,long long iTemp,long long iPower,long long iClock,
+                      long long iUsed,long long iTotal,long long iUtil) {
+            if(!aLog) return;
+            aLog << duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()
+                 << ',' << flCpu << ',' << flProcess << ',' << iMean << ',' << iMin << ',' << iLimit
+                 << ',' << Value(bMemory,aMemory.ullTotalPhys) << ',' << Value(bMemory,aMemory.ullAvailPhys)
+                 << ',' << Value(bProcess,aProcess.WorkingSetSize) << ',' << Value(bProcess,aProcess.PrivateUsage)
+                 << ',' << Value(bPerf,aPerf.CommitTotal*aPerf.PageSize) << ',' << Value(bPerf,aPerf.CommitLimit*aPerf.PageSize)
+                 << ',' << iGpu << ',' << iTemp << ',' << iPower << ',' << iClock << ',' << iUsed << ',' << iTotal
+                 << ',' << iUtil << ',' << bPaused << ',' << (aNow<aCpuCooldown) << '\n';
+            };
+         for(std::size_t u=0;u<vecDevices.size();++u) {
+            auto aDevice=vecDevices[u];
+            unsigned uTemp=0,uPower=0,uClock=0;
+            GpuMemory aGpuMemory{}; GpuUtilization aUtil{};
+            bool const bTemp=pTemperature && pTemperature(aDevice,0,&uTemp)==0;
+            if(bTemp) { ++uValid; uMax=std::max(uMax,uTemp); }
+            bool const bPower=pPower && pPower(aDevice,&uPower)==0;
+            bool const bClock=pClock && pClock(aDevice,0,&uClock)==0;
+            bool const bGpuMemory=pGpuMemory && pGpuMemory(aDevice,&aGpuMemory)==0;
+            bool const bUtil=pGpuUtil && pGpuUtil(aDevice,&aUtil)==0;
+            Log(u,Value(bTemp,uTemp),Value(bPower,uPower),Value(bClock,uClock),
+                Value(bGpuMemory,aGpuMemory.used),Value(bGpuMemory,aGpuMemory.total),Value(bUtil,aUtil.gpu));
             }
-         if(!bPaused && uMax >= uStop) {
-            bPaused=true;
-            std::cerr << "[THERMAL] Paused at " << uMax << " C\n";
+         if(vecDevices.empty()) Log(-1,-1,-1,-1,-1,-1,-1);
+         if(aLog) aLog.flush();
+         if(aNow-aLastStatus>=seconds(10)) {
+            aLastStatus=aNow;
+            std::cerr << "[RESOURCE] CPU " << flCpu << "% / " << iMean << " MHz; RAM available "
+                      << Value(bMemory,aMemory.ullAvailPhys/1048576) << " MiB; GPU "
+                      << Value(uValid!=0,uMax) << " C\n";
+            if(bMemory && aMemory.ullAvailPhys<1024ull*1024*1024)
+               std::cerr << "[RESOURCE] Low available physical memory\n";
             }
-         if(bPaused && uMax <= uResume) {
-            bPaused=false;
-            std::cerr << "[THERMAL] Resumed at " << uMax << " C\n";
+         if(!uValid && bPaused) throw std::runtime_error("Thermal telemetry lost during cooldown");
+         if(uValid && !bPaused && uMax>=uStop) {
+            bPaused=true; std::cerr << "[THERMAL] Paused at " << uMax << " C\n";
             }
-         if(bPaused) std::this_thread::sleep_for(seconds(1));
-         } while(bPaused);
+         if(uValid && bPaused && uMax<=uResume) {
+            bPaused=false; std::cerr << "[THERMAL] Resumed at " << uMax << " C\n";
+            }
+         if(bPaused || steady_clock::now()<aCpuCooldown) std::this_thread::sleep_for(seconds(1));
+         } while(bPaused || steady_clock::now()<aCpuCooldown);
       }
    };
 inline ResourceMonitor& Resources() {
