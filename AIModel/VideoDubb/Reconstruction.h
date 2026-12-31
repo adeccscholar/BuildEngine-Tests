@@ -2,6 +2,8 @@
 #include "Assembly.h"
 #include <iomanip>
 #include <sstream>
+#include <vector>
+#include <algorithm>
 
 namespace videodubb {
 /** \brief Measure PCM activity without changing the source timeline.
@@ -60,13 +62,37 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
    if(!aText) throw std::runtime_error("Cannot create transcript");
    std::size_t uApplied = 0, uDuplicates = 0;
    json aPrevious = json::array();
+   std::size_t uTrimmed = 0;
+   struct Word {
+      std::string strValue;
+      std::size_t uBegin;
+      };
+   auto Words = [](std::string const& str) {
+      std::vector<Word> vec;
+      auto IsWord = [](unsigned char ch) {
+         return ch >= 128 || (ch >= 'a' && ch <= 'z') ||
+            (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+            ch == '+' || ch == '#' || ch == '_';
+         };
+      for(std::size_t u = 0; u < str.size();) {
+         if(!IsWord(static_cast<unsigned char>(str[u]))) { ++u; continue; }
+         auto const uBegin = u;
+         while(u < str.size() && IsWord(static_cast<unsigned char>(str[u]))) ++u;
+         auto strWord = str.substr(uBegin,u-uBegin);
+         for(auto& ch : strWord)
+            if(ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch-'A'+'a');
+         vec.push_back({std::move(strWord),uBegin});
+         }
+      return vec;
+      };
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       auto const aRecord = ReadRecord(aInput / ("segment-"+std::to_string(uId)+".json"));
       auto const& aSource = aRecord.at("source");
       auto aSegment = aSource.at("segment");
       if(aRecord.at("id") != uId || aSegment.at("id") != uId)
          throw std::runtime_error("Segment mismatch");
-      json aKept = json::array(), aRemoved = json::array();
+      json aKept = json::array(), aRemoved = json::array(), aTrimmed = json::array();
+      bool bBoundary = true;
       for(auto& aSpan : aSegment.at("spans")) {
          auto const strOriginal = aSpan.at("text").get<std::string>();
          auto strText = strOriginal;
@@ -95,6 +121,49 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
          aSpan["applied_terms"] = std::move(aApplied);
          auto const iStart = aSpan.at("start_sample").get<int64_t>();
          auto const iEnd = aSpan.at("end_sample").get<int64_t>();
+         // Match only the leading boundary against the overlapping suffix.
+         if(bBoundary && !aPrevious.empty()) {
+            std::vector<std::string> vecPrior;
+            json aPriorIds = json::array();
+            for(auto aIt = aPrevious.rbegin(); aIt != aPrevious.rend(); ++aIt) {
+               if(aIt->at("end_sample").get<int64_t>() <= iStart ||
+                  aIt->at("start_sample").get<int64_t>() >= iEnd) break;
+               auto const vecWords = Words(aIt->at("text").get<std::string>());
+               std::vector<std::string> vecPrefix;
+               for(auto const& aWord : vecWords) vecPrefix.push_back(aWord.strValue);
+               vecPrior.insert(vecPrior.begin(),vecPrefix.begin(),vecPrefix.end());
+               aPriorIds.push_back(aIt->at("id"));
+               }
+            auto const vecCurrent = Words(strText);
+            auto uMatch = std::min(vecPrior.size(),vecCurrent.size());
+            for(; uMatch >= 3; --uMatch) {
+               bool bEqual = true;
+               for(std::size_t u = 0; u < uMatch; ++u)
+                  if(vecPrior[vecPrior.size()-uMatch+u] != vecCurrent[u].strValue) {
+                     bEqual = false;
+                     break;
+                     }
+               if(bEqual) break;
+               }
+            if(uMatch >= 3) {
+               auto const uCut = uMatch == vecCurrent.size() ? strText.size() : vecCurrent[uMatch].uBegin;
+               aTrimmed.push_back({{"span",aSpan.at("id")},{"prior_spans",aPriorIds},
+                  {"removed_prefix",strText.substr(0,uCut)},{"matched_words",uMatch},
+                  {"original_start_sample",iStart},{"original_end_sample",iEnd},
+                  {"remaining_start_exact",false}});
+               ++uTrimmed;
+               if(uMatch == vecCurrent.size()) {
+                  aRemoved.push_back(aSpan);
+                  ++uDuplicates;
+                  bBoundary = false;
+                  continue;
+                  }
+               strText.erase(0,uCut);
+               aSpan["text"] = strText;
+               aSpan["start_sample_precision"] = "original_span_bound";
+               }
+            }
+         bBoundary = false;
          auto Duplicate = [&](json const& aPrior) {
             return aPrior.at("text") == strText &&
                aPrior.at("start_sample").get<int64_t>() < iEnd &&
@@ -112,14 +181,14 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
       aPrevious = aKept;
       aSegment["spans"] = std::move(aKept);
       Publish(aOutput / ("segment-"+std::to_string(uId)+".json"),
-         {{"id",uId},{"removed_overlapping_duplicates",aRemoved},{"segment",aSegment},{"review_proposals",aRecord.at("edits")},
+         {{"id",uId},{"trimmed_boundary_prefixes",aTrimmed},{"removed_overlapping_duplicates",aRemoved},{"segment",aSegment},{"review_proposals",aRecord.at("edits")},
           {"flags",aSource.at("flags")},{"correction_status",aRecord.at("status")}});
       }
    aText.close();
    if(!aText) throw std::runtime_error("Transcript write failed");
    fs::rename(aOutput / "transcript.txt.partial",aOutput / "transcript.txt");
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"segment_count",uCount},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
+      {"segment_count",uCount},{"reconstruction_revision",2},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
       {"correction",aManifest}});
    }
 }
