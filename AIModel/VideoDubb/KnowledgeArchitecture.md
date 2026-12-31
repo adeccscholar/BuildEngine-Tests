@@ -38,3 +38,6 @@ The user confirmed thermal throttling in the previous correction run; do not use
 
 ## Candidate decisions and translation
 Correction enumerates exact bounded occurrences and asks Qwen only for numeric candidate IDs. Overlapping selections are rejected; proposals remain review-only. `translate` produces English segment-level JSON checkpoints from reconstructed text, retaining source timing and provenance. Translation is review-only and not yet speech aligned. Native qualification pending.
+
+## Translation recovery and synthesis planning
+Accept a JSON string or a single translation string field. Recovery reuses completed responses without inference and retains review status. New translation requests include adjacent source segments as context only. Speech planning preserves nonoverlapping nominal slots and records actual source speech overflow; it does not resolve semantic boundaries, approve translations or generate audio. Native qualification pending.

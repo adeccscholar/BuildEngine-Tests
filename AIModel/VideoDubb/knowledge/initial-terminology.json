@@ -941,9 +941,9 @@
       {
          "heard": "S-Bomb",
          "candidate": "SBOM",
-         "status": "candidate",
-         "source": "lecture segment 25",
-         "verified": false
+         "status": "confirmed",
+         "source": "lecture terminology review",
+         "verified": true
       },
       {
          "heard": "Mark Krah",
@@ -1021,6 +1021,34 @@
          "status": "candidate",
          "verified": false,
          "source": "lecture user review"
+      },
+      {
+         "heard": "S-BOM",
+         "candidate": "SBOM",
+         "status": "confirmed",
+         "source": "lecture terminology review",
+         "verified": true
+      },
+      {
+         "heard": "S-BOM-Liste",
+         "candidate": "SBOM-Liste",
+         "status": "confirmed",
+         "source": "lecture terminology review",
+         "verified": true
+      },
+      {
+         "heard": "S-BOM-Listen",
+         "candidate": "SBOM-Listen",
+         "status": "confirmed",
+         "source": "lecture terminology review",
+         "verified": true
+      },
+      {
+         "heard": "S-BOM-Generator",
+         "candidate": "SBOM-Generator",
+         "status": "confirmed",
+         "source": "lecture terminology review",
+         "verified": true
       }
    ],
    "preferredSpellings": [
