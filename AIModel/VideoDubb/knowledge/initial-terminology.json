@@ -867,6 +867,62 @@
          "heard": "GNU-Meg",
          "candidate": "GNU Make",
          "status": "candidate"
+      },
+      {
+         "heard": "Bildengine",
+         "candidate": "BuildEngine",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
+      },
+      {
+         "heard": "Bild-Tools-Datei",
+         "candidate": "build-tools.xml",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
+      },
+      {
+         "heard": "Atex-Scholar",
+         "candidate": "adecc Scholar",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
+      },
+      {
+         "heard": "M-Pagadero",
+         "candidate": "Embarcadero",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
+      },
+      {
+         "heard": "C++-Bilder",
+         "candidate": "C++Builder",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
+      },
+      {
+         "heard": "TAU",
+         "candidate": "TAO",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
+      },
+      {
+         "heard": "TBBB",
+         "candidate": "TBB",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
+      },
+      {
+         "heard": "Include-Fade",
+         "candidate": "Include-Pfade",
+         "status": "candidate",
+         "source": "lecture-transcript-gpu",
+         "verified": false
       }
    ],
    "preferredSpellings": [

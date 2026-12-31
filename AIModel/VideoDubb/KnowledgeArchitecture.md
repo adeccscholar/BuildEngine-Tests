@@ -27,3 +27,8 @@ B: native Qwen correction with validated edit schema and review workflow.
 C: translation and alignment, evaluation harness.
 D: qualified TTS, synchronization and live scheduling.
 E: optional supervised adaptation only after a sufficient reviewed corpus and separate authorization.
+
+## First lecture evaluation and assembly preview
+The completed lecture archive contains 197 segments, 1458 spans, 94401933 audio samples and 3200.1042942 seconds elapsed. The first 19 segments repeat the same text; audio verification is pending. The 98 adjacent span overlaps are retained and flagged, not automatically deleted. The manifest records GPU request but not observed backend. Candidate spellings from the transcript are added to the initial seed. No reference transcript or audio was available for WER or silence verification.
+
+Run VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>. This creates a plain text transcript, per-segment original spans, evidence and flags, and a final manifest. It does not run Qwen, remove hallucinations, reconcile overlaps or produce subtitle files yet. Native compilation remains pending. Next: qualified VAD and model-specific token budgeting, then structured Qwen correction.
