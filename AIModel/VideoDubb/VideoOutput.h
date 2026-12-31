@@ -10,6 +10,9 @@ extern "C" {
 }
 #include <iomanip>
 #include <locale>
+#include <cmath>
+#include <fstream>
+#include <algorithm>
 
 namespace videodubb::media {
 inline void Check(int iResult, char const* szOperation) {
@@ -80,7 +83,7 @@ struct Graph {
 \returns Mono float samples, bounded by the slot plus a small diagnostic margin.
 \throw std::exception On invalid media or filter failure.
 */
-inline std::vector<float> Fit(fs::path const& aPath, int64_t iBudget) {
+inline std::vector<float> Fit(fs::path const& aPath, int64_t iBudget, double flPlannedTempo = 0.0) {
    Input aInput(aPath);
    auto const iIndex = av_find_best_stream(aInput.p,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
    Check(iIndex,"Find speech stream");
@@ -94,7 +97,7 @@ inline std::vector<float> Fit(fs::path const& aPath, int64_t iBudget) {
    if(pStream->duration <= 0 || pStream->duration == AV_NOPTS_VALUE)
       throw std::runtime_error("Speech duration unavailable");
    auto const iDuration = av_rescale_q(pStream->duration,pStream->time_base,{1,48000});
-   double const flTempo = std::max(1.0,static_cast<double>(iDuration)/iBudget);
+   double const flTempo = flPlannedTempo > 0.0 ? flPlannedTempo : std::max(1.0,static_cast<double>(iDuration)/iBudget);
    if(flTempo > 1.20) throw std::runtime_error("Speech requires excessive tempo: "+std::to_string(flTempo)+" in "+Utf8(aPath));
    Graph aGraph;
    AVFilterContext *pSource = nullptr, *pSink = nullptr;
@@ -175,7 +178,80 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    auto const aManifest = ReadRecord(aInput/"manifest.json");
    if(aManifest.at("complete") != true) throw std::runtime_error("Incomplete synthesis");
    auto const uCount = aManifest.at("segment_count").get<std::size_t>();
+   struct Slot {
+      int64_t iStart, iEnd, iDuration = 0, iPlaced = 0, iBudget = 0;
+      fs::path aWave;
+      };
+   std::vector<Slot> vecSlots;
+   int64_t iTotalTimeline = 0;
+   for(std::size_t u = 0; u < uCount; ++u) {
+      auto const strName = "segment-"+std::to_string(u);
+      auto const aRecord = ReadRecord(aInput/(strName+".json"));
+      Slot aSlot{aRecord.at("start_sample").get<int64_t>()*3,
+                 aRecord.at("end_sample").get<int64_t>()*3};
+      if(aRecord.at("id") != u || aSlot.iStart < iTotalTimeline ||
+         aSlot.iEnd <= aSlot.iStart || aSlot.iEnd-aSlot.iStart > 48000LL*300)
+         throw std::runtime_error("Invalid synchronization slot");
+      iTotalTimeline = aSlot.iEnd;
+      if(aRecord.contains("file")) {
+         if(aRecord.at("file") != strName+".wav") throw std::runtime_error("Invalid speech filename");
+         aSlot.aWave = aInput/(strName+".wav");
+         Input aWave(aSlot.aWave);
+         auto const iIndex = av_find_best_stream(aWave.p,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
+         Check(iIndex,"Find WAV stream");
+         auto const* p = aWave.p->streams[iIndex];
+         if(p->duration <= 0) throw std::runtime_error("WAV duration unavailable");
+         aSlot.iDuration = av_rescale_q(p->duration,p->time_base,{1,48000});
+         }
+      vecSlots.push_back(std::move(aSlot));
+      }
+   // A bounded ordered schedule: reserve 100 ms for filter rounding.
+   // Earliest placement is a feasibility test; a backward pass then restores
+   // nominal start positions wherever the available slack permits.
+   constexpr int64_t iDrift = 8*48000LL, iMargin = 4800;
+   auto Schedule = [&](double flTempo) {
+      int64_t iCursor = 0;
+      for(auto& aSlot : vecSlots) {
+         if(!aSlot.iDuration) continue;
+         aSlot.iBudget = static_cast<int64_t>(std::ceil(aSlot.iDuration/flTempo))+iMargin;
+         aSlot.iPlaced = std::max(iCursor,std::max<int64_t>(0,aSlot.iStart-iDrift));
+         iCursor = aSlot.iPlaced+aSlot.iBudget;
+         if(iCursor > std::min(iTotalTimeline,aSlot.iEnd+iDrift) ||
+            aSlot.iPlaced > aSlot.iStart+iDrift) return false;
+         }
+      return true;
+      };
+   if(!Schedule(1.20)) throw std::runtime_error("No feasible speech schedule within tempo 1.20 and drift 8 seconds");
+   double flLow = 1.0, flHigh = 1.20;
+   for(int i = 0; i < 32; ++i) {
+      double const flMid = (flLow+flHigh)/2;
+      if(Schedule(flMid)) flHigh = flMid;
+      else flLow = flMid;
+      }
+   double const flTempo = std::min(1.20,flHigh+0.002);
+   if(!Schedule(flTempo)) throw std::runtime_error("Speech schedule failed");
+   int64_t iNext = iTotalTimeline;
+   for(auto aIt = vecSlots.rbegin(); aIt != vecSlots.rend(); ++aIt) {
+      auto& aSlot = *aIt;
+      if(!aSlot.iDuration) continue;
+      auto const iLatest = std::min({iNext-aSlot.iBudget,aSlot.iEnd+iDrift-aSlot.iBudget,aSlot.iStart+iDrift});
+      aSlot.iPlaced = std::max(aSlot.iPlaced,std::min(aSlot.iStart,iLatest));
+      iNext = aSlot.iPlaced;
+      }
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
+   // Filter every clip before opening AAC. Keep memory bounded to one clip.
+   for(std::size_t u = 0; u < vecSlots.size(); ++u) {
+      auto& aSlot = vecSlots[u];
+      if(!aSlot.iDuration) continue;
+      auto vec = Fit(aSlot.aWave,aSlot.iBudget,flTempo);
+      if(static_cast<int64_t>(vec.size()) > aSlot.iBudget)
+         throw std::runtime_error("Filtered speech exceeds planned budget; segment "+std::to_string(u));
+      auto const aPath = aOutput/("segment-"+std::to_string(u)+".pcm.partial");
+      std::ofstream aFile(aPath,std::ios::binary);
+      aFile.write(reinterpret_cast<char const*>(vec.data()),static_cast<std::streamsize>(vec.size()*sizeof(float)));
+      aFile.close();
+      if(!aFile) throw std::runtime_error("Cannot stage filtered speech");
+      }
    auto const aTemp = aOutput/"english.partial.m4a";
    auto const* pEncoder = avcodec_find_encoder(AV_CODEC_ID_AAC);
    if(!pEncoder) throw std::runtime_error("AAC encoder unavailable");
@@ -231,27 +307,28 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       };
    std::size_t uSilent = 0;
    for(std::size_t uId = 0; uId < uCount; ++uId) {
-      auto const aRecord = ReadRecord(aInput/("segment-"+std::to_string(uId)+".json"));
-      auto const iStart = aRecord.at("start_sample").get<int64_t>()*3;
-      auto const iEnd = aRecord.at("end_sample").get<int64_t>()*3;
-      if(aRecord.at("id") != uId || iStart < iPosition || iEnd <= iStart || iEnd-iStart > 48000LL*300)
-         throw std::runtime_error("Invalid synchronization slot");
-      while(iPosition < iStart) Write(0);
-      std::vector<float> vecSamples;
-      if(aRecord.contains("file")) {
-         auto const strFile = "segment-"+std::to_string(uId)+".wav";
-         if(aRecord.at("file") != strFile) throw std::runtime_error("Invalid speech filename");
-         vecSamples = Fit(aInput/strFile,iEnd-iStart);
+      auto const& aSlot = vecSlots[uId];
+      int64_t iActual = 0;
+      if(aSlot.iDuration) {
+         while(iPosition < aSlot.iPlaced) Write(0);
+         auto const aPath = aOutput/("segment-"+std::to_string(uId)+".pcm.partial");
+         std::ifstream aFile(aPath,std::ios::binary);
+         if(!aFile) throw std::runtime_error("Cannot read staged speech");
+         for(float fl; aFile.read(reinterpret_cast<char*>(&fl),sizeof(fl));) {
+            Write(fl);
+            ++iActual;
+            }
+         if(!aFile.eof() || aFile.gcount()!=0) throw std::runtime_error("Invalid staged speech");
+         aFile.close();
+         fs::remove(aPath);
          }
       else ++uSilent;
-      auto const iActual = static_cast<int64_t>(vecSamples.size());
-      if(iActual > iEnd-iStart)
-         throw std::runtime_error("Speech still exceeds slot; segment "+std::to_string(uId));
-      for(auto fl : vecSamples) Write(fl);
-      while(iPosition < iEnd) Write(0);
       Publish(aOutput/("segment-"+std::to_string(uId)+".json"),
-         {{"id",uId},{"start_sample",iStart},{"end_sample",iEnd},{"speech_samples",iActual},{"silent",vecSamples.empty()}});
+         {{"id",uId},{"start_sample",aSlot.iStart},{"end_sample",aSlot.iEnd},
+          {"placed_start_sample",aSlot.iDuration?json(aSlot.iPlaced):json(nullptr)},
+          {"speech_samples",iActual},{"tempo",aSlot.iDuration?flTempo:1.0},{"silent",!aSlot.iDuration}});
       }
+   while(iPosition < iTotalTimeline) Write(0);
    auto const iTotal = iPosition;
    if(iUsed) {
       aFrame.p->nb_samples = iUsed;
@@ -262,7 +339,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    aOutputFile.Finish();
    fs::rename(aTemp,aOutput/"english.m4a");
    Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",uCount},
-      {"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"file","english.m4a"}});
+      {"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo",flTempo},{"max_drift_seconds",8},{"file","english.m4a"}});
    }
 
 /** \brief Remux original streams and append the synchronized English AAC track.
