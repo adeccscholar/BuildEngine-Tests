@@ -2,6 +2,7 @@
 #include "Correction.h"
 #include <sstream>
 #include <set>
+#include <map>
 
 namespace videodubb::correction {
 /** \brief Parse either supported translation response shape.
@@ -266,6 +267,11 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          aHeartbeat = clock_ty::now();
          }
       }
+   std::ofstream aGerman(aOutput / "manuscript-de.txt");
+   std::ofstream aEnglish(aOutput / "manuscript-en.txt");
+   if(!aGerman || !aEnglish) throw std::runtime_error("Cannot create manuscripts");
+   std::map<std::vector<std::string>,std::size_t> mpWindows;
+   json aGlobalRepeats = json::array();
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       auto const aRecord = ReadRecord(aInput / ("segment-"+std::to_string(uId)+".json"));
       auto const& aSegment = aRecord.at("segment");
@@ -357,6 +363,52 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             aIssues.push_back({{"id",uId},{"kind","translation_review_unresolved"},{"error",aError.what()}});
             }
          }
+      // Escalate unresolved translation using smaller independent units.
+      if(strStatus == "rejected") {
+         try {
+            std::istringstream aWords(strSource);
+            std::vector<std::string> vecParts;
+            std::string strPart;
+            unsigned uWords=0;
+            for(std::string strWord; aWords >> strWord;) {
+               if(!strPart.empty()) strPart += ' ';
+               strPart += strWord;
+               ++uWords;
+               if(uWords>=45 && (strWord.back()=='.' || strWord.back()=='?' || strWord.back()=='!' || uWords>=80)) {
+                  vecParts.push_back(std::move(strPart)); strPart.clear(); uWords=0;
+                  }
+               }
+            if(!strPart.empty()) vecParts.push_back(std::move(strPart));
+            std::string strCombined;
+            for(auto const& strUnit : vecParts) {
+               auto const aRepair = Ask("Translate this German technical passage into natural English. Preserve every factual assertion and identifier. Return only a JSON string. Do not add commentary or repeat content.",{{"text",strUnit}});
+               aAttempts.push_back({{"repair_response",aRepair}});
+               auto const strUnitTarget=TranslationText(aRepair);
+               if(!TranslationQuality(strUnit,strUnitTarget,"","").at("flags").empty())
+                  throw std::runtime_error("Repair unit failed quality checks");
+               if(!strCombined.empty()) strCombined += ' ';
+               strCombined += strUnitTarget;
+               }
+            auto const aCombinedQuality=TranslationQuality(strSource,strCombined,strPrevious,strPreviousSource);
+            if(!aCombinedQuality.at("flags").empty()) throw std::runtime_error("Combined repair failed quality checks");
+            strTarget=std::move(strCombined); aQuality=aCombinedQuality; strStatus="review"; --uFailed;
+            }
+         catch(std::exception const& aError) {
+            aIssues.push_back({{"id",uId},{"kind","repair_failed"},{"error",aError.what()}});
+            }
+         }
+      aGerman << strSource << "\n\n";
+      if(strStatus=="review") {
+         aEnglish << strTarget << "\n\n";
+         auto const vecWords=QualityWords(strTarget);
+         std::set<std::size_t> aPriorIds;
+         for(std::size_t u=0;u+12<=vecWords.size();++u) {
+            auto const [aIt,bNew]=mpWindows.emplace(std::vector<std::string>(vecWords.begin()+u,vecWords.begin()+u+12),uId);
+            if(!bNew && aIt->second!=uId) aPriorIds.insert(aIt->second);
+            }
+         for(auto uPrior:aPriorIds) aGlobalRepeats.push_back({{"id",uId},{"prior_id",uPrior}});
+         }
+      else if(strStatus=="rejected") aEnglish << "[UNRESOLVED SEGMENT " << uId << "]\n\n";
       if(strStatus == "rejected")
          aIssues.push_back({{"id",uId},{"kind","missing_translation"},{"start_sample",aSegment.at("start_sample")},{"end_sample",aSegment.at("end_sample")}});
       strPrevious = strStatus == "review" ? strTarget : std::string{};
@@ -370,9 +422,12 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          aHeartbeat = clock_ty::now();
          }
       }
+   aGerman.flush(); aEnglish.flush();
+   if(!aGerman || !aEnglish) throw std::runtime_error("Manuscript write failed");
+   Publish(aOutput / "global-review.json",{{"schemaVersion",1},{"repeated_passages",aGlobalRepeats},{"unresolved_issues",aIssues}});
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",4},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",5},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
