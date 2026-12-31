@@ -271,6 +271,8 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    std::ofstream aEnglish(aOutput / "manuscript-en.txt");
    if(!aGerman || !aEnglish) throw std::runtime_error("Cannot create manuscripts");
    std::map<std::vector<std::string>,std::size_t> mpWindows;
+   std::vector<std::string> vecAcceptedSource(uCount), vecAcceptedTarget(uCount);
+   std::size_t uGlobalRepaired=0, uGlobalUnresolved=0;
    json aGlobalRepeats = json::array();
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       auto const aRecord = ReadRecord(aInput / ("segment-"+std::to_string(uId)+".json"));
@@ -397,6 +399,56 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             aIssues.push_back({{"id",uId},{"kind","repair_failed"},{"error",aError.what()}});
             }
          }
+      // Compare against the entire accepted manuscript before publishing.
+      // A repeated English passage is suspicious only when the corresponding
+      // German passages do not share comparable lexical evidence.
+      auto RepeatedAgainst = [&](std::string const& strCandidate) {
+         std::set<std::size_t> aMatches;
+         auto const vecWords=QualityWords(strCandidate);
+         for(std::size_t u=0;u+12<=vecWords.size();++u) {
+            auto const aIt=mpWindows.find(std::vector<std::string>(vecWords.begin()+u,vecWords.begin()+u+12));
+            if(aIt!=mpWindows.end()) aMatches.insert(aIt->second);
+            }
+         auto const vecSource=QualityWords(strSource);
+         for(auto aIt=aMatches.begin();aIt!=aMatches.end();) {
+            auto const vecPrior=QualityWords(vecAcceptedSource[*aIt]);
+            bool bEvidence=false;
+            for(std::size_t u=0;u+6<=vecSource.size() && !bEvidence;++u)
+               bEvidence=std::search(vecPrior.begin(),vecPrior.end(),vecSource.begin()+u,vecSource.begin()+u+6)!=vecPrior.end();
+            if(bEvidence) aIt=aMatches.erase(aIt);
+            else ++aIt;
+            }
+         return aMatches;
+         };
+      json aGlobalAudit=json::array();
+      if(strStatus=="review") {
+         auto aMatches=RepeatedAgainst(strTarget);
+         for(unsigned uAttempt=0;!aMatches.empty() && uAttempt<2;++uAttempt) {
+            auto const uPrior=*aMatches.begin();
+            try {
+               auto const aRepair=Ask("Independently translate current German speech into fluent English. The prior German and English passages are supplied only to identify accidental duplication. Do not copy their content. Preserve all current facts and identifiers. Return only the current translation as a JSON string.",
+                  {{"current",strSource},{"prior_source",vecAcceptedSource[uPrior]},{"prior_target",vecAcceptedTarget[uPrior]}});
+               auto const strCandidate=TranslationText(aRepair);
+               auto const aQualityCandidate=TranslationQuality(strSource,strCandidate,strPrevious,strPreviousSource);
+               auto const aCandidateMatches=RepeatedAgainst(strCandidate);
+               bool const bAccept=aQualityCandidate.at("flags").empty() && aCandidateMatches.size()<aMatches.size();
+               aGlobalAudit.push_back({{"prior_id",uPrior},{"response",aRepair},{"accepted",bAccept}});
+               if(bAccept) {
+                  strTarget=strCandidate; aQuality=aQualityCandidate; aMatches=aCandidateMatches;
+                  ++uGlobalRepaired;
+                  }
+               }
+            catch(std::exception const& aError) {
+               aGlobalAudit.push_back({{"prior_id",uPrior},{"error",aError.what()}});
+               }
+            }
+         if(!aMatches.empty()) {
+            ++uGlobalUnresolved;
+            for(auto uPrior:aMatches)
+               aIssues.push_back({{"id",uId},{"prior_id",uPrior},{"kind","global_repetition_unresolved"}});
+            }
+         vecAcceptedSource[uId]=strSource; vecAcceptedTarget[uId]=strTarget;
+         }
       aGerman << strSource << "\n\n";
       if(strStatus=="review") {
          aEnglish << strTarget << "\n\n";
@@ -416,7 +468,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
       Publish(aOutput / ("segment-"+std::to_string(uId)+".json"),
          {{"schemaVersion",1},{"id",uId},{"start_sample",aSegment.at("start_sample")},
           {"end_sample",aSegment.at("end_sample")},{"source_text",strSource},
-          {"original_source_text",strOriginalSource},{"german_boundary_review",vecBoundary[uId]},{"linguistic_review",aLinguistic},{"translation_review",aReview},{"target_text",strTarget},{"status",strStatus},{"response",aResult},{"quality",aQuality},{"attempts",aAttempts},{"source",aRecord}});
+          {"original_source_text",strOriginalSource},{"german_boundary_review",vecBoundary[uId]},{"linguistic_review",aLinguistic},{"translation_review",aReview},{"global_repair",aGlobalAudit},{"target_text",strTarget},{"status",strStatus},{"response",aResult},{"quality",aQuality},{"attempts",aAttempts},{"source",aRecord}});
       if(Seconds(aHeartbeat) >= 10 || uId+1 == uCount) {
          std::cerr << "Translation " << uId+1 << "/" << uCount << "; rejected " << uFailed << '\n';
          aHeartbeat = clock_ty::now();
@@ -428,6 +480,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",5},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",6},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
