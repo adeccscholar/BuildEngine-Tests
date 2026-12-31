@@ -292,7 +292,7 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
          }
       }
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"assembly",aManifest},{"model",strModel},{"device_requested",strDevice},
+      {"segment_count",uCount},{"assembly",aManifest},{"model",strModel},{"device_requested",strDevice},
       {"review_segments",uAccepted},{"skipped_segments",uSkipped},{"rejected_segments",uRejected},{"correction_applied",false}});
    }
 }

@@ -378,7 +378,13 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
          auto const aManifest = videodubb::ReadRecord(aPath / "manifest.json");
          if(aManifest.at("schemaVersion") != 1 || aManifest.at("complete") != true)
             throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());
-         auto const uCount = aManifest.at("segment_count").get<std::size_t>();
+         auto const uCount = [&]() -> std::size_t {
+            if(aManifest.contains("segment_count"))
+               return aManifest.at("segment_count").get<std::size_t>();
+            if(aPath.filename() == "05-correction" && aManifest.contains("assembly"))
+               return aManifest.at("assembly").at("segment_count").get<std::size_t>();
+            throw std::runtime_error("Missing segment_count in stage manifest: " + aPath.string());
+            }();
          bool const bPCM = aPath.filename() == "01-pcm";
          for(std::size_t uId = 0; uId < uCount; ++uId) {
             auto const strName = "segment-" + std::to_string(uId);
