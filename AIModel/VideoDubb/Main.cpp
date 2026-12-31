@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <nlohmann/json.hpp>
 #include "Transcription.h"
+#include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
 extern "C" {
 #include <libavformat/avformat.h>
@@ -322,6 +323,18 @@ int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
    try {
+      if(iArgc == 7 && std::wstring_view(aArgv[1]) == L"knowledge") {
+         auto const aQuery = std::filesystem::path(aArgv[2]).u8string();
+         auto const aDomain = std::filesystem::path(aArgv[3]).u8string();
+         auto const aRoot = std::filesystem::path(aArgv[6]);
+         auto const aShared = adecc::knowledge::Load(aRoot / "technical-seed.json");
+         auto const aInitial = adecc::knowledge::Load(aRoot / "initial-terminology.json");
+         std::string const strDomain(aDomain.begin(), aDomain.end());
+         std::cout << adecc::knowledge::Select(aShared, aInitial,
+            std::string(aQuery.begin(), aQuery.end()), strDomain == "*" ? "" : strDomain,
+            ParseNumber(aArgv[4], 1, 1000), ParseNumber(aArgv[5], 2, 1000000)).dump() << '\n';
+         return 0;
+         }
       if(iArgc == 2 && std::wstring_view(aArgv[1]) == L"devices") {
          videodubb::ListDevices();
          return 0;
@@ -343,7 +356,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n";
+         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';

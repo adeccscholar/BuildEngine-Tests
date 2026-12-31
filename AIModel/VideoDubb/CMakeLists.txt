@@ -23,3 +23,5 @@ target_link_libraries(VideoDubb PRIVATE "${PUGIXML_PACKAGE}/lib/Win64x/${BUILDEN
 adecc_test_install(VideoDubb RUNTIME_CLOSURE PACKAGE_ROOTS "${PUGIXML_PACKAGE}" "${FFMPEG_PACKAGE}" "${JSON_PACKAGE}" ${_deps} "${WHISPER_PACKAGE}" "${GGML_PACKAGE}" ${_whisper_deps} TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 
 ai_install_config(VideoDubb)
+
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../knowledge/technical-seed.json" "${CMAKE_CURRENT_SOURCE_DIR}/knowledge/initial-terminology.json" DESTINATION knowledge)
