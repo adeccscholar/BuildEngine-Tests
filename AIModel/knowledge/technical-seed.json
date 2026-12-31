@@ -7,6 +7,11 @@
          "id": "editorial-seed-2026-12-31",
          "kind": "generated-editorial",
          "verified": false
+      },
+      {
+         "id": "editorial-regulatory-2026-12-31",
+         "kind": "generated-editorial",
+         "verified": false
       }
    ],
    "terms": [
@@ -2039,6 +2044,930 @@
          },
          "status": "candidate",
          "source": "editorial-seed-2026-12-31"
+      },
+      {
+         "id": "legal.1",
+         "domain": "legal",
+         "canonical": "BGH",
+         "labels": {
+            "de": "Bundesgerichtshof",
+            "en": "Federal Court of Justice"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.2",
+         "domain": "legal",
+         "canonical": "BVerfG",
+         "labels": {
+            "de": "Bundesverfassungsgericht",
+            "en": "Federal Constitutional Court"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.3",
+         "domain": "legal",
+         "canonical": "EuGH",
+         "labels": {
+            "de": "Europäischer Gerichtshof",
+            "en": "Court of Justice"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.4",
+         "domain": "legal",
+         "canonical": "BAG",
+         "labels": {
+            "de": "Bundesarbeitsgericht",
+            "en": "Federal Labour Court"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.5",
+         "domain": "legal",
+         "canonical": "HGB",
+         "labels": {
+            "de": "Handelsgesetzbuch",
+            "en": "German Commercial Code"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.6",
+         "domain": "legal",
+         "canonical": "BGB",
+         "labels": {
+            "de": "Bürgerliches Gesetzbuch",
+            "en": "German Civil Code"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.7",
+         "domain": "legal",
+         "canonical": "GG",
+         "labels": {
+            "de": "Grundgesetz",
+            "en": "Basic Law"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.8",
+         "domain": "legal",
+         "canonical": "GmbHG",
+         "labels": {
+            "de": "GmbH-Gesetz",
+            "en": "Limited Liability Companies Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.9",
+         "domain": "legal",
+         "canonical": "AktG",
+         "labels": {
+            "de": "Aktiengesetz",
+            "en": "Stock Corporation Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.10",
+         "domain": "legal",
+         "canonical": "UrhG",
+         "labels": {
+            "de": "Urheberrechtsgesetz",
+            "en": "Copyright Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.11",
+         "domain": "legal",
+         "canonical": "UWG",
+         "labels": {
+            "de": "Gesetz gegen den unlauteren Wettbewerb",
+            "en": "Act against Unfair Competition"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.12",
+         "domain": "legal",
+         "canonical": "GWB",
+         "labels": {
+            "de": "Gesetz gegen Wettbewerbsbeschränkungen",
+            "en": "Act against Restraints of Competition"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.13",
+         "domain": "legal",
+         "canonical": "StGB",
+         "labels": {
+            "de": "Strafgesetzbuch",
+            "en": "Criminal Code"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.14",
+         "domain": "legal",
+         "canonical": "ZPO",
+         "labels": {
+            "de": "Zivilprozessordnung",
+            "en": "Code of Civil Procedure"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.15",
+         "domain": "legal",
+         "canonical": "AO",
+         "labels": {
+            "de": "Abgabenordnung",
+            "en": "Fiscal Code"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.16",
+         "domain": "legal",
+         "canonical": "BDSG",
+         "labels": {
+            "de": "Bundesdatenschutzgesetz",
+            "en": "Federal Data Protection Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.17",
+         "domain": "legal",
+         "canonical": "DSGVO",
+         "labels": {
+            "de": "Datenschutz-Grundverordnung",
+            "en": "GDPR"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.18",
+         "domain": "legal",
+         "canonical": "GDPR",
+         "labels": {
+            "de": "General Data Protection Regulation",
+            "en": "DSGVO"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.19",
+         "domain": "legal",
+         "canonical": "ProdHaftG",
+         "labels": {
+            "de": "Produkthaftungsgesetz",
+            "en": "Product Liability Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.20",
+         "domain": "legal",
+         "canonical": "BSIG",
+         "labels": {
+            "de": "BSI-Gesetz",
+            "en": "BSI Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.21",
+         "domain": "legal",
+         "canonical": "VwVfG",
+         "labels": {
+            "de": "Verwaltungsverfahrensgesetz",
+            "en": "Administrative Procedure Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.22",
+         "domain": "legal",
+         "canonical": "EuG",
+         "labels": {
+            "de": "Gericht der Europäischen Union",
+            "en": "General Court"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.23",
+         "domain": "legal",
+         "canonical": "AEUV",
+         "labels": {
+            "de": "Vertrag über die Arbeitsweise der Europäischen Union",
+            "en": "TFEU"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.24",
+         "domain": "legal",
+         "canonical": "EUV",
+         "labels": {
+            "de": "Vertrag über die Europäische Union",
+            "en": "TEU"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.25",
+         "domain": "legal",
+         "canonical": "AGB",
+         "labels": {
+            "de": "Allgemeine Geschäftsbedingungen",
+            "en": "General terms and conditions"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.26",
+         "domain": "legal",
+         "canonical": "EULA",
+         "labels": {
+            "de": "Endbenutzer-Lizenzvertrag",
+            "en": "End-user license agreement"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.27",
+         "domain": "legal",
+         "canonical": "NDA",
+         "labels": {
+            "de": "Geheimhaltungsvereinbarung",
+            "en": "Non-disclosure agreement"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "legal.28",
+         "domain": "legal",
+         "canonical": "AVV",
+         "labels": {
+            "de": "Auftragsverarbeitungsvertrag",
+            "en": "Data processing agreement"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.1",
+         "domain": "compliance",
+         "canonical": "NIS2",
+         "labels": {
+            "de": "NIS-2-Richtlinie",
+            "en": "Directive (EU) 2022/2555"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.2",
+         "domain": "compliance",
+         "canonical": "CRA",
+         "labels": {
+            "de": "Cyberresilienz-Verordnung",
+            "en": "Cyber Resilience Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.3",
+         "domain": "compliance",
+         "canonical": "DORA",
+         "labels": {
+            "de": "Digitale operationale Resilienz",
+            "en": "Digital Operational Resilience Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.4",
+         "domain": "compliance",
+         "canonical": "AI Act",
+         "labels": {
+            "de": "KI-Verordnung",
+            "en": "Artificial Intelligence Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.5",
+         "domain": "compliance",
+         "canonical": "Data Act",
+         "labels": {
+            "de": "Datenverordnung",
+            "en": "Data Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.6",
+         "domain": "compliance",
+         "canonical": "DSA",
+         "labels": {
+            "de": "Gesetz über digitale Dienste",
+            "en": "Digital Services Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.7",
+         "domain": "compliance",
+         "canonical": "DMA",
+         "labels": {
+            "de": "Gesetz über digitale Märkte",
+            "en": "Digital Markets Act"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.8",
+         "domain": "compliance",
+         "canonical": "SBOM",
+         "labels": {
+            "de": "Software-Stückliste",
+            "en": "Software bill of materials"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.9",
+         "domain": "compliance",
+         "canonical": "HBOM",
+         "labels": {
+            "de": "Hardware-Stückliste",
+            "en": "Hardware bill of materials"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.10",
+         "domain": "compliance",
+         "canonical": "VEX",
+         "labels": {
+            "de": "Vulnerability Exploitability eXchange",
+            "en": "Vulnerability Exploitability eXchange"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.11",
+         "domain": "compliance",
+         "canonical": "CVSS",
+         "labels": {
+            "de": "Common Vulnerability Scoring System",
+            "en": "Common Vulnerability Scoring System"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.12",
+         "domain": "compliance",
+         "canonical": "CWE",
+         "labels": {
+            "de": "Common Weakness Enumeration",
+            "en": "Common Weakness Enumeration"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.13",
+         "domain": "compliance",
+         "canonical": "KEV",
+         "labels": {
+            "de": "Known Exploited Vulnerabilities",
+            "en": "Known Exploited Vulnerabilities"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.14",
+         "domain": "compliance",
+         "canonical": "EPSS",
+         "labels": {
+            "de": "Exploit Prediction Scoring System",
+            "en": "Exploit Prediction Scoring System"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.15",
+         "domain": "compliance",
+         "canonical": "PSIRT",
+         "labels": {
+            "de": "Product Security Incident Response Team",
+            "en": "Product Security Incident Response Team"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.16",
+         "domain": "compliance",
+         "canonical": "CSIRT",
+         "labels": {
+            "de": "Computer Security Incident Response Team",
+            "en": "Computer Security Incident Response Team"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.17",
+         "domain": "compliance",
+         "canonical": "CERT",
+         "labels": {
+            "de": "Computer Emergency Response Team",
+            "en": "Computer Emergency Response Team"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.18",
+         "domain": "compliance",
+         "canonical": "BSI",
+         "labels": {
+            "de": "Bundesamt für Sicherheit in der Informationstechnik",
+            "en": "Federal Office for Information Security"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.19",
+         "domain": "compliance",
+         "canonical": "ENISA",
+         "labels": {
+            "de": "Agentur der Europäischen Union für Cybersicherheit",
+            "en": "European Union Agency for Cybersecurity"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.20",
+         "domain": "compliance",
+         "canonical": "ISMS",
+         "labels": {
+            "de": "Informationssicherheitsmanagementsystem",
+            "en": "Information security management system"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.21",
+         "domain": "compliance",
+         "canonical": "BCMS",
+         "labels": {
+            "de": "Business Continuity Management System",
+            "en": "Business Continuity Management System"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.22",
+         "domain": "compliance",
+         "canonical": "TOM",
+         "labels": {
+            "de": "Technische und organisatorische Maßnahmen",
+            "en": "Technical and organisational measures"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.23",
+         "domain": "compliance",
+         "canonical": "DSFA",
+         "labels": {
+            "de": "Datenschutz-Folgenabschätzung",
+            "en": "Data protection impact assessment"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.24",
+         "domain": "compliance",
+         "canonical": "DPIA",
+         "labels": {
+            "de": "Data protection impact assessment",
+            "en": "Datenschutz-Folgenabschätzung"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.25",
+         "domain": "compliance",
+         "canonical": "CVD",
+         "labels": {
+            "de": "Koordinierte Offenlegung von Schwachstellen",
+            "en": "Coordinated vulnerability disclosure"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.26",
+         "domain": "compliance",
+         "canonical": "SCA",
+         "labels": {
+            "de": "Software Composition Analysis",
+            "en": "Software Composition Analysis"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.27",
+         "domain": "compliance",
+         "canonical": "SAST",
+         "labels": {
+            "de": "Statische Anwendungssicherheitsprüfung",
+            "en": "Static application security testing"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.28",
+         "domain": "compliance",
+         "canonical": "DAST",
+         "labels": {
+            "de": "Dynamische Anwendungssicherheitsprüfung",
+            "en": "Dynamic application security testing"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.29",
+         "domain": "compliance",
+         "canonical": "SSDF",
+         "labels": {
+            "de": "Secure Software Development Framework",
+            "en": "Secure Software Development Framework"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.30",
+         "domain": "compliance",
+         "canonical": "SLSA",
+         "labels": {
+            "de": "Supply-chain Levels for Software Artifacts",
+            "en": "Supply-chain Levels for Software Artifacts"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.31",
+         "domain": "compliance",
+         "canonical": "OSS",
+         "labels": {
+            "de": "Open-Source-Software",
+            "en": "Open-source software"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.32",
+         "domain": "compliance",
+         "canonical": "SPDX",
+         "labels": {
+            "de": "Software Package Data Exchange",
+            "en": "Software Package Data Exchange"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.33",
+         "domain": "compliance",
+         "canonical": "CycloneDX",
+         "labels": {
+            "de": "CycloneDX",
+            "en": "CycloneDX"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "compliance.34",
+         "domain": "compliance",
+         "canonical": "CE",
+         "labels": {
+            "de": "CE-Kennzeichnung",
+            "en": "CE marking"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.1",
+         "domain": "standards",
+         "canonical": "ISO",
+         "labels": {
+            "de": "Internationale Organisation für Normung",
+            "en": "International Organization for Standardization"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.2",
+         "domain": "standards",
+         "canonical": "IEC",
+         "labels": {
+            "de": "Internationale Elektrotechnische Kommission",
+            "en": "International Electrotechnical Commission"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.3",
+         "domain": "standards",
+         "canonical": "DIN",
+         "labels": {
+            "de": "Deutsches Institut für Normung",
+            "en": "German Institute for Standardization"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.4",
+         "domain": "standards",
+         "canonical": "EN",
+         "labels": {
+            "de": "Europäische Norm",
+            "en": "European standard"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.5",
+         "domain": "standards",
+         "canonical": "CEN",
+         "labels": {
+            "de": "Europäisches Komitee für Normung",
+            "en": "European Committee for Standardization"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.6",
+         "domain": "standards",
+         "canonical": "CENELEC",
+         "labels": {
+            "de": "Europäisches Komitee für elektrotechnische Normung",
+            "en": "European Committee for Electrotechnical Standardization"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.7",
+         "domain": "standards",
+         "canonical": "ETSI",
+         "labels": {
+            "de": "Europäisches Institut für Telekommunikationsnormen",
+            "en": "European Telecommunications Standards Institute"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.8",
+         "domain": "standards",
+         "canonical": "IEEE",
+         "labels": {
+            "de": "Institute of Electrical and Electronics Engineers",
+            "en": "Institute of Electrical and Electronics Engineers"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.9",
+         "domain": "standards",
+         "canonical": "IETF",
+         "labels": {
+            "de": "Internet Engineering Task Force",
+            "en": "Internet Engineering Task Force"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.10",
+         "domain": "standards",
+         "canonical": "RFC",
+         "labels": {
+            "de": "Request for Comments",
+            "en": "Request for Comments"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.11",
+         "domain": "standards",
+         "canonical": "NIST",
+         "labels": {
+            "de": "National Institute of Standards and Technology",
+            "en": "National Institute of Standards and Technology"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.12",
+         "domain": "standards",
+         "canonical": "ISO/IEC 27001",
+         "labels": {
+            "de": "Informationssicherheitsmanagement",
+            "en": "Information security management systems"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.13",
+         "domain": "standards",
+         "canonical": "ISO/IEC 27002",
+         "labels": {
+            "de": "Informationssicherheitsmaßnahmen",
+            "en": "Information security controls"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.14",
+         "domain": "standards",
+         "canonical": "ISO/IEC 27005",
+         "labels": {
+            "de": "Informationssicherheitsrisikomanagement",
+            "en": "Information security risk management"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.15",
+         "domain": "standards",
+         "canonical": "ISO 9001",
+         "labels": {
+            "de": "Qualitätsmanagementsysteme",
+            "en": "Quality management systems"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.16",
+         "domain": "standards",
+         "canonical": "ISO 22301",
+         "labels": {
+            "de": "Business Continuity Management",
+            "en": "Business continuity management systems"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.17",
+         "domain": "standards",
+         "canonical": "ISO/IEC 15408",
+         "labels": {
+            "de": "Common Criteria",
+            "en": "Evaluation criteria for IT security"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.18",
+         "domain": "standards",
+         "canonical": "IEC 62443",
+         "labels": {
+            "de": "Industrielle Cybersicherheit",
+            "en": "Industrial automation and control systems security"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.19",
+         "domain": "standards",
+         "canonical": "ISO/IEC 14882",
+         "labels": {
+            "de": "C++-Sprachstandard",
+            "en": "C++ language standard"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.20",
+         "domain": "standards",
+         "canonical": "ISO/IEC 9899",
+         "labels": {
+            "de": "C-Sprachstandard",
+            "en": "C language standard"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.21",
+         "domain": "standards",
+         "canonical": "ISO/IEC 9075",
+         "labels": {
+            "de": "SQL-Standard",
+            "en": "SQL standard"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "standards.22",
+         "domain": "standards",
+         "canonical": "ISO/IEC 42001",
+         "labels": {
+            "de": "KI-Managementsysteme",
+            "en": "Artificial intelligence management systems"
+         },
+         "status": "candidate",
+         "source": "editorial-regulatory-2026-12-31"
       }
    ],
    "relations": [
@@ -2185,6 +3114,60 @@
          "to": "architecture.10",
          "type": "related",
          "status": "candidate"
+      },
+      {
+         "from": "legal.17",
+         "to": "legal.18",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.23",
+         "to": "compliance.24",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.8",
+         "to": "compliance.32",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.8",
+         "to": "compliance.33",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.8",
+         "to": "compliance.10",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.2",
+         "to": "compliance.8",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.1",
+         "to": "compliance.16",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "standards.12",
+         "to": "compliance.20",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "standards.16",
+         "to": "compliance.21",
+         "type": "related",
+         "status": "candidate"
       }
    ],
    "phonetics": [
@@ -2257,6 +3240,60 @@
       {
          "term": "mtg.15",
          "form": "scry fall",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.1",
+         "form": "NIS zwei",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.1",
+         "form": "NIS 2",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.2",
+         "form": "C R A",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.8",
+         "form": "S BOM",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "legal.1",
+         "form": "B G H",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "legal.5",
+         "form": "H G B",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "standards.1",
+         "form": "I S O",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "legal.17",
+         "form": "D S G V O",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.3",
+         "form": "Dora",
          "status": "candidate",
          "observed": false
       }
