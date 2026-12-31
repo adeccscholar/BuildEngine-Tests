@@ -22,6 +22,7 @@
 #include "Reconstruction.h"
 #include "Translation.h"
 #include "SpeechPlan.h"
+#include "SpeechOutput.h"
 #include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
 extern "C" {
@@ -417,6 +418,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       videodubb::correction::Translate(aReconstruction,aTranslation,aModel,"Vulkan1");
       });
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
+   Stage(aRoot / "09-synthesis",[&] { videodubb::Speak(aTranslation,aRoot / "09-synthesis"); });
    std::cerr << "Pipeline complete\n";
    }
 
@@ -438,6 +440,10 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          }
       if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"recover-translation") {
          videodubb::correction::RecoverTranslation(aArgv[2],aArgv[3]);
+         return 0;
+         }
+      if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"speak") {
+         videodubb::Speak(aArgv[2],aArgv[3]);
          return 0;
          }
       if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"plan-speech") {
@@ -501,7 +507,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb run <local-media-file> <workspace-directory>\n       VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
+         std::cerr << "Usage: VideoDubb run <local-media-file> <workspace-directory>\n       VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb speak <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';

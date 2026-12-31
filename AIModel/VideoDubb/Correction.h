@@ -198,8 +198,8 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
    auto aContextParams = llama_context_default_params();
    aContextParams.n_ctx = 8192;
    aContextParams.n_batch = 8192;
-   aContextParams.n_threads = 4;
-   aContextParams.n_threads_batch = 4;
+   aContextParams.n_threads = 1;
+   aContextParams.n_threads_batch = 2;
    context_ptr pContext(llama_init_from_model(pModel.get(), aContextParams), llama_free);
    if(!pContext) throw std::runtime_error("Context creation failed");
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
@@ -247,10 +247,16 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
             }
          else aResult = Generate(pModel.get(),pContext,aRequest);
          if(aResult.at("finish_reason") != "stop") throw std::runtime_error("Incomplete generation");
-         auto const aSelected = ParseCorrection(aResult.at("content").get_ref<std::string const&>());
+         auto aSelected = ParseCorrection(aResult.at("content").get_ref<std::string const&>());
+         if(aSelected.is_object() && aSelected.size() == 1 && aSelected.contains("candidates")) {
+            auto aValues = aSelected.at("candidates");
+            aSelected = std::move(aValues);
+            }
+         else if(aSelected.is_object() && aSelected.contains("candidate_id")) aSelected = json::array({aSelected});
          if(!aSelected.is_array()) throw std::runtime_error("Expected candidate ID array");
          std::set<std::size_t> aIds;
-         for(auto const& aId : aSelected) {
+         for(auto const& aSelection : aSelected) {
+            auto const aId = aSelection.is_object() ? aSelection.at("candidate_id") : aSelection;
             if(!aId.is_number_integer() || aId <= 0 || aId > aOptions.size())
                throw std::runtime_error("Invalid candidate ID");
             auto const uId = aId.get<std::size_t>();

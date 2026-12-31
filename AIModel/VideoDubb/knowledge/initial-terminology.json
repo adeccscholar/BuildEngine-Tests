@@ -934,9 +934,9 @@
       {
          "heard": "Empagadero",
          "candidate": "Embarcadero",
-         "status": "candidate",
-         "source": "lecture segment 25",
-         "verified": false
+         "verified": true,
+         "status": "confirmed",
+         "source": "lecture review"
       },
       {
          "heard": "S-Bomb",
@@ -1049,6 +1049,41 @@
          "status": "confirmed",
          "source": "lecture terminology review",
          "verified": true
+      },
+      {
+         "heard": "CIMIC",
+         "candidate": "CMake",
+         "verified": true,
+         "status": "confirmed",
+         "source": "lecture review"
+      },
+      {
+         "heard": "Adek-Schular",
+         "candidate": "adecc Scholar",
+         "verified": true,
+         "status": "confirmed",
+         "source": "lecture review"
+      },
+      {
+         "heard": "Skier",
+         "candidate": "Skia",
+         "verified": false,
+         "status": "candidate",
+         "source": "lecture review"
+      },
+      {
+         "heard": "Speck",
+         "candidate": "Stack",
+         "verified": false,
+         "status": "candidate",
+         "source": "lecture review"
+      },
+      {
+         "heard": "Deck-Körnel",
+         "candidate": "DeckKernel",
+         "verified": true,
+         "status": "confirmed",
+         "source": "lecture review"
       }
    ],
    "preferredSpellings": [

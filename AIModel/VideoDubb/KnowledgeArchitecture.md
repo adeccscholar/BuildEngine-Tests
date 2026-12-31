@@ -44,3 +44,6 @@ Accept a JSON string or a single translation string field. Recovery reuses compl
 
 ## Persistent workspace
 `VideoDubb run <media> <workspace>` executes stages 01-pcm through 08-speech-plan. Completed manifests and record presence permit reuse; incomplete directories require manual deletion. No automatic invalidation or deletion is performed. Delete a stage and any dependent downstream stages that should be regenerated. Defaults: first audio stream, 30 seconds, German, eight Whisper threads, Vulkan1, whisper-large-v3-turbo and qwen3-4b-q4-k-m. Configuration and knowledge are resolved beside the executable. Source path, size and modification time are recorded in pipeline.json; this is not a content hash. Existing individual commands remain available. Native qualification pending.
+
+## First speech output
+Windows SAPI is a native OS baseline, not the planned neural voice. Requires installed en-US SAPI voice and SDK import libraries. Generates separate WAV files and German/English review texts; no synchronization. Existing translation responses can be recovered in memory. New activity records store aggregate counts rather than per-frame JSON. CPU inference threads reduced to 1 generation and 2 batch; thermal impact unmeasured. Native qualification pending.

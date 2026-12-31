@@ -19,7 +19,8 @@ inline void AnalyzeAudio(fs::path const& aInput, fs::path const& aOutput) {
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       auto const aAudio = ReadSegment(aInput,uId);
-      json aFrames = json::array();
+      std::size_t uFrames = 0;
+      double flMaximum = 0;
       std::size_t uSilent = 0, uQuiet = 0;
       for(std::size_t u = 0; u < aAudio.vecSamples.size(); u += 320) {
          auto const uEnd = std::min(u+320,aAudio.vecSamples.size());
@@ -34,12 +35,11 @@ inline void AnalyzeAudio(fs::path const& aInput, fs::path const& aOutput) {
          bool const bQuiet = flRms < 0.00316227766;
          uSilent += bSilent;
          uQuiet += bQuiet;
-         aFrames.push_back({{"start_sample",aAudio.iStart+static_cast<int64_t>(u)},
-            {"end_sample",aAudio.iStart+static_cast<int64_t>(uEnd)},
-            {"rms",flRms},{"peak",flPeak},{"digital_silence",bSilent},{"below_minus_50_dbfs",bQuiet}});
+         ++uFrames;
+         flMaximum = std::max(flMaximum,flPeak);
          }
       Publish(aOutput / ("segment-"+std::to_string(uId)+".json"),
-         {{"id",uId},{"frames",aFrames},{"silent_frames",uSilent},{"quiet_frames",uQuiet}});
+         {{"id",uId},{"frame_count",uFrames},{"peak",flMaximum},{"silent_frames",uSilent},{"quiet_frames",uQuiet}});
       }
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"segment_count",uCount},{"extraction",aManifest},{"speech_classification",false}});
