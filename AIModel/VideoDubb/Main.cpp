@@ -25,6 +25,7 @@
 #include "SpeechOutput.h"
 #include "VideoOutput.h"
 #include "Subtitles.h"
+#include "Production.h"
 #include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
 extern "C" {
@@ -451,6 +452,8 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       std::cerr << "WARNING: unresolved translation coverage; video is not quality qualified\n";
    Stage(aRoot / "11-video",[&] { videodubb::media::Mux(aSource,aRoot / "10-synchronization",aRoot / "11-video"); });
    Stage(aRoot / "12-subtitles",[&] { videodubb::ExportSubtitles(aTranslation,aRoot / "10-synchronization",aRoot / "12-subtitles"); });
+   videodubb::PublishProduction(aRoot);
+   std::cerr << "Production: " << (aRoot / "production").string() << '\n';
    std::cerr << "Pipeline complete\n";
    }
 
