@@ -153,8 +153,6 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
       if(llama_vocab_is_eog(pVocab, aToken)) { bEog = true; break; }
       ++iGenerated;
       if(iGenerated == 1) flFirstToken = Seconds(aStart);
-      if(iGenerated == 1 || iGenerated % 16 == 0)
-         std::cout << "Generated tokens: " << iGenerated << "; seconds: " << Seconds(aGenerationStart) << std::endl;
       std::array<char, 256> arrPiece {};
       auto iLength = llama_token_to_piece(pVocab, aToken, arrPiece.data(),
          static_cast<int32_t>(arrPiece.size()), 0, false);
