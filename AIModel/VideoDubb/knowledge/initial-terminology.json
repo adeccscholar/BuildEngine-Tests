@@ -899,9 +899,9 @@
       {
          "heard": "C++-Bilder",
          "candidate": "C++Builder",
-         "status": "candidate",
-         "source": "lecture-transcript-gpu",
-         "verified": false
+         "status": "confirmed",
+         "source": "lecture user review",
+         "verified": true
       },
       {
          "heard": "TAU",
@@ -955,9 +955,9 @@
       {
          "heard": "Bildvorschriften",
          "candidate": "Buildfortschritte",
-         "status": "candidate",
-         "verified": false,
-         "source": "lecture review"
+         "status": "confirmed",
+         "verified": true,
+         "source": "lecture user review"
       },
       {
          "heard": "CMEG",
@@ -993,6 +993,34 @@
          "status": "candidate",
          "verified": false,
          "source": "lecture review"
+      },
+      {
+         "heard": "1TBB",
+         "candidate": "oneTBB",
+         "status": "confirmed",
+         "verified": true,
+         "source": "lecture user review"
+      },
+      {
+         "heard": "OneTbb",
+         "candidate": "oneTBB",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture user review"
+      },
+      {
+         "heard": "One TBB",
+         "candidate": "oneTBB",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture user review"
+      },
+      {
+         "heard": "one T B B",
+         "candidate": "oneTBB",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture user review"
       }
    ],
    "preferredSpellings": [

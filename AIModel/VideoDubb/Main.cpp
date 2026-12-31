@@ -18,6 +18,7 @@
 #include "Transcription.h"
 #include "Assembly.h"
 #include "Correction.h"
+#include "Reconstruction.h"
 #include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
 extern "C" {
@@ -325,6 +326,14 @@ int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
    try {
+      if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"analyze-audio") {
+         videodubb::AnalyzeAudio(aArgv[2],aArgv[3]);
+         return 0;
+         }
+      if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"reconstruct") {
+         videodubb::Reconstruct(aArgv[2],aArgv[3]);
+         return 0;
+         }
       if((iArgc == 6 || iArgc == 7) && std::wstring_view(aArgv[1]) == L"correct") {
          auto const aConfig = iArgc == 7 ? std::filesystem::path(aArgv[6]) :
             std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path() / "AIModels.xml";
@@ -370,7 +379,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
+         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';

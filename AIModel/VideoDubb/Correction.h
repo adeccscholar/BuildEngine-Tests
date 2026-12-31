@@ -218,7 +218,13 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
       json aResult, aEdits = json::array();
       std::string strStatus = "review";
       try {
-         aResult = Generate(pModel.get(), pContext, aRequest);
+         bool bHasCandidate = false;
+         for(auto const& aEvidence : aRecord.at("evidence"))
+            if(aEvidence.contains("heard") && aEvidence.contains("candidate") &&
+               aEvidence.at("heard") != aEvidence.at("candidate") &&
+               !aEvidence.value("verified",false)) bHasCandidate = true;
+         if(bHasCandidate) aResult = Generate(pModel.get(), pContext, aRequest);
+         else aResult = {{"content","[]"},{"finish_reason","stop"},{"inference_skipped",true}};
          if(aResult.at("finish_reason") != "stop") throw std::runtime_error("Incomplete generation");
          auto aCandidate = ParseCorrection(aResult.at("content").get_ref<std::string const&>());
          if(!aCandidate.is_array()) throw std::runtime_error("Expected edit array");
