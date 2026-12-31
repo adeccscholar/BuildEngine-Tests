@@ -170,23 +170,83 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    json aIssues = json::array();
    std::string strPrevious, strPreviousSource;
    auto aHeartbeat = clock_ty::now();
+   auto Ask = [&](std::string const& strInstruction, json const& aData) {
+      return Generate(pModel.get(),pContext,{{"messages",json::array({
+         {{"role","system"},{"content","/no_think\n"+strInstruction}},
+         {{"role","user"},{"content",aData.dump()}}
+         })},{"max_tokens",2048},{"temperature",0.0}});
+      };
+
+   // Review all German boundaries before translating any segment.
+   // Keep source intervals immutable; only an evidenced leading duplicate
+   // may be removed automatically. Other findings remain explicit issues.
+   std::vector<std::string> vecGerman(uCount);
+   std::vector<json> vecBoundary(uCount);
+   std::size_t uBoundaryTrimmed = 0;
+   for(std::size_t u = 0; u < uCount; ++u)
+      vecGerman[u] = SegmentText(ReadRecord(aInput / ("segment-"+std::to_string(u)+".json")));
+   for(std::size_t u = 1; u < uCount; ++u) {
+      if(QualityWords(vecGerman[u-1]).empty() || QualityWords(vecGerman[u]).empty()) continue;
+      auto const aLeft = ReadRecord(aInput / ("segment-"+std::to_string(u-1)+".json"));
+      auto const aRight = ReadRecord(aInput / ("segment-"+std::to_string(u)+".json"));
+      auto const& aL = aLeft.at("segment").at("spans");
+      auto const& aR = aRight.at("segment").at("spans");
+      if(aL.empty() || aR.empty()) continue;
+      auto const iOverlap = aL.back().at("end_sample").get<int64_t>() -
+         aR.front().at("start_sample").get<int64_t>();
+      auto& aAudit = vecBoundary[u];
+      try {
+         aAudit = Ask("Inspect the German transition between left and right. Identify unintended repeated speech, incomplete sentence transitions or suspected missing words. Return ONLY JSON object with keys duplicate_prefix (exact verbatim prefix of right, or empty string), issue (none, repetition, incomplete_sentence, suspected_missing), explanation (string). Never invent words. A sentence continuing naturally is not missing speech. Do not remove intentional repetitions.",
+            {{"left",vecGerman[u-1]},{"right",vecGerman[u]},{"overlap_samples",iOverlap}});
+         if(aAudit.at("finish_reason") != "stop") throw std::runtime_error("Incomplete boundary review");
+         auto const aProposal = ParseCorrection(aAudit.at("content").get<std::string>());
+         auto const strPrefix = aProposal.at("duplicate_prefix").get<std::string>();
+         auto const strIssue = aProposal.at("issue").get<std::string>();
+         aAudit["proposal"] = aProposal;
+         aAudit["applied"] = false;
+         if(!strPrefix.empty()) {
+            auto const uBegin = vecGerman[u].find_first_not_of(" \t\r\n");
+            auto const vecPrefix = QualityWords(strPrefix);
+            // Require exact lexical suffix in the actually overlapping
+            // source spans, not just a plausible semantic repetition.
+            std::string strEvidence;
+            for(auto const& aSpan : aL)
+               if(aSpan.at("end_sample").get<int64_t>() > aR.front().at("start_sample").get<int64_t>())
+                  strEvidence += " " + aSpan.at("text").get<std::string>();
+            auto const vecEvidence = QualityWords(strEvidence);
+            auto const uEnd = uBegin == std::string::npos ? 0 : uBegin+strPrefix.size();
+            if(iOverlap > 0 && uBegin != std::string::npos &&
+               vecGerman[u].compare(uBegin,strPrefix.size(),strPrefix) == 0 &&
+               uEnd < vecGerman[u].size() &&
+               std::string(" \t\r\n").find(vecGerman[u][uEnd]) != std::string::npos &&
+               vecPrefix.size() >= 3 && vecPrefix.size() <= vecEvidence.size() &&
+               std::equal(vecPrefix.rbegin(),vecPrefix.rend(),vecEvidence.rbegin())) {
+               vecGerman[u].erase(0,uEnd);
+               aAudit["applied"] = true;
+               ++uBoundaryTrimmed;
+               }
+            }
+         if(strIssue != "none" && !aAudit.at("applied").get<bool>())
+            aIssues.push_back({{"id",u},{"kind","german_boundary_review"},{"proposal",aProposal}});
+         }
+      catch(std::exception const& aError) {
+         aAudit["error"] = aError.what();
+         aIssues.push_back({{"id",u},{"kind","german_boundary_review_failed"},{"error",aError.what()}});
+         }
+      if(Seconds(aHeartbeat) >= 10 || u+1 == uCount) {
+         std::cerr << "German boundaries " << u << "/" << uCount-1 << "; trimmed " << uBoundaryTrimmed << '\n';
+         aHeartbeat = clock_ty::now();
+         }
+      }
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       auto const aRecord = ReadRecord(aInput / ("segment-"+std::to_string(uId)+".json"));
       auto const& aSegment = aRecord.at("segment");
       if(aRecord.at("id") != uId || aSegment.at("id") != uId)
          throw std::runtime_error("Segment ID mismatch");
       auto const strOriginalSource = SegmentText(aRecord);
-      auto strSource = strOriginalSource;
-      std::string strNext;
-      if(uId+1 < uCount)
-         strNext = SegmentText(ReadRecord(aInput / ("segment-"+std::to_string(uId+1)+".json")));
+      auto strSource = vecGerman[uId];
+      std::string const strNext = uId+1 < uCount ? vecGerman[uId+1] : std::string{};
       json aLinguistic, aReview;
-      auto Ask = [&](std::string const& strInstruction, json const& aData) {
-         return Generate(pModel.get(),pContext,{{"messages",json::array({
-            {{"role","system"},{"content","/no_think\n"+strInstruction}},
-            {{"role","user"},{"content",aData.dump()}}
-            })},{"max_tokens",2048},{"temperature",0.0}});
-         };
       // Only sentence punctuation and ASCII case may change. Preserve all
       // other bytes, including technical punctuation and numeric separators.
       auto Signature = [](std::string const& str) {
@@ -276,7 +336,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
       Publish(aOutput / ("segment-"+std::to_string(uId)+".json"),
          {{"schemaVersion",1},{"id",uId},{"start_sample",aSegment.at("start_sample")},
           {"end_sample",aSegment.at("end_sample")},{"source_text",strSource},
-          {"original_source_text",strOriginalSource},{"linguistic_review",aLinguistic},{"translation_review",aReview},{"target_text",strTarget},{"status",strStatus},{"response",aResult},{"quality",aQuality},{"attempts",aAttempts},{"source",aRecord}});
+          {"original_source_text",strOriginalSource},{"german_boundary_review",vecBoundary[uId]},{"linguistic_review",aLinguistic},{"translation_review",aReview},{"target_text",strTarget},{"status",strStatus},{"response",aResult},{"quality",aQuality},{"attempts",aAttempts},{"source",aRecord}});
       if(Seconds(aHeartbeat) >= 10 || uId+1 == uCount) {
          std::cerr << "Translation " << uId+1 << "/" << uCount << "; rejected " << uFailed << '\n';
          aHeartbeat = clock_ty::now();
@@ -285,6 +345,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",2},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",3},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
