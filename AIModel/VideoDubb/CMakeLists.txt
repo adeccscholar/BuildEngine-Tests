@@ -21,7 +21,7 @@ set_target_properties(VideoDubb PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED
 target_compile_options(VideoDubb PRIVATE -tU)
 target_link_options(VideoDubb PRIVATE -tU)
 target_include_directories(VideoDubb PRIVATE "${FFMPEG_PACKAGE}/include" "${JSON_PACKAGE}/include" "${WHISPER_PACKAGE}/include" "${GGML_PACKAGE}/include" "${PUGIXML_PACKAGE}/include")
-foreach(_lib avformat avcodec avutil swresample)
+foreach(_lib avformat avcodec avutil swresample avfilter)
    target_link_libraries(VideoDubb PRIVATE "${FFMPEG_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/${_lib}.lib")
 endforeach()
 target_link_libraries(VideoDubb PRIVATE "${WHISPER_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libwhisper.lib")

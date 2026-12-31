@@ -47,3 +47,6 @@ Accept a JSON string or a single translation string field. Recovery reuses compl
 
 ## First speech output
 Windows SAPI is a native OS baseline, not the planned neural voice. Requires installed en-US SAPI voice and SDK import libraries. Generates separate WAV files and German/English review texts; no synchronization. Existing translation responses can be recovered in memory. New activity records store aggregate counts rather than per-frame JSON. CPU inference threads reduced to 1 generation and 2 batch; thermal impact unmeasured. Native qualification pending.
+
+## Synchronized video output
+Stages 10-synchronization and 11-video use native FFmpeg filters, AAC encoding and packet remuxing. Original audio/video streams are copied; other stream types are not copied. The timeline currently requires nonnegative, nonoverlapping nominal slots on the original timestamp axis. Missing speech is silent, and overlong filtered speech fails rather than being truncated. Atempo is limited to 4x. Native BCC64X qualification pending.

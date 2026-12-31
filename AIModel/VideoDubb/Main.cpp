@@ -23,6 +23,7 @@
 #include "Translation.h"
 #include "SpeechPlan.h"
 #include "SpeechOutput.h"
+#include "VideoOutput.h"
 #include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
 extern "C" {
@@ -392,6 +393,8 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
                (bPCM && !fs::is_regular_file(aPath / (strName+".pcm"))))
                throw std::runtime_error("Missing stage record; remove manually: " + aPath.string());
             }
+         if(aManifest.contains("file") && !fs::is_regular_file(aPath / aManifest.at("file").get<std::string>()))
+            throw std::runtime_error("Missing stage output: " + aPath.string());
          std::cerr << "Reuse " << aPath.filename().string() << '\n';
          return;
          }
@@ -425,6 +428,8 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       });
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
    Stage(aRoot / "09-synthesis",[&] { videodubb::Speak(aTranslation,aRoot / "09-synthesis"); });
+   Stage(aRoot / "10-synchronization",[&] { videodubb::media::Synchronize(aRoot / "09-synthesis",aRoot / "10-synchronization"); });
+   Stage(aRoot / "11-video",[&] { videodubb::media::Mux(aSource,aRoot / "10-synchronization",aRoot / "11-video"); });
    std::cerr << "Pipeline complete\n";
    }
 

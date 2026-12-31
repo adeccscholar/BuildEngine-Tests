@@ -1,0 +1,342 @@
+#pragma once
+#include "SpeechPlan.h"
+extern "C" {
+#include <libavformat/avformat.h>
+#include <libavcodec/avcodec.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
+#include <libavutil/opt.h>
+}
+#include <iomanip>
+#include <locale>
+
+namespace videodubb::media {
+inline void Check(int iResult, char const* szOperation) {
+   if(iResult < 0) {
+      char szError[AV_ERROR_MAX_STRING_SIZE]{};
+      av_strerror(iResult,szError,sizeof(szError));
+      throw std::runtime_error(std::string(szOperation)+": "+szError);
+      }
+   }
+inline std::string Utf8(fs::path const& aPath) {
+   auto const aText = aPath.u8string();
+   return {aText.begin(),aText.end()};
+   }
+struct Input {
+   AVFormatContext* p = nullptr;
+   explicit Input(fs::path const& aPath) {
+      Check(avformat_open_input(&p,Utf8(aPath).c_str(),nullptr,nullptr),"Open input");
+      try { Check(avformat_find_stream_info(p,nullptr),"Read streams"); }
+      catch(...) { avformat_close_input(&p); throw; }
+      }
+   ~Input() { avformat_close_input(&p); }
+   Input(Input const&) = delete;
+   };
+struct Output {
+   AVFormatContext* p = nullptr;
+   explicit Output(fs::path const& aPath, char const* szFormat) {
+      Check(avformat_alloc_output_context2(&p,nullptr,szFormat,Utf8(aPath).c_str()),"Allocate output");
+      }
+   ~Output() { if(p) { if(p->pb) avio_closep(&p->pb); avformat_free_context(p); } }
+   void Open(fs::path const& aPath) {
+      Check(avio_open(&p->pb,Utf8(aPath).c_str(),AVIO_FLAG_WRITE),"Open output");
+      Check(avformat_write_header(p,nullptr),"Write header");
+      }
+   void Finish() { Check(av_write_trailer(p),"Write trailer"); Check(avio_closep(&p->pb),"Close output"); }
+   Output(Output const&) = delete;
+   };
+struct Codec {
+   AVCodecContext* p;
+   explicit Codec(AVCodec const* pCodec):p(avcodec_alloc_context3(pCodec)) {
+      if(!p) throw std::bad_alloc();
+      }
+   ~Codec() { avcodec_free_context(&p); }
+   Codec(Codec const&) = delete;
+   };
+struct Frame {
+   AVFrame* p = av_frame_alloc();
+   Frame() { if(!p) throw std::bad_alloc(); }
+   ~Frame() { av_frame_free(&p); }
+   Frame(Frame const&) = delete;
+   };
+struct Packet {
+   AVPacket* p = av_packet_alloc();
+   Packet() { if(!p) throw std::bad_alloc(); }
+   ~Packet() { av_packet_free(&p); }
+   Packet(Packet const&) = delete;
+   };
+struct Graph {
+   AVFilterGraph* p = avfilter_graph_alloc();
+   Graph() { if(!p) throw std::bad_alloc(); p->nb_threads = 1; }
+   ~Graph() { avfilter_graph_free(&p); }
+   Graph(Graph const&) = delete;
+   };
+
+/** \brief Decode a single synthesized clip and fit it to its nominal slot.
+\details Atempo preserves pitch; padding is performed by the caller.
+\param aPath Synthesized WAV file.
+\param iBudget Available samples at 48000 Hz.
+\returns Mono float samples, bounded by the slot plus a small diagnostic margin.
+\throw std::exception On invalid media or filter failure.
+*/
+inline std::vector<float> Fit(fs::path const& aPath, int64_t iBudget) {
+   Input aInput(aPath);
+   auto const iIndex = av_find_best_stream(aInput.p,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
+   Check(iIndex,"Find speech stream");
+   auto const* pStream = aInput.p->streams[iIndex];
+   auto const* pDecoder = avcodec_find_decoder(pStream->codecpar->codec_id);
+   if(!pDecoder) throw std::runtime_error("Speech decoder unavailable");
+   Codec aDecoder(pDecoder);
+   Check(avcodec_parameters_to_context(aDecoder.p,pStream->codecpar),"Decoder parameters");
+   aDecoder.p->thread_count = 1;
+   Check(avcodec_open2(aDecoder.p,pDecoder,nullptr),"Open decoder");
+   if(pStream->duration <= 0 || pStream->duration == AV_NOPTS_VALUE)
+      throw std::runtime_error("Speech duration unavailable");
+   auto const iDuration = av_rescale_q(pStream->duration,pStream->time_base,{1,48000});
+   double const flTempo = std::max(1.0,static_cast<double>(iDuration)/iBudget);
+   if(flTempo > 4.0) throw std::runtime_error("Speech exceeds four times slot duration");
+   Graph aGraph;
+   AVFilterContext *pSource = nullptr, *pSink = nullptr;
+   char szLayout[128]{};
+   Check(av_channel_layout_describe(&aDecoder.p->ch_layout,szLayout,sizeof(szLayout)),"Describe layout");
+   auto const* szFormat = av_get_sample_fmt_name(aDecoder.p->sample_fmt);
+   if(!szFormat) throw std::runtime_error("Unknown speech sample format");
+   auto const strArgs = "time_base=1/"+std::to_string(aDecoder.p->sample_rate)+
+      ":sample_rate="+std::to_string(aDecoder.p->sample_rate)+":sample_fmt="+szFormat+":channel_layout="+szLayout;
+   Check(avfilter_graph_create_filter(&pSource,avfilter_get_by_name("abuffer"),"source",strArgs.c_str(),nullptr,aGraph.p),"Create source");
+   Check(avfilter_graph_create_filter(&pSink,avfilter_get_by_name("abuffersink"),"sink",nullptr,nullptr,aGraph.p),"Create sink");
+   AVFilterContext* pLast = pSource;
+   auto Add = [&](char const* szFilter, std::string const& strOptions) {
+      AVFilterContext* pNext = nullptr;
+      Check(avfilter_graph_create_filter(&pNext,avfilter_get_by_name(szFilter),nullptr,strOptions.c_str(),nullptr,aGraph.p),"Create audio filter");
+      Check(avfilter_link(pLast,0,pNext,0),"Link audio filter");
+      pLast = pNext;
+      };
+   double flRemaining = flTempo;
+   while(flRemaining > 2.0) { Add("atempo","2.0"); flRemaining /= 2.0; }
+   if(flRemaining > 1.0) {
+      std::ostringstream aText;
+      aText.imbue(std::locale::classic());
+      aText << std::setprecision(12) << flRemaining;
+      Add("atempo",aText.str());
+      }
+   Add("aformat","sample_fmts=flt:sample_rates=48000:channel_layouts=mono");
+   Check(avfilter_link(pLast,0,pSink,0),"Link sink");
+   Check(avfilter_graph_config(aGraph.p,nullptr),"Configure filters");
+   Frame aFrame, aFiltered;
+   Packet aPacket;
+   std::vector<float> vecSamples;
+   int64_t iPosition = 0;
+   auto Drain = [&] {
+      for(;;) {
+         auto const iResult = av_buffersink_get_frame(pSink,aFiltered.p);
+         if(iResult == AVERROR(EAGAIN) || iResult == AVERROR_EOF) break;
+         Check(iResult,"Read filtered speech");
+         auto const* p = reinterpret_cast<float const*>(aFiltered.p->data[0]);
+         if(static_cast<int64_t>(vecSamples.size())+aFiltered.p->nb_samples > iBudget+48000)
+            throw std::runtime_error("Filtered speech exceeds slot tolerance");
+         vecSamples.insert(vecSamples.end(),p,p+aFiltered.p->nb_samples);
+         av_frame_unref(aFiltered.p);
+         }
+      };
+   auto Decode = [&](AVPacket* pPacket) {
+      Check(avcodec_send_packet(aDecoder.p,pPacket),"Send speech packet");
+      for(;;) {
+         auto const iResult = avcodec_receive_frame(aDecoder.p,aFrame.p);
+         if(iResult == AVERROR(EAGAIN) || iResult == AVERROR_EOF) break;
+         Check(iResult,"Decode speech");
+         aFrame.p->pts = iPosition;
+         iPosition += aFrame.p->nb_samples;
+         Check(av_buffersrc_add_frame_flags(pSource,aFrame.p,AV_BUFFERSRC_FLAG_KEEP_REF),"Filter speech");
+         av_frame_unref(aFrame.p);
+         Drain();
+         }
+      };
+   int iRead;
+   while((iRead=av_read_frame(aInput.p,aPacket.p)) >= 0) {
+      if(aPacket.p->stream_index == iIndex) Decode(aPacket.p);
+      av_packet_unref(aPacket.p);
+      }
+   if(iRead != AVERROR_EOF) Check(iRead,"Read speech");
+   Decode(nullptr);
+   Check(av_buffersrc_add_frame_flags(pSource,nullptr,0),"Flush filters");
+   Drain();
+   return vecSamples;
+   }
+
+/** \brief Produce a continuous AAC track with absolute source sample positions.
+\details Missing translations become explicit silent slots. No source audio is altered.
+\param aInput Synthesis directory.
+\param aOutput New synchronization directory.
+\throw std::exception On invalid timeline or encoder failure.
+*/
+inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
+   auto const aManifest = ReadRecord(aInput/"manifest.json");
+   if(aManifest.at("complete") != true) throw std::runtime_error("Incomplete synthesis");
+   auto const uCount = aManifest.at("segment_count").get<std::size_t>();
+   if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
+   auto const aTemp = aOutput/"english.partial.m4a";
+   auto const* pEncoder = avcodec_find_encoder(AV_CODEC_ID_AAC);
+   if(!pEncoder) throw std::runtime_error("AAC encoder unavailable");
+   Output aOutputFile(aTemp,"ipod");
+   Codec aEncoder(pEncoder);
+   aEncoder.p->sample_rate = 48000;
+   aEncoder.p->sample_fmt = AV_SAMPLE_FMT_FLTP;
+   av_channel_layout_default(&aEncoder.p->ch_layout,1);
+   aEncoder.p->time_base = {1,48000};
+   aEncoder.p->bit_rate = 96000;
+   aEncoder.p->thread_count = 1;
+   if(aOutputFile.p->oformat->flags & AVFMT_GLOBALHEADER) aEncoder.p->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+   Check(avcodec_open2(aEncoder.p,pEncoder,nullptr),"Open AAC encoder");
+   auto* pStream = avformat_new_stream(aOutputFile.p,nullptr);
+   if(!pStream) throw std::bad_alloc();
+   Check(avcodec_parameters_from_context(pStream->codecpar,aEncoder.p),"AAC parameters");
+   pStream->time_base = aEncoder.p->time_base;
+   av_dict_set(&pStream->metadata,"language","eng",0);
+   aOutputFile.Open(aTemp);
+   Frame aFrame;
+   Packet aPacket;
+   auto const iFrameSize = aEncoder.p->frame_size;
+   if(iFrameSize <= 0) throw std::runtime_error("Invalid AAC frame size");
+   aFrame.p->format = aEncoder.p->sample_fmt;
+   aFrame.p->sample_rate = 48000;
+   Check(av_channel_layout_copy(&aFrame.p->ch_layout,&aEncoder.p->ch_layout),"AAC layout");
+   aFrame.p->nb_samples = iFrameSize;
+   Check(av_frame_get_buffer(aFrame.p,0),"AAC frame buffer");
+   int64_t iPosition = 0, iEncoded = 0;
+   int iUsed = 0;
+   auto Encode = [&](AVFrame* pFrame) {
+      Check(avcodec_send_frame(aEncoder.p,pFrame),"Send AAC frame");
+      for(;;) {
+         auto const iResult = avcodec_receive_packet(aEncoder.p,aPacket.p);
+         if(iResult == AVERROR(EAGAIN) || iResult == AVERROR_EOF) break;
+         Check(iResult,"Encode AAC");
+         av_packet_rescale_ts(aPacket.p,aEncoder.p->time_base,pStream->time_base);
+         aPacket.p->stream_index = pStream->index;
+         Check(av_interleaved_write_frame(aOutputFile.p,aPacket.p),"Write AAC");
+         av_packet_unref(aPacket.p);
+         }
+      };
+   auto Write = [&](float fl) {
+      if(iUsed == 0) Check(av_frame_make_writable(aFrame.p),"Writable AAC frame");
+      reinterpret_cast<float*>(aFrame.p->data[0])[iUsed++] = fl;
+      ++iPosition;
+      if(iUsed == iFrameSize) {
+         aFrame.p->pts = iEncoded;
+         Encode(aFrame.p);
+         iEncoded += iFrameSize;
+         iUsed = 0;
+         }
+      };
+   std::size_t uSilent = 0;
+   for(std::size_t uId = 0; uId < uCount; ++uId) {
+      auto const aRecord = ReadRecord(aInput/("segment-"+std::to_string(uId)+".json"));
+      auto const iStart = aRecord.at("start_sample").get<int64_t>()*3;
+      auto const iEnd = aRecord.at("end_sample").get<int64_t>()*3;
+      if(aRecord.at("id") != uId || iStart < iPosition || iEnd <= iStart || iEnd-iStart > 48000LL*300)
+         throw std::runtime_error("Invalid synchronization slot");
+      while(iPosition < iStart) Write(0);
+      std::vector<float> vecSamples;
+      if(aRecord.contains("file")) {
+         auto const strFile = "segment-"+std::to_string(uId)+".wav";
+         if(aRecord.at("file") != strFile) throw std::runtime_error("Invalid speech filename");
+         vecSamples = Fit(aInput/strFile,iEnd-iStart);
+         }
+      else ++uSilent;
+      auto const iActual = static_cast<int64_t>(vecSamples.size());
+      if(iActual > iEnd-iStart)
+         throw std::runtime_error("Speech still exceeds slot; segment "+std::to_string(uId));
+      for(auto fl : vecSamples) Write(fl);
+      while(iPosition < iEnd) Write(0);
+      Publish(aOutput/("segment-"+std::to_string(uId)+".json"),
+         {{"id",uId},{"start_sample",iStart},{"end_sample",iEnd},{"speech_samples",iActual},{"silent",vecSamples.empty()}});
+      }
+   auto const iTotal = iPosition;
+   if(iUsed) {
+      aFrame.p->nb_samples = iUsed;
+      aFrame.p->pts = iEncoded;
+      Encode(aFrame.p);
+      }
+   Encode(nullptr);
+   aOutputFile.Finish();
+   fs::rename(aTemp,aOutput/"english.m4a");
+   Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",uCount},
+      {"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"file","english.m4a"}});
+   }
+
+/** \brief Remux original streams and append the synchronized English AAC track.
+\details Original audio and video packets are copied without re-encoding.
+\param aMedia Original video.
+\param aAudio Synchronization directory.
+\param aOutput New video directory.
+\throw std::exception On unsupported streams or muxing failure.
+*/
+inline void Mux(fs::path const& aMedia, fs::path const& aAudio, fs::path const& aOutput) {
+   auto const aManifest = ReadRecord(aAudio/"manifest.json");
+   if(aManifest.at("complete") != true) throw std::runtime_error("Incomplete synchronization");
+   if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
+   Input aOriginal(aMedia), aEnglish(aAudio/"english.m4a");
+   auto const aTemp = aOutput/"lecture-multilingual.partial.mp4";
+   Output aMux(aTemp,"mp4");
+   std::vector<int> vecMap(aOriginal.p->nb_streams,-1);
+   auto Copy = [&](AVStream* pSource) {
+      auto* pTarget = avformat_new_stream(aMux.p,nullptr);
+      if(!pTarget) throw std::bad_alloc();
+      Check(avcodec_parameters_copy(pTarget->codecpar,pSource->codecpar),"Copy stream parameters");
+      pTarget->codecpar->codec_tag = 0;
+      pTarget->time_base = pSource->time_base;
+      pTarget->disposition = pSource->disposition;
+      av_dict_copy(&pTarget->metadata,pSource->metadata,0);
+      return pTarget;
+      };
+   for(unsigned u = 0; u < aOriginal.p->nb_streams; ++u) {
+      auto* p = aOriginal.p->streams[u];
+      if(p->codecpar->codec_type == AVMEDIA_TYPE_VIDEO || p->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
+         vecMap[u] = Copy(p)->index;
+      }
+   auto const iEnglish = av_find_best_stream(aEnglish.p,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
+   Check(iEnglish,"Find English audio");
+   auto* pEnglish = Copy(aEnglish.p->streams[iEnglish]);
+   pEnglish->disposition &= ~AV_DISPOSITION_DEFAULT;
+   av_dict_set(&pEnglish->metadata,"language","eng",0);
+   av_dict_set(&pEnglish->metadata,"title","English (synthetic)",0);
+   av_dict_copy(&aMux.p->metadata,aOriginal.p->metadata,0);
+   aMux.Open(aTemp);
+   Packet aLeft,aRight;
+   auto Read = [&](Input& aInput, Packet& aPacket, bool bEnglish) {
+      av_packet_unref(aPacket.p);
+      int iResult;
+      while((iResult=av_read_frame(aInput.p,aPacket.p)) >= 0) {
+         auto const i = aPacket.p->stream_index;
+         if(bEnglish ? i == iEnglish : vecMap.at(i) >= 0) return true;
+         av_packet_unref(aPacket.p);
+         }
+      if(iResult != AVERROR_EOF) Check(iResult,"Read mux packet");
+      return false;
+      };
+   auto Time = [](Input& aInput, Packet& aPacket) {
+      auto const i = aPacket.p->dts == AV_NOPTS_VALUE ? aPacket.p->pts : aPacket.p->dts;
+      if(i == AV_NOPTS_VALUE) throw std::runtime_error("Missing mux timestamp");
+      return av_rescale_q(i,aInput.p->streams[aPacket.p->stream_index]->time_base,AV_TIME_BASE_Q);
+      };
+   bool bLeft = Read(aOriginal,aLeft,false), bRight = Read(aEnglish,aRight,true);
+   while(bLeft || bRight) {
+      bool const bTakeLeft = bLeft && (!bRight || Time(aOriginal,aLeft) <= Time(aEnglish,aRight));
+      auto& aInput = bTakeLeft?aOriginal:aEnglish;
+      auto& aPacket = bTakeLeft?aLeft:aRight;
+      auto const iSource = aPacket.p->stream_index;
+      auto const iTarget = bTakeLeft?vecMap.at(iSource):pEnglish->index;
+      av_packet_rescale_ts(aPacket.p,aInput.p->streams[iSource]->time_base,aMux.p->streams[iTarget]->time_base);
+      aPacket.p->stream_index = iTarget;
+      aPacket.p->pos = -1;
+      Check(av_interleaved_write_frame(aMux.p,aPacket.p),"Mux packet");
+      if(bTakeLeft) bLeft = Read(aOriginal,aLeft,false);
+      else bRight = Read(aEnglish,aRight,true);
+      }
+   aMux.Finish();
+   fs::rename(aTemp,aOutput/"lecture-multilingual.mp4");
+   Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",0},
+      {"file","lecture-multilingual.mp4"},{"video_reencoded",false},{"original_audio_preserved",true}});
+   }
+}
