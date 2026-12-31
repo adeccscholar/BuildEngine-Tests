@@ -12,6 +12,11 @@
          "id": "editorial-regulatory-2026-12-31",
          "kind": "generated-editorial",
          "verified": false
+      },
+      {
+         "id": "editorial-security-2026-12-31",
+         "kind": "generated-editorial",
+         "verified": false
       }
    ],
    "terms": [
@@ -1700,11 +1705,11 @@
          "domain": "architecture",
          "canonical": "CVE",
          "labels": {
-            "en": "CVE",
+            "en": "Common Vulnerabilities and Exposures",
             "de": "CVE"
          },
          "definition": {
-            "en": "Identifier for a publicly cataloged vulnerability"
+            "en": "Program and identifier system for publicly disclosed vulnerabilities."
          },
          "status": "candidate",
          "source": "editorial-seed-2026-12-31"
@@ -2968,6 +2973,567 @@
          },
          "status": "candidate",
          "source": "editorial-regulatory-2026-12-31"
+      },
+      {
+         "id": "security.1",
+         "domain": "security",
+         "canonical": "CISA",
+         "labels": {
+            "en": "Cybersecurity and Infrastructure Security Agency",
+            "de": "US-Behörde für Cybersicherheit und Infrastruktursicherheit"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.2",
+         "domain": "security",
+         "canonical": "NVD",
+         "labels": {
+            "en": "National Vulnerability Database",
+            "de": "US-Schwachstellendatenbank"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.3",
+         "domain": "security",
+         "canonical": "CNA",
+         "labels": {
+            "en": "CVE Numbering Authority",
+            "de": "CVE-Vergabestelle"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.4",
+         "domain": "security",
+         "canonical": "MITRE",
+         "labels": {
+            "en": "MITRE",
+            "de": "Organisation für Forschung und Systemtechnik"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.5",
+         "domain": "security",
+         "canonical": "FIRST",
+         "labels": {
+            "en": "Forum of Incident Response and Security Teams",
+            "de": "Verbund von Incident-Response-Teams"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.6",
+         "domain": "security",
+         "canonical": "OSV",
+         "labels": {
+            "en": "Open Source Vulnerabilities",
+            "de": "Schwachstellendaten für Open-Source-Software"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.7",
+         "domain": "security",
+         "canonical": "GHSA",
+         "labels": {
+            "en": "GitHub Security Advisory",
+            "de": "GitHub-Sicherheitshinweis"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.8",
+         "domain": "security",
+         "canonical": "CSAF",
+         "labels": {
+            "en": "Common Security Advisory Framework",
+            "de": "Format für maschinenlesbare Sicherheitshinweise"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.9",
+         "domain": "security",
+         "canonical": "CPE",
+         "labels": {
+            "en": "Common Platform Enumeration",
+            "de": "Standardisierte Plattformbezeichnung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.10",
+         "domain": "security",
+         "canonical": "PURL",
+         "labels": {
+            "en": "Package URL",
+            "de": "Standardisierte Paketidentifikation"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.11",
+         "domain": "security",
+         "canonical": "CAPEC",
+         "labels": {
+            "en": "Common Attack Pattern Enumeration and Classification",
+            "de": "Katalog von Angriffsmustern"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.12",
+         "domain": "security",
+         "canonical": "ATT&CK",
+         "labels": {
+            "en": "Adversarial Tactics, Techniques, and Common Knowledge",
+            "de": "Wissensbasis zu Angriffstechniken"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.13",
+         "domain": "security",
+         "canonical": "TTP",
+         "labels": {
+            "en": "Tactics, Techniques, and Procedures",
+            "de": "Taktiken, Techniken und Verfahren"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.14",
+         "domain": "security",
+         "canonical": "IOC",
+         "labels": {
+            "en": "Indicator of Compromise",
+            "de": "Kompromittierungsindikator"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.15",
+         "domain": "security",
+         "canonical": "IOA",
+         "labels": {
+            "en": "Indicator of Attack",
+            "de": "Angriffsindikator"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.16",
+         "domain": "security",
+         "canonical": "SIEM",
+         "labels": {
+            "en": "Security Information and Event Management",
+            "de": "Sicherheitsinformations- und Ereignismanagement"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.17",
+         "domain": "security",
+         "canonical": "SOAR",
+         "labels": {
+            "en": "Security Orchestration, Automation and Response",
+            "de": "Orchestrierung und Automatisierung von Sicherheitsreaktionen"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.18",
+         "domain": "security",
+         "canonical": "SOC",
+         "labels": {
+            "en": "Security Operations Center",
+            "de": "Sicherheitsleitstelle"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.19",
+         "domain": "security",
+         "canonical": "EDR",
+         "labels": {
+            "en": "Endpoint Detection and Response",
+            "de": "Endgeräteerkennung und Reaktion"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.20",
+         "domain": "security",
+         "canonical": "XDR",
+         "labels": {
+            "en": "Extended Detection and Response",
+            "de": "Erweiterte Erkennung und Reaktion"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.21",
+         "domain": "security",
+         "canonical": "MDR",
+         "labels": {
+            "en": "Managed Detection and Response",
+            "de": "Betreute Erkennung und Reaktion"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.22",
+         "domain": "security",
+         "canonical": "CERT/CC",
+         "labels": {
+            "en": "CERT Coordination Center",
+            "de": "Koordinierungsstelle für Sicherheitsvorfälle"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.23",
+         "domain": "security",
+         "canonical": "CERT-Bund",
+         "labels": {
+            "en": "CERT-Bund",
+            "de": "Computer-Notfallteam des Bundes"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.24",
+         "domain": "security",
+         "canonical": "OWASP",
+         "labels": {
+            "en": "Open Worldwide Application Security Project",
+            "de": "Projekt für Anwendungssicherheit"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.25",
+         "domain": "security",
+         "canonical": "ASVS",
+         "labels": {
+            "en": "Application Security Verification Standard",
+            "de": "Standard zur Prüfung der Anwendungssicherheit"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.26",
+         "domain": "security",
+         "canonical": "SSVC",
+         "labels": {
+            "en": "Stakeholder-Specific Vulnerability Categorization",
+            "de": "Stakeholderbezogene Schwachstellenkategorisierung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.27",
+         "domain": "security",
+         "canonical": "VDB",
+         "labels": {
+            "en": "Vulnerability Database",
+            "de": "Schwachstellendatenbank"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.28",
+         "domain": "security",
+         "canonical": "PoC",
+         "labels": {
+            "en": "Proof of Concept",
+            "de": "Machbarkeitsnachweis"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.29",
+         "domain": "security",
+         "canonical": "RCE",
+         "labels": {
+            "en": "Remote Code Execution",
+            "de": "Entfernte Codeausführung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.30",
+         "domain": "security",
+         "canonical": "LPE",
+         "labels": {
+            "en": "Local Privilege Escalation",
+            "de": "Lokale Rechteausweitung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.31",
+         "domain": "security",
+         "canonical": "DoS",
+         "labels": {
+            "en": "Denial of Service",
+            "de": "Dienstverweigerung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.32",
+         "domain": "security",
+         "canonical": "DDoS",
+         "labels": {
+            "en": "Distributed Denial of Service",
+            "de": "Verteilte Dienstverweigerung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.33",
+         "domain": "security",
+         "canonical": "XSS",
+         "labels": {
+            "en": "Cross-Site Scripting",
+            "de": "Cross-Site-Scripting"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.34",
+         "domain": "security",
+         "canonical": "CSRF",
+         "labels": {
+            "en": "Cross-Site Request Forgery",
+            "de": "Cross-Site-Request-Forgery"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.35",
+         "domain": "security",
+         "canonical": "SSRF",
+         "labels": {
+            "en": "Server-Side Request Forgery",
+            "de": "Serverseitige Request-Forgery"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.36",
+         "domain": "security",
+         "canonical": "SQLi",
+         "labels": {
+            "en": "SQL Injection",
+            "de": "SQL-Injection"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.37",
+         "domain": "security",
+         "canonical": "TOCTOU",
+         "labels": {
+            "en": "Time of Check to Time of Use",
+            "de": "Zeitlücke zwischen Prüfung und Nutzung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.38",
+         "domain": "security",
+         "canonical": "UAF",
+         "labels": {
+            "en": "Use After Free",
+            "de": "Zugriff nach Speicherfreigabe"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.39",
+         "domain": "security",
+         "canonical": "SBOM attestation",
+         "labels": {
+            "en": "Software bill of materials attestation",
+            "de": "Attestierung einer Software-Stückliste"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.40",
+         "domain": "security",
+         "canonical": "SCRM",
+         "labels": {
+            "en": "Supply Chain Risk Management",
+            "de": "Lieferkettenrisikomanagement"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.41",
+         "domain": "security",
+         "canonical": "C-SCRM",
+         "labels": {
+            "en": "Cybersecurity Supply Chain Risk Management",
+            "de": "Cybersicherheitsbezogenes Lieferkettenrisikomanagement"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.42",
+         "domain": "security",
+         "canonical": "TUF",
+         "labels": {
+            "en": "The Update Framework",
+            "de": "Framework für sichere Softwareupdates"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.43",
+         "domain": "security",
+         "canonical": "in-toto",
+         "labels": {
+            "en": "in-toto",
+            "de": "Framework für Lieferkettenintegrität"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.44",
+         "domain": "security",
+         "canonical": "Sigstore",
+         "labels": {
+            "en": "Sigstore",
+            "de": "Werkzeuge zur Signierung und Verifikation"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.45",
+         "domain": "security",
+         "canonical": "VDR",
+         "labels": {
+            "en": "Vulnerability Disclosure Report",
+            "de": "Bericht zur Offenlegung von Schwachstellen"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.46",
+         "domain": "security",
+         "canonical": "VDP",
+         "labels": {
+            "en": "Vulnerability Disclosure Policy",
+            "de": "Richtlinie zur Schwachstellenoffenlegung"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.47",
+         "domain": "security",
+         "canonical": "SIRT",
+         "labels": {
+            "en": "Security Incident Response Team",
+            "de": "Team zur Reaktion auf Sicherheitsvorfälle"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.48",
+         "domain": "security",
+         "canonical": "IR",
+         "labels": {
+            "en": "Incident Response",
+            "de": "Reaktion auf Sicherheitsvorfälle"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.49",
+         "domain": "security",
+         "canonical": "DFIR",
+         "labels": {
+            "en": "Digital Forensics and Incident Response",
+            "de": "Digitale Forensik und Vorfallreaktion"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.50",
+         "domain": "security",
+         "canonical": "MTTR",
+         "labels": {
+            "en": "Mean Time to Repair",
+            "de": "Mittlere Reparaturdauer"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
+      },
+      {
+         "id": "security.51",
+         "domain": "security",
+         "canonical": "MTTD",
+         "labels": {
+            "en": "Mean Time to Detect",
+            "de": "Mittlere Erkennungsdauer"
+         },
+         "status": "candidate",
+         "source": "editorial-security-2026-12-31"
       }
    ],
    "relations": [
@@ -3168,6 +3734,126 @@
          "to": "compliance.21",
          "type": "related",
          "status": "candidate"
+      },
+      {
+         "from": "security.1",
+         "to": "compliance.13",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.13",
+         "to": "architecture.12",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.3",
+         "to": "architecture.12",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.2",
+         "to": "architecture.12",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.2",
+         "to": "security.9",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "architecture.12",
+         "to": "compliance.12",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "architecture.12",
+         "to": "compliance.11",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "architecture.12",
+         "to": "compliance.14",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.7",
+         "to": "architecture.12",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.6",
+         "to": "security.10",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.8",
+         "to": "compliance.10",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.8",
+         "to": "security.10",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.5",
+         "to": "compliance.11",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.5",
+         "to": "compliance.14",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.26",
+         "to": "compliance.13",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.41",
+         "to": "compliance.8",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "compliance.30",
+         "to": "security.43",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.42",
+         "to": "security.44",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.24",
+         "to": "security.25",
+         "type": "related",
+         "status": "candidate"
+      },
+      {
+         "from": "security.11",
+         "to": "compliance.12",
+         "type": "related",
+         "status": "candidate"
       }
    ],
    "phonetics": [
@@ -3294,6 +3980,78 @@
       {
          "term": "compliance.3",
          "form": "Dora",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "architecture.12",
+         "form": "C V E",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.13",
+         "form": "K E V",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "security.1",
+         "form": "C I S A",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "security.1",
+         "form": "Sisa",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "security.2",
+         "form": "N V D",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.12",
+         "form": "C W E",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.11",
+         "form": "C V S S",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "compliance.14",
+         "form": "E P S S",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "security.8",
+         "form": "C S A F",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "security.7",
+         "form": "G H S A",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "security.10",
+         "form": "P U R L",
+         "status": "candidate",
+         "observed": false
+      },
+      {
+         "term": "security.24",
+         "form": "O W A S P",
          "status": "candidate",
          "observed": false
       }
