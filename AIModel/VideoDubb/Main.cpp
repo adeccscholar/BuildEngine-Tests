@@ -18,6 +18,7 @@
 #include "Transcription.h"
 #include "Assembly.h"
 #include "Correction.h"
+#include "Progress.h"
 #include "Reconstruction.h"
 #include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
@@ -25,6 +26,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/error.h>
+#include <libavutil/log.h>
 #include <libavutil/mathematics.h>
 #include <libswresample/swresample.h>
 }
@@ -112,6 +114,7 @@ class SegmentWriter {
    int64_t iStart = 0;
    std::size_t uIndex = 0;
    std::size_t uLimit;
+   std::chrono::steady_clock::time_point aHeartbeat = std::chrono::steady_clock::now();
 public:
    SegmentWriter(std::filesystem::path const& aPath, unsigned uSeconds)
       : aDirectory(aPath), uLimit(static_cast<std::size_t>(uSeconds) * 16000) {
@@ -142,7 +145,11 @@ public:
       aJson.close();
       if(!aJson) throw std::runtime_error("Segment metadata write failed");
       std::filesystem::rename(aMetaTemp, aMeta);
-      std::cerr << "Segment " << uIndex << ": " << vecSamples.size() << " samples\n";
+      auto const aNow = std::chrono::steady_clock::now();
+      if(aNow - aHeartbeat >= std::chrono::seconds(10)) {
+         std::cerr << "Extraction: " << uIndex + 1 << " segments\n";
+         aHeartbeat = aNow;
+         }
       ++uIndex;
       vecSamples.clear();
       }
@@ -169,6 +176,7 @@ public:
       aFile.close();
       if(!aFile) throw std::runtime_error("Manifest write failed");
       std::filesystem::rename(aTemp, aDirectory / "manifest.json");
+      std::cerr << "Extraction complete: " << uIndex << " segments\n";
       }
    };
 
@@ -326,6 +334,10 @@ int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
    try {
+      ggml_log_set(videodubb::NativeLog, nullptr);
+      whisper_log_set(videodubb::NativeLog, nullptr);
+      llama_log_set(videodubb::NativeLog, nullptr);
+      av_log_set_level(AV_LOG_WARNING);
       if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"analyze-audio") {
          videodubb::AnalyzeAudio(aArgv[2],aArgv[3]);
          return 0;

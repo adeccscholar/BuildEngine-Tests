@@ -132,6 +132,7 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
    auto aCurrent = ReadSegment(aInput, 0);
    int64_t iTotal = 0;
    auto const aBegin = std::chrono::steady_clock::now();
+   auto aHeartbeat = aBegin;
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       AudioSegment aNext;
       if(uId + 1 < uCount) aNext = ReadSegment(aInput, uId + 1);
@@ -175,7 +176,11 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
          {{"id", uId}, {"start_sample", aCurrent.iStart}, {"end_sample", aCurrent.iEnd},
           {"language_id", bDigitalSilence ? -1 : whisper_full_lang_id(upContext.get())}, {"audio_activity", {{"rms",flRms},{"peak",flPeak},{"digital_silence",bDigitalSilence}}}, {"spans", std::move(aSpans)}});
       iTotal += static_cast<int64_t>(aCurrent.vecSamples.size());
-      std::cerr << "Transcribed segment " << uId + 1 << "/" << uCount << '\n';
+      auto const aNow = std::chrono::steady_clock::now();
+      if(aNow - aHeartbeat >= std::chrono::seconds(10) || uId + 1 == uCount) {
+         std::cerr << "Transcription: " << uId + 1 << "/" << uCount << '\n';
+         aHeartbeat = aNow;
+         }
       aPrevious = std::move(aCurrent);
       aCurrent = std::move(aNext);
       }
