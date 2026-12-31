@@ -19,7 +19,7 @@ foreach(_lib avformat avcodec avutil swresample)
    target_link_libraries(VideoDubb PRIVATE "${FFMPEG_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/${_lib}.lib")
 endforeach()
 target_link_libraries(VideoDubb PRIVATE "${WHISPER_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libwhisper.lib")
-target_link_libraries(VideoDubb PRIVATE "${PUGIXML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libpugixml.lib" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml-base.lib")
+target_link_libraries(VideoDubb PRIVATE "${PUGIXML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libpugixml.lib" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml.lib" "${GGML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libggml-base.lib")
 adecc_test_install(VideoDubb RUNTIME_CLOSURE PACKAGE_ROOTS "${PUGIXML_PACKAGE}" "${FFMPEG_PACKAGE}" "${JSON_PACKAGE}" ${_deps} "${WHISPER_PACKAGE}" "${GGML_PACKAGE}" ${_whisper_deps} TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 
 ai_install_config(VideoDubb)
