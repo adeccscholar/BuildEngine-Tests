@@ -24,6 +24,7 @@
 #include "SpeechPlan.h"
 #include "SpeechOutput.h"
 #include "VideoOutput.h"
+#include "Subtitles.h"
 #include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
 extern "C" {
@@ -388,7 +389,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             }();
          if(aPath.filename() == "06-reconstruction" && aManifest.value("reconstruction_revision",0) != 2)
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
-         if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 8)
+         if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 9)
             throw std::runtime_error("Old translation quality revision; regenerate stages 07-11 and speech-quality.json");
          bool const bPCM = aPath.filename() == "01-pcm";
          for(std::size_t uId = 0; uId < uCount; ++uId) {
@@ -449,6 +450,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    if(!aCoverage.value("coverage_complete",false))
       std::cerr << "WARNING: unresolved translation coverage; video is not quality qualified\n";
    Stage(aRoot / "11-video",[&] { videodubb::media::Mux(aSource,aRoot / "10-synchronization",aRoot / "11-video"); });
+   Stage(aRoot / "12-subtitles",[&] { videodubb::ExportSubtitles(aTranslation,aRoot / "10-synchronization",aRoot / "12-subtitles"); });
    std::cerr << "Pipeline complete\n";
    }
 

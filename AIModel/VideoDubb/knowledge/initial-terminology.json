@@ -1084,6 +1084,13 @@
          "verified": true,
          "status": "confirmed",
          "source": "lecture review"
+      },
+      {
+         "heard": "Cash",
+         "candidate": "Cache",
+         "status": "candidate",
+         "verified": false,
+         "source": "user-reported technical homophone; context required"
       }
    ],
    "preferredSpellings": [

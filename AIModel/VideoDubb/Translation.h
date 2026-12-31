@@ -3,6 +3,7 @@
 #include <sstream>
 #include <set>
 #include <map>
+#include <cctype>
 
 namespace videodubb::correction {
 /** \brief Parse either supported translation response shape.
@@ -281,6 +282,24 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          throw std::runtime_error("Segment ID mismatch");
       auto const strOriginalSource = SegmentText(aRecord);
       auto strSource = vecGerman[uId];
+      // User-confirmed technical homophone; require local technical context.
+      auto NormalizeCache = [](std::string strText) {
+         auto const vecWords=QualityWords(strText);
+         bool bTechnical=false;
+         for(auto const& strWord:vecWords)
+            if(strWord=="cache" || strWord=="buildengine" || strWord=="build" || strWord=="download" ||
+               strWord=="paket" || strWord=="pakete" || strWord=="speicher" || strWord=="dateien" ||
+               strWord=="compiler" || strWord=="package" || strWord=="memory") bTechnical=true;
+         if(!bTechnical) return strText;
+         auto IsWord=[](unsigned char ch) { return ch>=128 || std::isalnum(ch) || ch=='_'; };
+         for(std::size_t u=0;u+4<=strText.size();++u) {
+            if((u && IsWord(strText[u-1])) || (u+4<strText.size() && IsWord(strText[u+4]))) continue;
+            if(strText.compare(u,4,"Cash")==0) strText.replace(u,4,"Cache");
+            else if(strText.compare(u,4,"cash")==0) strText.replace(u,4,"cache");
+            }
+         return strText;
+         };
+      strSource=NormalizeCache(strSource);
       std::string const strNext = uId+1 < uCount ? vecGerman[uId+1] : std::string{};
       json aLinguistic, aReview;
       // Only sentence punctuation and ASCII case may change. Preserve all
@@ -490,6 +509,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             }
          vecAcceptedSource[uId]=strSource; vecAcceptedTarget[uId]=strTarget;
          }
+      if(strStatus=="review") strTarget=NormalizeCache(strTarget);
       aGerman << strSource << "\n\n";
       if(strStatus=="review") {
          aEnglish << strTarget << "\n\n";
@@ -521,6 +541,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",8},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",9},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
