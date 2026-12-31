@@ -1098,6 +1098,27 @@
          "status": "candidate",
          "verified": false,
          "source": "user-confirmed product spelling; technical context required"
+      },
+      {
+         "heard": "Deck Kernel",
+         "candidate": "DeckKernel",
+         "status": "candidate",
+         "verified": false,
+         "source": "product spelling normalization"
+      },
+      {
+         "heard": "Adecc Scholar",
+         "candidate": "adecc Scholar",
+         "status": "candidate",
+         "verified": false,
+         "source": "product spelling normalization"
+      },
+      {
+         "heard": "AdeccScholar",
+         "candidate": "adeccScholar",
+         "status": "candidate",
+         "verified": false,
+         "source": "product spelling normalization"
       }
    ],
    "preferredSpellings": [
@@ -1108,6 +1129,22 @@
       {
          "canonical": "GNU Make",
          "status": "candidate"
+      },
+      {
+         "canonical": "adecc",
+         "status": "user-confirmed"
+      },
+      {
+         "canonical": "adecc Scholar",
+         "status": "user-confirmed"
+      },
+      {
+         "canonical": "adeccScholar",
+         "status": "user-confirmed"
+      },
+      {
+         "canonical": "DeckKernel",
+         "status": "user-confirmed"
       }
    ]
 }
