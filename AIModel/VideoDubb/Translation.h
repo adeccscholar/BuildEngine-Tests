@@ -289,13 +289,28 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          for(auto const& strWord:vecWords)
             if(strWord=="cache" || strWord=="buildengine" || strWord=="build" || strWord=="download" ||
                strWord=="paket" || strWord=="pakete" || strWord=="speicher" || strWord=="dateien" ||
-               strWord=="compiler" || strWord=="package" || strWord=="memory") bTechnical=true;
-         if(!bTechnical) return strText;
+               strWord=="compiler" || strWord=="package" || strWord=="memory" || strWord=="bibliotheken" ||
+               strWord=="libraries" || strWord=="cmake" || strWord=="repository") bTechnical=true;
          auto IsWord=[](unsigned char ch) { return ch>=128 || std::isalnum(ch) || ch=='_'; };
-         for(std::size_t u=0;u+4<=strText.size();++u) {
-            if((u && IsWord(strText[u-1])) || (u+4<strText.size() && IsWord(strText[u+4]))) continue;
-            if(strText.compare(u,4,"Cash")==0) strText.replace(u,4,"Cache");
-            else if(strText.compare(u,4,"cash")==0) strText.replace(u,4,"cache");
+         auto Replace=[&](std::string_view svFrom,std::string_view svTo) {
+            for(std::size_t u=0;(u=strText.find(svFrom,u))!=std::string::npos;) {
+               if((u && IsWord(strText[u-1])) || (u+svFrom.size()<strText.size() && IsWord(strText[u+svFrom.size()]))) {
+                  u+=svFrom.size(); continue;
+                  }
+               strText.replace(u,svFrom.size(),svTo); u+=svTo.size();
+               }
+            };
+         for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
+            {"C++ Builder","C++Builder"},{"C++-Bilder","C++Builder"},{"CIMIC","CMake"},
+            {"Empagadero","Embarcadero"},{"Adek-Schular","adecc Scholar"},{"Deck-Körnel","DeckKernel"},
+            {"1TBB","oneTBB"},{"OneTBB","oneTBB"},{"One TBB","oneTBB"},{"S-BOM","SBOM"},{"S-Bomb","SBOM"}})
+            Replace(svFrom,svTo);
+         if(bTechnical) {
+            for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
+               {"Cash","Cache"},{"cash","cache"},{"CIMEG","CMake"},{"CMEG","CMake"},
+               {"Puki XML","pugixml"},{"GNU-Meg","GNU Make"},{"Bildengine","BuildEngine"},
+               {"M-Pagadero","Embarcadero"},{"Include-Fade","Include-Pfade"}})
+               Replace(svFrom,svTo);
             }
          return strText;
          };
@@ -535,12 +550,72 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          aHeartbeat = clock_ty::now();
          }
       }
-   aGerman.flush(); aEnglish.flush();
+   // Editorial manuscript pass: independent of technical segment boundaries.
+   // Preserve the complete word stream; permit only punctuation and whitespace edits.
+   auto EditorialSignature=[](std::string const& strText) {
+      std::string strResult;
+      for(std::size_t u=0;u<strText.size();++u) {
+         unsigned char ch=strText[u];
+         if(ch==' ' || ch=='\t' || ch=='\r' || ch=='\n') {
+            if(!strResult.empty() && strResult.back()!=' ') strResult+=' ';
+            continue;
+            }
+         bool const bNumeric=(u && std::isdigit(static_cast<unsigned char>(strText[u-1]))) ||
+            (u+1<strText.size() && std::isdigit(static_cast<unsigned char>(strText[u+1])));
+         if(!bNumeric && (ch=='.' || ch==',' || ch==':' || ch==';' || ch=='?' || ch=='!') &&
+            (u+1==strText.size() || std::isspace(static_cast<unsigned char>(strText[u+1])))) continue;
+         strResult+=static_cast<char>(ch);
+         }
+      if(!strResult.empty() && strResult.back()==' ') strResult.pop_back();
+      return strResult;
+      };
+   aGerman.close(); aEnglish.close();
+   if(!aGerman || !aEnglish) throw std::runtime_error("Manuscript write failed");
+   json aEditorial=json::array();
+   for(auto const* szLanguage:{"de","en"}) {
+      auto const aPath=aOutput/(std::string("manuscript-")+szLanguage+".txt");
+      auto const aTemp=aOutput/(std::string("manuscript-")+szLanguage+".editorial");
+      std::ofstream aEdited(aTemp,std::ios::binary);
+      if(!aEdited) throw std::runtime_error("Cannot create editorial manuscript");
+      std::string strBlock,strPrior;
+      auto Flush=[&] {
+         if(strBlock.empty()) return;
+         std::string strAccepted=strBlock;
+         bool bAccepted=false;
+         try {
+            auto const aAnswer=Ask("Edit the current manuscript passage for punctuation and meaningful thematic paragraphs. Join sentences across former production boundaries. Insert blank lines only at genuine topic changes. Preserve every word, its spelling, case, order, technical identifier and number. Previous passage is context only. Return only the edited current passage as a JSON string.",
+               {{"language",szLanguage},{"previous",strPrior},{"current",strBlock}});
+            auto const strCandidate=TranslationText(aAnswer);
+            if(EditorialSignature(strCandidate)==EditorialSignature(strBlock)) {
+               strAccepted=strCandidate; bAccepted=true;
+               }
+            }
+         catch(std::exception const& aError) {
+            aEditorial.push_back({{"language",szLanguage},{"error",aError.what()}});
+            }
+         aEdited << strAccepted << ' ';
+         aEditorial.push_back({{"language",szLanguage},{"accepted",bAccepted}});
+         strPrior=strBlock; strBlock.clear();
+         };
+      for(std::size_t u=0;u<uCount;++u) {
+         auto const aRecord=ReadRecord(aOutput/("segment-"+std::to_string(u)+".json"));
+         auto const strText=aRecord.at(std::string_view(szLanguage)=="de"?"source_text":"target_text").get<std::string>();
+         if(strText.empty()) continue;
+         if(!strBlock.empty() && strBlock.size()+strText.size()>3200) Flush();
+         if(!strBlock.empty()) strBlock+=' ';
+         strBlock+=strText;
+         }
+      Flush();
+      aEdited << '\n'; aEdited.close();
+      if(!aEdited) throw std::runtime_error("Editorial manuscript write failed");
+      fs::remove(aPath); fs::rename(aTemp,aPath);
+      }
+   Publish(aOutput/"editorial-review.json",{{"schemaVersion",1},{"blocks",aEditorial}});
    if(!aGerman || !aEnglish) throw std::runtime_error("Manuscript write failed");
    Publish(aOutput / "global-review.json",{{"schemaVersion",1},{"repeated_passages",aGlobalRepeats},{"unresolved_issues",aIssues}});
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",9},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",10},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
