@@ -41,3 +41,6 @@ Correction enumerates exact bounded occurrences and asks Qwen only for numeric c
 
 ## Translation recovery and synthesis planning
 Accept a JSON string or a single translation string field. Recovery reuses completed responses without inference and retains review status. New translation requests include adjacent source segments as context only. Speech planning preserves nonoverlapping nominal slots and records actual source speech overflow; it does not resolve semantic boundaries, approve translations or generate audio. Native qualification pending.
+
+## Persistent workspace
+`VideoDubb run <media> <workspace>` executes stages 01-pcm through 08-speech-plan. Completed manifests and record presence permit reuse; incomplete directories require manual deletion. No automatic invalidation or deletion is performed. Delete a stage and any dependent downstream stages that should be regenerated. Defaults: first audio stream, 30 seconds, German, eight Whisper threads, Vulkan1, whisper-large-v3-turbo and qwen3-4b-q4-k-m. Configuration and knowledge are resolved beside the executable. Source path, size and modification time are recorded in pipeline.json; this is not a content hash. Existing individual commands remain available. Native qualification pending.

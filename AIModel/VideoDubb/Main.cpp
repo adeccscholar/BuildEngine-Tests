@@ -332,6 +332,94 @@ int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
    return iValue;
    }
 
+/** \brief Execute the available dubbing stages in a persistent workspace.
+\details Completed stages are reused. Existing incomplete stages are never overwritten.
+\param aMedia Original media file.
+\param aRoot Workspace directory.
+\param aExecutable Executable path for configuration and knowledge lookup.
+\throw std::exception On invalid workspace or stage failure.
+*/
+void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path const& aRoot,
+                 std::filesystem::path const& aExecutable) {
+   namespace fs = std::filesystem;
+   auto const aSource = fs::canonical(aMedia);
+   if(!fs::is_regular_file(aSource)) throw std::runtime_error("Input must be a regular file");
+   auto const aHome = fs::absolute(aExecutable).parent_path();
+   auto const aConfig = aHome / "AIModels.xml";
+   auto const aKnowledge = aHome / "knowledge";
+   auto const aUtf8 = aSource.u8string();
+   json const aSettings = {{"schemaVersion",1},{"source",std::string(aUtf8.begin(),aUtf8.end())},
+      {"source_size",fs::file_size(aSource)},{"source_write_time",fs::last_write_time(aSource).time_since_epoch().count()},
+      {"segment_seconds",30},{"language","de"},{"threads",8},{"device","Vulkan1"},
+      {"whisper_model","whisper-large-v3-turbo"},{"language_model","qwen3-4b-q4-k-m"}};
+   fs::create_directories(aRoot);
+   auto const aSettingsPath = aRoot / "pipeline.json";
+   if(fs::exists(aSettingsPath)) {
+      if(videodubb::ReadRecord(aSettingsPath) != aSettings)
+         throw std::runtime_error("Workspace source or settings differ; use a new workspace");
+      }
+   else {
+      if(!fs::is_empty(aRoot)) throw std::runtime_error("Workspace without pipeline.json must be empty");
+      videodubb::Publish(aSettingsPath,aSettings);
+      }
+   auto const aPCM = aRoot / "01-pcm";
+   auto const aActivity = aRoot / "02-activity";
+   auto const aTranscript = aRoot / "03-transcript";
+   auto const aAssembly = aRoot / "04-assembly";
+   auto const aCorrection = aRoot / "05-correction";
+   auto const aReconstruction = aRoot / "06-reconstruction";
+   auto const aTranslation = aRoot / "07-translation";
+   auto const aSpeech = aRoot / "08-speech-plan";
+   auto Stage = [](fs::path const& aPath, auto&& aAction) {
+      if(fs::exists(aPath)) {
+         if(!fs::is_regular_file(aPath / "manifest.json"))
+            throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());
+         auto const aManifest = videodubb::ReadRecord(aPath / "manifest.json");
+         if(aManifest.at("schemaVersion") != 1 || aManifest.at("complete") != true)
+            throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());
+         auto const uCount = aManifest.at("segment_count").get<std::size_t>();
+         bool const bPCM = aPath.filename() == "01-pcm";
+         for(std::size_t uId = 0; uId < uCount; ++uId) {
+            auto const strName = "segment-" + std::to_string(uId);
+            if(!fs::is_regular_file(aPath / (strName + (bPCM?".pcm.json":".json"))) ||
+               (bPCM && !fs::is_regular_file(aPath / (strName+".pcm"))))
+               throw std::runtime_error("Missing stage record; remove manually: " + aPath.string());
+            }
+         std::cerr << "Reuse " << aPath.filename().string() << '\n';
+         return;
+         }
+      std::cerr << "Start " << aPath.filename().string() << '\n';
+      aAction();
+      };
+   Stage(aPCM,[&] {
+      auto const aInfo = Inspect(aSource);
+      for(auto const& aStream : aInfo.at("streams")) {
+         if(aStream.at("type") == "audio") {
+            Extract(aSource,aPCM,aStream.at("index").get<int>(),30);
+            return;
+            }
+         }
+      throw std::runtime_error("No audio stream found");
+      });
+   Stage(aActivity,[&] { videodubb::AnalyzeAudio(aPCM,aActivity); });
+   Stage(aTranscript,[&] {
+      auto const aModel = videodubb::ResolveModel("whisper-large-v3-turbo",aConfig);
+      videodubb::Transcribe(aPCM,aTranscript,aModel,"de",8,videodubb::ResolveDevice("Vulkan1"),"Vulkan1");
+      });
+   Stage(aAssembly,[&] { videodubb::Assemble(aTranscript,aAssembly,aKnowledge); });
+   Stage(aCorrection,[&] {
+      auto const aModel = videodubb::ResolveModel("qwen3-4b-q4-k-m",aConfig,"GGUF");
+      videodubb::correction::Correct(aAssembly,aCorrection,aModel,"Vulkan1");
+      });
+   Stage(aReconstruction,[&] { videodubb::Reconstruct(aCorrection,aReconstruction); });
+   Stage(aTranslation,[&] {
+      auto const aModel = videodubb::ResolveModel("qwen3-4b-q4-k-m",aConfig,"GGUF");
+      videodubb::correction::Translate(aReconstruction,aTranslation,aModel,"Vulkan1");
+      });
+   Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
+   std::cerr << "Pipeline complete\n";
+   }
+
 }
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
@@ -340,6 +428,10 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       whisper_log_set(videodubb::NativeLog, nullptr);
       llama_log_set(videodubb::NativeLog, nullptr);
       av_log_set_level(AV_LOG_WARNING);
+      if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"run") {
+         RunPipeline(aArgv[2],aArgv[3],aArgv[0]);
+         return 0;
+         }
       if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"analyze-audio") {
          videodubb::AnalyzeAudio(aArgv[2],aArgv[3]);
          return 0;
@@ -409,7 +501,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
+         std::cerr << "Usage: VideoDubb run <local-media-file> <workspace-directory>\n       VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';
