@@ -35,3 +35,6 @@ Run VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-
 
 ## Reconstruction and audio diagnostics
 The user confirmed thermal throttling in the previous correction run; do not use that run as a representative GPU benchmark. `analyze-audio` measures 20 ms PCM frames, digital silence and a provisional -50 dBFS energy threshold, without classifying speech or deleting audio. `reconstruct` applies only user-confirmed terminology from assembly evidence, retains model proposals for review and preserves span coordinates. Correction skips generation where no unconfirmed explicit candidate exists. Native qualification pending.
+
+## Candidate decisions and translation
+Correction enumerates exact bounded occurrences and asks Qwen only for numeric candidate IDs. Overlapping selections are rejected; proposals remain review-only. `translate` produces English segment-level JSON checkpoints from reconstructed text, retaining source timing and provenance. Translation is review-only and not yet speech aligned. Native qualification pending.

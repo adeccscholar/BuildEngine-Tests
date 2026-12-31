@@ -67,7 +67,7 @@ using sampler_ptr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)
 json Generate(llama_model* theModel, context_ptr& pContext, json const& theRequest,
    std::function<void(std::string const&)> const& theEmit = {}) {
    auto const aStart = clock_ty::now();
-   std::cout << "Chat: tokenization" << std::endl;
+
    auto const& aMessages = theRequest.at("messages");
    if(!aMessages.is_array() || aMessages.empty() || aMessages.size() > 64)
       throw std::runtime_error("Invalid messages");
@@ -110,7 +110,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
    if(!std::isfinite(flTemperature) || flTemperature < 0 || flTemperature > 2 ||
       !std::isfinite(flTopP) || flTopP <= 0 || flTopP > 1 || iTopK < 1 || iTopK > 10000)
       throw std::runtime_error("Invalid sampling parameters");
-   std::cout << "Prompt tokens: " << vecTokens.size() << "; context reset" << std::endl;
+
    llama_memory_clear(llama_get_memory(pContext.get()), true);
    sampler_ptr pSampler(flTemperature == 0 ? llama_sampler_init_greedy() :
       llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
@@ -126,7 +126,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
       Add(llama_sampler_init_dist(uSeed));
       }
    auto const aPromptStart = clock_ty::now();
-   std::cout << "Prompt decode" << std::endl;
+
    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> pBatch(
       llama_batch_ext_init(pContext.get()), llama_batch_ext_free);
    if(!pBatch) throw std::runtime_error("Batch creation failed");
@@ -142,7 +142,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
    if(llama_process(pContext.get(), LLAMA_PROCESS_TYPE_DECODE, pBatch.get()) != 0)
       throw std::runtime_error("Prompt decode failed");
    auto const flPromptSeconds = Seconds(aPromptStart);
-   std::cout << "Prompt seconds: " << flPromptSeconds << std::endl;
+
    auto const aGenerationStart = clock_ty::now();
    int iGenerated = 0;
    double flFirstToken = 0;
@@ -180,9 +180,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
          }
       }
    auto const flSeconds = Seconds(aGenerationStart);
-   std::cout << "Generated: " << iGenerated << "; tokens/s: "
-      << (flSeconds > 0 ? iGenerated / flSeconds : 0.0)
-      << "; total seconds: " << Seconds(aStart) << std::endl;
+
    return {{"content", strAnswer}, {"finish_reason", bEog ? "stop" : "length"},
       {"metrics", {{"prompt_tokens", vecTokens.size()}, {"generated_tokens", iGenerated},
          {"prompt_seconds", flPromptSeconds}, {"first_token_seconds", flFirstToken},
@@ -191,8 +189,12 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
    }
 }
 
+#include "../NativeAILogging.h"
+
 int main(int argc, char** argv) {
    try {
+      ggml_log_set(videodubb::NativeLog,nullptr);
+      llama_log_set(videodubb::NativeLog,nullptr);
       Backend theBackend;
       if(argc == 2 && std::string_view(argv[1]) == "--list-devices") {
          ListDevices();
@@ -253,7 +255,7 @@ int main(int argc, char** argv) {
             theParser.body_limit(1048576);
             http::read(theStream, theBuffer, theParser);
             auto const& aRequest = theParser.get();
-            std::cout << aRequest.method_string() << " " << aRequest.target() << std::endl;
+
             if(aRequest.method() == http::verb::post && aRequest.target() == "/v1/chat/stream") {
                auto const aInput = json::parse(aRequest.body());
                http::response<http::empty_body> aHeader{http::status::ok, aRequest.version()};
@@ -309,7 +311,7 @@ int main(int argc, char** argv) {
             aResponse.body() = aBody.dump(-1, ' ', false, json::error_handler_t::replace);
             aResponse.prepare_payload();
             http::write(theStream, aResponse);
-            std::cout << "HTTP response: " << aResponse.result_int() << std::endl;
+
             beast::error_code theError;
             theStream.socket().shutdown(net::ip::tcp::socket::shutdown_both, theError);
             }
