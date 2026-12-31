@@ -923,6 +923,34 @@
          "status": "candidate",
          "source": "lecture-transcript-gpu",
          "verified": false
+      },
+      {
+         "heard": "Gettet",
+         "candidate": "GetIt",
+         "status": "candidate",
+         "source": "lecture segment 25",
+         "verified": false
+      },
+      {
+         "heard": "Empagadero",
+         "candidate": "Embarcadero",
+         "status": "candidate",
+         "source": "lecture segment 25",
+         "verified": false
+      },
+      {
+         "heard": "S-Bomb",
+         "candidate": "SBOM",
+         "status": "candidate",
+         "source": "lecture segment 25",
+         "verified": false
+      },
+      {
+         "heard": "Mark Krah",
+         "candidate": "CRA",
+         "status": "candidate",
+         "source": "lecture segment 25",
+         "verified": false
       }
    ],
    "preferredSpellings": [
