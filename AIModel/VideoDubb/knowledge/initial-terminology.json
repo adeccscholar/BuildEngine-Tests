@@ -951,6 +951,48 @@
          "status": "candidate",
          "source": "lecture segment 25",
          "verified": false
+      },
+      {
+         "heard": "Bildvorschriften",
+         "candidate": "Buildfortschritte",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture review"
+      },
+      {
+         "heard": "CMEG",
+         "candidate": "CMake",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture review"
+      },
+      {
+         "heard": "GNU",
+         "candidate": "GNU",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture review"
+      },
+      {
+         "heard": "Clang",
+         "candidate": "Clang",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture review"
+      },
+      {
+         "heard": "Visual C++",
+         "candidate": "Visual C++",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture review"
+      },
+      {
+         "heard": "LLVM",
+         "candidate": "LLVM",
+         "status": "candidate",
+         "verified": false,
+         "source": "lecture review"
       }
    ],
    "preferredSpellings": [

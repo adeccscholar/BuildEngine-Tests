@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <cmath>
 
 namespace videodubb {
 using json = nlohmann::json;
@@ -146,14 +147,21 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
          auto const uSize = std::min(uOverlap, aNext.vecSamples.size());
          vecWindow.insert(vecWindow.end(), aNext.vecSamples.begin(), aNext.vecSamples.begin() + uSize);
          }
-      if(whisper_full(upContext.get(), aParams, vecWindow.data(), static_cast<int>(vecWindow.size())) != 0)
+      double flEnergy = 0.0, flPeak = 0.0;
+      for(float flSample : vecWindow) {
+         flEnergy += static_cast<double>(flSample) * flSample;
+         flPeak = std::max(flPeak, std::abs(static_cast<double>(flSample)));
+         }
+      auto const flRms = std::sqrt(flEnergy / vecWindow.size());
+      bool const bDigitalSilence = flPeak == 0.0;
+      if(!bDigitalSilence && whisper_full(upContext.get(), aParams, vecWindow.data(), static_cast<int>(vecWindow.size())) != 0)
          throw std::runtime_error("Whisper inference failed at segment " + std::to_string(uId));
       json aSpans = json::array();
       auto const iWindowSize = static_cast<int64_t>(vecWindow.size());
       auto Map = [&](int64_t iTick) {
          return iOrigin + std::clamp<int64_t>(iTick, 0, iWindowSize / 160 + 1) * 160;
          };
-      for(int i = 0; i < whisper_full_n_segments(upContext.get()); ++i) {
+      for(int i = 0; !bDigitalSilence && i < whisper_full_n_segments(upContext.get()); ++i) {
          auto const iStart = std::clamp(Map(whisper_full_get_segment_t0(upContext.get(), i)), iOrigin, iOrigin + iWindowSize);
          auto const iEnd = std::clamp(Map(whisper_full_get_segment_t1(upContext.get(), i)), iStart, iOrigin + iWindowSize);
          auto const iMid = iStart + (iEnd - iStart) / 2;
@@ -165,7 +173,7 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
          }
       Publish(aOutput / ("segment-" + std::to_string(uId) + ".json"),
          {{"id", uId}, {"start_sample", aCurrent.iStart}, {"end_sample", aCurrent.iEnd},
-          {"language_id", whisper_full_lang_id(upContext.get())}, {"spans", std::move(aSpans)}});
+          {"language_id", bDigitalSilence ? -1 : whisper_full_lang_id(upContext.get())}, {"audio_activity", {{"rms",flRms},{"peak",flPeak},{"digital_silence",bDigitalSilence}}}, {"spans", std::move(aSpans)}});
       iTotal += static_cast<int64_t>(aCurrent.vecSamples.size());
       std::cerr << "Transcribed segment " << uId + 1 << "/" << uCount << '\n';
       aPrevious = std::move(aCurrent);

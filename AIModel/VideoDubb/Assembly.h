@@ -65,7 +65,13 @@ inline void Assemble(fs::path const& aInput, fs::path const& aOutput, fs::path c
          }
       strPrevious = strNormalized;
       aText << strText << '\n';
-      auto aEvidence = adecc::knowledge::Select(aShared,aInitial,strText,"",30,8192);
+      auto aEvidence = adecc::knowledge::Select(aShared,aInitial,strText,"",60,16384);
+      json aFiltered = json::array();
+      for(auto const& aEntry : aEvidence) {
+         auto const strDomain = aEntry.value("domain",std::string{});
+         if(strDomain != "mtg") aFiltered.push_back(aEntry);
+         }
+      aEvidence = std::move(aFiltered);
       Publish(aOutput / ("segment-" + std::to_string(uId) + ".json"),
          {{"schemaVersion",1},{"segment",std::move(aSegment)},{"flags",std::move(aFlags)},
           {"evidence",std::move(aEvidence)}});
