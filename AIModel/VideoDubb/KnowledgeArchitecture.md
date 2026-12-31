@@ -50,3 +50,6 @@ Windows SAPI is a native OS baseline, not the planned neural voice. Requires ins
 
 ## Synchronized video output
 Stages 10-synchronization and 11-video use native FFmpeg filters, AAC encoding and packet remuxing. Original audio/video streams are copied; other stream types are not copied. The timeline currently requires nonnegative, nonoverlapping nominal slots on the original timestamp axis. Missing speech is silent, and overlong filtered speech fails rather than being truncated. Atempo is limited to 4x. Native BCC64X qualification pending.
+
+## Speech quality gates
+Exact identical spans with overlapping timestamps are removed from reconstruction, with original records retained. Translation no longer receives neighboring text, to reduce context leakage. A speech-quality.json report measures WAV duration, sample rate, word counts and exact repeated eight-token sequences. Tempo above 1.20 fails explicitly rather than producing extreme speech. These are conservative diagnostics, not semantic deduplication or adaptive sentence alignment. Native qualification pending.

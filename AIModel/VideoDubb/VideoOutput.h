@@ -95,7 +95,7 @@ inline std::vector<float> Fit(fs::path const& aPath, int64_t iBudget) {
       throw std::runtime_error("Speech duration unavailable");
    auto const iDuration = av_rescale_q(pStream->duration,pStream->time_base,{1,48000});
    double const flTempo = std::max(1.0,static_cast<double>(iDuration)/iBudget);
-   if(flTempo > 4.0) throw std::runtime_error("Speech exceeds four times slot duration");
+   if(flTempo > 1.20) throw std::runtime_error("Speech requires excessive tempo: "+std::to_string(flTempo)+" in "+Utf8(aPath));
    Graph aGraph;
    AVFilterContext *pSource = nullptr, *pSink = nullptr;
    char szLayout[128]{};
@@ -293,7 +293,14 @@ inline void Mux(fs::path const& aMedia, fs::path const& aAudio, fs::path const& 
    for(unsigned u = 0; u < aOriginal.p->nb_streams; ++u) {
       auto* p = aOriginal.p->streams[u];
       if(p->codecpar->codec_type == AVMEDIA_TYPE_VIDEO || p->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
-         vecMap[u] = Copy(p)->index;
+         {
+         auto* pTarget = Copy(p);
+         vecMap[u] = pTarget->index;
+         if(p->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && u == static_cast<unsigned>(av_find_best_stream(aOriginal.p,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0))) {
+            av_dict_set(&pTarget->metadata,"language","deu",0);
+            av_dict_set(&pTarget->metadata,"title","German (Original)",0);
+            }
+         }
       }
    auto const iEnglish = av_find_best_stream(aEnglish.p,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
    Check(iEnglish,"Find English audio");
@@ -338,5 +345,65 @@ inline void Mux(fs::path const& aMedia, fs::path const& aAudio, fs::path const& 
    fs::rename(aTemp,aOutput/"lecture-multilingual.mp4");
    Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",0},
       {"file","lecture-multilingual.mp4"},{"video_reencoded",false},{"original_audio_preserved",true}});
+   }
+
+/** \brief Inspect existing speech and translation without inference.
+\details Reports measured WAV duration and exact repeated token sequences; flags are not semantic judgments.
+\param aTranslation Completed translation directory.
+\param aSpeech Completed synthesis directory.
+\param aReport New report file.
+\throw std::exception On invalid media or records.
+*/
+inline void Diagnose(fs::path const& aTranslation, fs::path const& aSpeech, fs::path const& aReport) {
+   auto const aManifest = ReadRecord(aSpeech/"manifest.json");
+   if(aManifest.at("complete") != true) throw std::runtime_error("Incomplete synthesis");
+   auto const uCount = aManifest.at("segment_count").get<std::size_t>();
+   auto Words = [](std::string const& strText) {
+      std::istringstream aStream(strText);
+      std::vector<std::string> vec;
+      for(std::string strWord; aStream >> strWord;) vec.push_back(std::move(strWord));
+      return vec;
+      };
+   auto Repeats = [](std::vector<std::string> const& vec) {
+      std::size_t uCount = 0;
+      for(std::size_t u = 0; u+8 <= vec.size(); ++u)
+         for(std::size_t v = u+8; v+8 <= vec.size(); ++v)
+            if(std::equal(vec.begin()+u,vec.begin()+u+8,vec.begin()+v)) { ++uCount; break; }
+      return uCount;
+      };
+   json aRows = json::array();
+   std::vector<std::string> vecPrevious;
+   for(std::size_t u = 0; u < uCount; ++u) {
+      auto const strName = "segment-"+std::to_string(u);
+      auto const aText = ReadRecord(aTranslation/(strName+".json"));
+      auto const aAudio = ReadRecord(aSpeech/(strName+".json"));
+      auto const vecGerman = Words(aText.at("source_text").get<std::string>());
+      auto strEnglish = aText.at("target_text").get<std::string>();
+      if(aText.at("status") == "rejected") {
+         try { strEnglish = correction::TranslationText(aText.at("response")); }
+         catch(std::exception const&) {}
+         }
+      auto const vecEnglish = Words(strEnglish);
+      auto const flBudget = (aAudio.at("end_sample").get<int64_t>()-aAudio.at("start_sample").get<int64_t>())/16000.0;
+      if(flBudget <= 0) throw std::runtime_error("Invalid speech budget");
+      json aRow = {{"id",u},{"german_words",vecGerman.size()},{"english_words",vecEnglish.size()},
+         {"german_repeated_8grams",Repeats(vecGerman)},{"english_repeated_8grams",Repeats(vecEnglish)},
+         {"same_as_previous",!vecEnglish.empty() && vecEnglish == vecPrevious},{"slot_seconds",flBudget}};
+      if(aAudio.contains("file")) {
+         Input aWave(aSpeech/(strName+".wav"));
+         auto const iIndex = av_find_best_stream(aWave.p,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
+         Check(iIndex,"Find WAV stream");
+         auto const* p = aWave.p->streams[iIndex];
+         if(p->duration <= 0) throw std::runtime_error("WAV duration unavailable");
+         auto const flSeconds = p->duration*av_q2d(p->time_base);
+         aRow["wav_seconds"] = flSeconds;
+         aRow["wav_sample_rate"] = p->codecpar->sample_rate;
+         aRow["required_tempo"] = flSeconds/flBudget;
+         aRow["excessive_tempo"] = flSeconds/flBudget > 1.20;
+         }
+      vecPrevious = vecEnglish;
+      aRows.push_back(std::move(aRow));
+      }
+   Publish(aReport,{{"schemaVersion",1},{"segments",aRows}});
    }
 }

@@ -428,6 +428,8 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       });
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
    Stage(aRoot / "09-synthesis",[&] { videodubb::Speak(aTranslation,aRoot / "09-synthesis"); });
+   auto const aReport = aRoot / "speech-quality.json";
+   if(!fs::exists(aReport)) videodubb::media::Diagnose(aTranslation,aRoot / "09-synthesis",aReport);
    Stage(aRoot / "10-synchronization",[&] { videodubb::media::Synchronize(aRoot / "09-synthesis",aRoot / "10-synchronization"); });
    Stage(aRoot / "11-video",[&] { videodubb::media::Mux(aSource,aRoot / "10-synchronization",aRoot / "11-video"); });
    std::cerr << "Pipeline complete\n";

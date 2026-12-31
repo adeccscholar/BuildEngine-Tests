@@ -58,13 +58,15 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
    std::ofstream aText(aOutput / "transcript.txt.partial");
    if(!aText) throw std::runtime_error("Cannot create transcript");
-   std::size_t uApplied = 0;
+   std::size_t uApplied = 0, uDuplicates = 0;
+   json aPrevious = json::array();
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       auto const aRecord = ReadRecord(aInput / ("segment-"+std::to_string(uId)+".json"));
       auto const& aSource = aRecord.at("source");
       auto aSegment = aSource.at("segment");
       if(aRecord.at("id") != uId || aSegment.at("id") != uId)
          throw std::runtime_error("Segment mismatch");
+      json aKept = json::array(), aRemoved = json::array();
       for(auto& aSpan : aSegment.at("spans")) {
          auto const strOriginal = aSpan.at("text").get<std::string>();
          auto strText = strOriginal;
@@ -91,17 +93,33 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
          aSpan["original_text"] = strOriginal;
          aSpan["text"] = strText;
          aSpan["applied_terms"] = std::move(aApplied);
-         aText << strText << '\n';
+         auto const iStart = aSpan.at("start_sample").get<int64_t>();
+         auto const iEnd = aSpan.at("end_sample").get<int64_t>();
+         auto Duplicate = [&](json const& aPrior) {
+            return aPrior.at("text") == strText &&
+               aPrior.at("start_sample").get<int64_t>() < iEnd &&
+               iStart < aPrior.at("end_sample").get<int64_t>();
+            };
+         if(std::ranges::any_of(aPrevious,Duplicate) || std::ranges::any_of(aKept,Duplicate)) {
+            aRemoved.push_back(aSpan);
+            ++uDuplicates;
+            }
+         else {
+            aKept.push_back(aSpan);
+            aText << strText << '\n';
+            }
          }
+      aPrevious = aKept;
+      aSegment["spans"] = std::move(aKept);
       Publish(aOutput / ("segment-"+std::to_string(uId)+".json"),
-         {{"id",uId},{"segment",aSegment},{"review_proposals",aRecord.at("edits")},
+         {{"id",uId},{"removed_overlapping_duplicates",aRemoved},{"segment",aSegment},{"review_proposals",aRecord.at("edits")},
           {"flags",aSource.at("flags")},{"correction_status",aRecord.at("status")}});
       }
    aText.close();
    if(!aText) throw std::runtime_error("Transcript write failed");
    fs::rename(aOutput / "transcript.txt.partial",aOutput / "transcript.txt");
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"segment_count",uCount},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
+      {"segment_count",uCount},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
       {"correction",aManifest}});
    }
 }
