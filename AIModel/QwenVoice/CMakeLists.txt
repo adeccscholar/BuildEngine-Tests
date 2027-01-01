@@ -46,3 +46,10 @@ add_test(NAME QwenVoiceAbi COMMAND QwenVoiceAbi)
 install(TARGETS QwenVoiceAbi RUNTIME DESTINATION ".")
 install(FILES "${QWEN_SOURCE_DIR}/src/qwen.h" DESTINATION "include/qwen")
 install(FILES "${QWEN_SOURCE_DIR}/LICENSE" DESTINATION "licenses/qwen")
+
+add_executable(AIVoiceService Main.cpp)
+target_link_libraries(AIVoiceService PRIVATE qwen)
+set_target_properties(AIVoiceService PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF CXX_SCAN_FOR_MODULES OFF
+   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/runtime/qwen")
+add_dependencies(AIVoiceService buildengine-stage-qwen)
+install(TARGETS AIVoiceService RUNTIME DESTINATION ".")
