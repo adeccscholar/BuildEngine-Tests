@@ -442,6 +442,8 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
       fs::exists(aWorkspace/"02-audio.wav") || fs::exists(aWorkspace/"04-trimmed.mp4"))
       throw std::runtime_error("Legacy preparation workspace; use a new directory");
 
+   fs::create_directories(aWorkspace);
+
    auto const aTrimInput=aWorkspace/"00-trim-input";
    auto const aPlan=aWorkspace/"01-trim-plan.json";
    auto const aTrimmed=aWorkspace/"02-trimmed.mp4";
