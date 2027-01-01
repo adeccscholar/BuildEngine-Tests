@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -24,6 +25,7 @@
 #include "Translation.h"
 #include "SpeechPlan.h"
 #include "SpeechOutput.h"
+#include "QwenSpeechOutput.h"
 #include "VideoOutput.h"
 #include "Subtitles.h"
 #include "Production.h"
@@ -537,6 +539,13 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
    std::cout << "WAV created directly from trimmed MP4: " << aWAV.string() << '\n';
 }
 
+struct VoiceBackendOptions {
+   std::filesystem::path aModelsRoot;
+   std::filesystem::path aSpeakerCatalog;
+   std::string strSpeakerId;
+   std::string strDevice;
+};
+
 /** \brief Execute the available dubbing stages in a persistent workspace.
 \details Completed stages are reused. Existing incomplete stages are never overwritten.
 \param aMedia Original media file.
@@ -545,7 +554,8 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
 \throw std::exception On invalid workspace or stage failure.
 */
 void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path const& aRoot,
-                 std::filesystem::path const& aExecutable) {
+                 std::filesystem::path const& aExecutable,
+                 std::optional<VoiceBackendOptions> const& aVoice=std::nullopt) {
    namespace fs = std::filesystem;
    auto const aSource = fs::canonical(aMedia);
    if(!fs::is_regular_file(aSource)) throw std::runtime_error("Input must be a regular file");
@@ -556,9 +566,25 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    // it persistently. Path, mtime and size must not invalidate an identical
    // media stream moved to a different directory.
    std::string const strSourceHash=videodubb::preparation::Fingerprint(aSource);
-   json const aSettings = {{"schemaVersion",2},{"source_sha256",strSourceHash},
+   json aSettings = {{"schemaVersion",2},{"source_sha256",strSourceHash},
       {"segment_seconds",30},{"media_preparation_revision",4},{"language","de"},{"threads",8},{"device","Vulkan1"},
       {"whisper_model","whisper-large-v3-turbo"},{"language_model","qwen3-4b-q4-k-m"}};
+   if(aVoice) {
+      auto const strConfirmed=adecc::voice::profiles::ConfirmedSpeaker(
+         aVoice->aSpeakerCatalog,aVoice->strSpeakerId);
+      auto const aProfile=adecc::voice::profiles::Path(
+         aVoice->aSpeakerCatalog,strConfirmed);
+      auto const aModels=adecc::voice::profiles::ResolveModelPair(aVoice->aModelsRoot);
+      aSettings["synthesis_backend"]="qwentts.cpp";
+      aSettings["speaker_id"]=strConfirmed;
+      aSettings["voice_profile_sha256"]=videodubb::preparation::Fingerprint(aProfile);
+      aSettings["voice_talker_sha256"]=videodubb::preparation::Fingerprint(aModels.aTalker);
+      aSettings["voice_codec_sha256"]=videodubb::preparation::Fingerprint(aModels.aCodec);
+      aSettings["voice_device"]=aVoice->strDevice;
+   }
+   else {
+      aSettings["synthesis_backend"]="Windows SAPI";
+   }
    fs::create_directories(aRoot);
    auto const aSettingsPath = aRoot / "pipeline.json";
    if(fs::exists(aSettingsPath)) {
@@ -729,7 +755,16 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    if(!aTranslationCoverage.value("coverage_complete",false))
       throw std::runtime_error("Unresolved translation coverage; synthesis blocked. See 07-translation/global-review.json");
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
-   Stage(aRoot / "09-synthesis",[&] { videodubb::Speak(aTranslation,aRoot / "09-synthesis"); });
+   Stage(aRoot / "09-synthesis",[&] {
+      if(aVoice) {
+         videodubb::SpeakQwen(aTranslation,aRoot/"09-synthesis",
+            aVoice->aModelsRoot,aVoice->aSpeakerCatalog,
+            aVoice->strSpeakerId,aVoice->strDevice);
+      }
+      else {
+         videodubb::Speak(aTranslation,aRoot/"09-synthesis");
+      }
+   });
    auto const aReport = aRoot / "speech-quality.json";
    if(bRebuilt && fs::exists(aReport)) Archive(aReport);
    if(!fs::exists(aReport)) videodubb::media::Diagnose(aTranslation,aRoot / "09-synthesis",aReport);
@@ -777,6 +812,17 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       }
       if(iArgc==4 && std::wstring_view(aArgv[1])==L"trim-plan") {
          videodubb::preparation::PlanTrim(aArgv[2],aArgv[3]);
+         return 0;
+      }
+      if((iArgc==7 || iArgc==8) && std::wstring_view(aArgv[1])==L"run-voice") {
+         auto const strIdPath=std::filesystem::path(aArgv[6]).string();
+         std::string strDevice="Vulkan1";
+         if(iArgc==8) {
+            std::wstring_view const svDevice(aArgv[7]);
+            strDevice.assign(svDevice.begin(),svDevice.end());
+         }
+         RunPipeline(aArgv[2],aArgv[3],aArgv[0],VoiceBackendOptions{
+            aArgv[4],aArgv[5],strIdPath,strDevice});
          return 0;
       }
       if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"run") {
@@ -860,7 +906,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb run <local-media-file> <workspace-directory>\n       VideoDubb prepare <media-file> <preparation-workspace>\n       VideoDubb import <media-file> <destination-file>\n       VideoDubb wav <pcm-directory> <output.wav>\n       VideoDubb analyze-speakers <pcm-directory> <analysis.json>\n       VideoDubb trim-plan <pcm-directory> <plan.json>\n       VideoDubb trim <media-file> <plan.json> <output.mp4>\n       VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb analyze-prosody <pcm-directory> <prosody-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb speak <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
+         std::cerr << "Usage: VideoDubb run <local-media-file> <workspace-directory>\n       VideoDubb run-voice <local-media-file> <workspace-directory> <AIModelsRoot> <SpeakerCatalogRoot> <SpeakerId> [Vulkan1|CPU]\n       VideoDubb prepare <media-file> <preparation-workspace>\n       VideoDubb import <media-file> <destination-file>\n       VideoDubb wav <pcm-directory> <output.wav>\n       VideoDubb analyze-speakers <pcm-directory> <analysis.json>\n       VideoDubb trim-plan <pcm-directory> <plan.json>\n       VideoDubb trim <media-file> <plan.json> <output.mp4>\n       VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb analyze-prosody <pcm-directory> <prosody-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb speak <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';
