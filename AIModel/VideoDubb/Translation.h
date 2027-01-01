@@ -236,8 +236,8 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          }
       auto const aNativeAudit = aAudit;
       try {
-         aAudit = Ask("Inspect the German transition between left and right. Identify unintended repeated speech, incomplete sentence transitions or suspected missing words. Return ONLY JSON object with keys duplicate_prefix (exact verbatim prefix of right, or empty string), issue (none, repetition, incomplete_sentence, suspected_missing), explanation (string). Never invent words. A sentence continuing naturally is not missing speech. Do not remove intentional repetitions.",
-            {{"left",vecGerman[u-1]},{"right",vecGerman[u]},{"overlap_samples",iOverlap}},"boundary",256,false);
+         aAudit = Ask("Inspect the German transition between left and right. Identify unintended repeated speech, incomplete sentence transitions or suspected missing words. Return ONLY JSON object with keys duplicate_prefix (exact verbatim prefix of right, or empty string), issue (none, repetition, incomplete_sentence, suspected_missing), explanation (always empty string). Never invent words. A sentence continuing naturally is not missing speech. Do not remove intentional repetitions.",
+            {{"left",vecGerman[u-1]},{"right",vecGerman[u]},{"overlap_samples",iOverlap}},"boundary",128,false);
          std::cerr << "Boundary inference " << u << ": " << aAudit.at("metrics").dump() << '\n';
          if(aAudit.at("finish_reason") != "stop") throw std::runtime_error("Incomplete boundary review");
          auto const aProposal = ParseCorrection(aAudit.at("content").get<std::string>());
@@ -656,6 +656,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",14},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",15},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }

@@ -88,6 +88,7 @@ inline json Generate(llama_model* theModel, context_ptr& pContext, json const& t
       if(!aSampler) throw std::runtime_error("Sampler creation failed");
       llama_sampler_chain_add(pSampler.get(),aSampler);
       };
+   llama_sampler* pGrammar=nullptr;
    if(!strFormat.empty()) {
       std::string strGrammar;
       if(strFormat=="string") strGrammar="root ::= string\n";
@@ -99,7 +100,8 @@ inline json Generate(llama_model* theModel, context_ptr& pContext, json const& t
       strGrammar+=R"gbnf(string ::= "\"" ([^"\\\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4}))* "\"" ws
 ws ::= [ \t\n\r]*
 )gbnf";
-      Add(llama_sampler_init_grammar(pVocab,strGrammar.c_str(),"root"));
+      pGrammar=llama_sampler_init_grammar(pVocab,strGrammar.c_str(),"root");
+      Add(pGrammar);
       }
    if(flTemperature==0) Add(llama_sampler_init_greedy());
    else {
@@ -130,8 +132,30 @@ ws ::= [ \t\n\r]*
    double flFirstToken = 0;
    bool bEog = false;
    std::string strAnswer;
+   sampler_ptr pGreedy(llama_sampler_init_greedy(),llama_sampler_free);
+   if(!pGreedy) throw std::runtime_error("Greedy sampler creation failed");
+   std::size_t uFast=0,uFallback=0;
+   double flSampling=0;
    for(int i = 0; i < iMax; ++i) {
-      auto aToken = llama_sampler_sample(pSampler.get(), pContext.get(), -1);
+      auto const aSamplingStart=clock_ty::now();
+      llama_token aToken;
+      if(pGrammar && flTemperature==0) {
+         auto const aCandidate=llama_sampler_sample(pGreedy.get(),pContext.get(),-1);
+         llama_token_data aData{aCandidate,0.0f,0.0f};
+         llama_token_data_array aCandidates{&aData,1,-1,false};
+         llama_sampler_apply(pGrammar,&aCandidates);
+         if(std::isfinite(aData.logit)) {
+            aToken=aCandidate;
+            llama_sampler_accept(pSampler.get(),aToken);
+            ++uFast;
+            }
+         else {
+            aToken=llama_sampler_sample(pSampler.get(),pContext.get(),-1);
+            ++uFallback;
+            }
+         }
+      else aToken=llama_sampler_sample(pSampler.get(),pContext.get(),-1);
+      flSampling+=Seconds(aSamplingStart);
       if(llama_vocab_is_eog(pVocab, aToken)) { bEog = true; break; }
       ++iGenerated;
       if(iGenerated == 1) flFirstToken = Seconds(aStart);
@@ -180,7 +204,7 @@ ws ::= [ \t\n\r]*
    return {{"content", strAnswer}, {"knowledge_context",strKnowledge}, {"finish_reason", bEog ? "stop" : "length"},
       {"metrics", {{"prompt_tokens", vecTokens.size()}, {"generated_tokens", iGenerated},
          {"prompt_seconds", flPromptSeconds}, {"first_token_seconds", flFirstToken},
-         {"generation_seconds", flSeconds}, {"tokens_per_second", flSeconds > 0 ? iGenerated / flSeconds : 0.0},
+         {"generation_seconds", flSeconds}, {"sampling_seconds",flSampling}, {"grammar_fast_tokens",uFast}, {"grammar_fallback_tokens",uFallback}, {"tokens_per_second", flSeconds > 0 ? iGenerated / flSeconds : 0.0},
          {"total_seconds", Seconds(aStart)}}}};
    }
 
