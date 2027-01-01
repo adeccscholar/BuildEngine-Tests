@@ -560,12 +560,12 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    if(aPreparationManifest.at("schemaVersion")!=4 ||
       aPreparationManifest.at("complete")!=true ||
       aPreparationManifest.at("timeline")!="trimmed-mp4-direct-audio-v4" ||
-      aPreparationManifest.at("trimmed_sha256")!=videodubb::preparation::Fingerprint(aEffectiveSource))
+      aPreparationManifest.at("trimmed_sha256").get<std::string>()!=videodubb::preparation::Fingerprint(aEffectiveSource))
       throw std::runtime_error("VideoDubb requires complete canonical trimmed MP4");
    auto const aPreparedManifest=videodubb::preparation::Load(aPreparedPCM/"manifest.json");
    if(aPreparedManifest.at("complete")!=true ||
       !aPreparedManifest.value("rebase_first_audio_frame",false) ||
-      aPreparedManifest.at("source")!=videodubb::preparation::Utf8(aEffectiveSource))
+      aPreparedManifest.at("source").get<std::string>()!=videodubb::preparation::Utf8(aEffectiveSource))
       throw std::runtime_error("VideoDubb requires PCM decoded from the trimmed MP4");
    if(videodubb::preparation::Load(aPreparedPCM/"segment-0.pcm.json")
          .at("start_sample").get<int64_t>()!=0)
@@ -661,7 +661,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    // A previous PCM stage can only be reused if it belongs to this exact
    // trimmed video and uses its normalized sample-zero timeline.
    auto const aPCMManifest=videodubb::preparation::Load(aPCM/"manifest.json");
-   if(aPCMManifest.at("source")!=videodubb::preparation::Utf8(aEffectiveSource) ||
+   if(aPCMManifest.at("source").get<std::string>()!=videodubb::preparation::Utf8(aEffectiveSource) ||
       !aPCMManifest.value("rebase_first_audio_frame",false) ||
       videodubb::preparation::Load(aPCM/"segment-0.pcm.json")
          .at("start_sample").get<int64_t>()!=0)
