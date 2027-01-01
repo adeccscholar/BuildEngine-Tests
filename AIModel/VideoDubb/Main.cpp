@@ -376,8 +376,22 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aSpeech = aRoot / "08-speech-plan";
    auto Stage = [](fs::path const& aPath, auto&& aAction) {
       if(fs::exists(aPath)) {
-         if(!fs::is_regular_file(aPath / "manifest.json"))
-            throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());
+         if(!fs::is_regular_file(aPath / "manifest.json")) {
+            if(aPath.filename() != "07-translation")
+               throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());
+            // Preserve all prior output. Inference checkpoints are siblings and
+            // are replayed only when their complete request identity matches.
+            auto aArchive=aPath;
+            for(std::size_t u=1;;++u) {
+               aArchive=aPath;
+               aArchive += ".interrupted-"+std::to_string(u);
+               if(!fs::exists(aArchive)) break;
+               }
+            fs::rename(aPath,aArchive);
+            std::cerr << "Resume translation; previous output retained at " << aArchive.string() << '\n';
+            aAction();
+            return;
+            }
          auto const aManifest = videodubb::ReadRecord(aPath / "manifest.json");
          if(aManifest.at("schemaVersion") != 1 || aManifest.at("complete") != true)
             throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());

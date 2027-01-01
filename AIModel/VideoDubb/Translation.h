@@ -223,7 +223,11 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          for(std::size_t u=0;u<vecRequests.size();u+=2) {
             auto Run=[&](std::size_t uIndex,context_ptr& aContext) {
                auto const& [uId,aRequest]=vecRequests[uIndex];
-               try { return std::pair{uId,std::pair{aRequest,Generate(pModel.get(),aContext,aRequest)}}; }
+               try {
+                  InferenceSession aBoundarySession(aSession.aDirectory/"boundary"/std::to_string(uId),aSession.aIdentity);
+                  InferenceScope aBoundaryScope(aBoundarySession);
+                  return std::pair{uId,std::pair{aRequest,Generate(pModel.get(),aContext,aRequest)}};
+                  }
                catch(std::exception const& aError) { return std::pair{uId,std::pair{aRequest,json{{"error",aError.what()}}}}; }
                };
             // Disable the ordered session for speculative requests on both threads.

@@ -100,12 +100,20 @@ inline json Generate(llama_model* theModel, context_ptr& pContext, json const& t
    if(pInferenceSession && !theEmit) {
       aCheckpoint=pInferenceSession->aDirectory/("request-"+std::to_string(pInferenceSession->uRequest++)+".json");
       aKey={{"identity",pInferenceSession->aIdentity},{"request",theRequest},{"prompt",strPrompt}};
-      if(fs::is_regular_file(aCheckpoint)) {
-         auto const aSaved=ReadRecord(aCheckpoint);
-         if(aSaved.at("key")==aKey && aSaved.at("result").at("finish_reason")=="stop") {
-            std::cerr << "Reuse inference " << aCheckpoint.filename().string() << '\n';
-            return aSaved.at("result");
+      auto const aBase=aCheckpoint;
+      for(std::size_t uVariant=0;fs::is_regular_file(aCheckpoint);++uVariant) {
+         try {
+            auto const aSaved=ReadRecord(aCheckpoint);
+            if(aSaved.at("key")==aKey && aSaved.at("result").at("finish_reason")=="stop") {
+               std::cerr << "Reuse inference " << aCheckpoint.filename().string() << '\n';
+               return aSaved.at("result");
+               }
             }
+         catch(json::exception const&) {
+            std::cerr << "Invalid inference checkpoint retained: " << aCheckpoint.string() << '\n';
+            }
+         aCheckpoint=aBase;
+         aCheckpoint += "."+std::to_string(uVariant+1);
          }
       }
    auto const aMemory=llama_get_memory(pContext.get());
@@ -239,6 +247,14 @@ ws ::= [ \t\n\r]*
       }
    auto const flSeconds = Seconds(aGenerationStart);
    if(pInferenceSession) pInferenceSession->vecPrefix=vecTokens;
+   // A token limit or malformed model output can end inside a UTF-8 sequence.
+   // Never publish lossy text as a successful inference.
+   try { static_cast<void>(json(strAnswer).dump()); }
+   catch(json::type_error const&) {
+      std::cerr << "Invalid UTF-8 inference output; response rejected\n";
+      strAnswer.clear();
+      bEog=false;
+      }
    json aResult={{"content", strAnswer}, {"knowledge_context",strKnowledge}, {"finish_reason", bEog ? "stop" : "length"},
       {"metrics", {{"prompt_tokens", vecTokens.size()}, {"generated_tokens", iGenerated},
          {"reused_prompt_tokens",uReuse},{"prompt_seconds", flPromptSeconds}, {"first_token_seconds", flFirstToken},
