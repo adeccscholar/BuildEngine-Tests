@@ -2,6 +2,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <chrono>
 
 namespace {
 std::string Utf8(std::filesystem::path const& aPath) {
@@ -49,8 +50,48 @@ void Execute(std::filesystem::path const& aRoot, std::string_view svCommand,
 }
 }
 
+/** \brief Verify identity, persistence and reference-deduplication invariants.
+\details Uses an isolated temporary catalog and cleans it after all checks.
+\throw std::exception On a failed invariant or filesystem error.
+*/
+void SelfTest() {
+   namespace fs=std::filesystem;
+   auto const aRoot=fs::temp_directory_path()/
+      ("AISpeakerService-selftest-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+   if(!fs::create_directory(aRoot)) throw std::runtime_error("Cannot create isolated self-test directory");
+   try {
+      auto aCatalog=adecc::ai::speaker::Load(aRoot);
+      adecc::ai::speaker::Register(aCatalog,"known","Known Speaker");
+      adecc::ai::speaker::Register(aCatalog,"candidate","");
+      adecc::ai::speaker::Register(aCatalog,"candidate","");
+      if(!adecc::ai::speaker::Observe(aCatalog,"candidate","test-sha","0-3200","embedding-model-v1") ||
+         adecc::ai::speaker::Observe(aCatalog,"candidate","test-sha","0-3200","embedding-model-v1"))
+         throw std::runtime_error("Duplicate observation not rejected");
+      adecc::ai::speaker::Merge(aCatalog,"candidate","known");
+      adecc::ai::speaker::Merge(aCatalog,"candidate","known");
+      adecc::ai::speaker::Qualify(aCatalog,"known","Verified Name");
+      if(aCatalog.at("speakers").size()!=2 || aCatalog.at("observations").size()!=1 ||
+         aCatalog.at("observations").at(0).at("speaker")!="known" ||
+         aCatalog.at("speakers").at(1).at("aliasOf")!="known")
+         throw std::runtime_error("Identity or merge contract violated");
+      adecc::ai::speaker::Save(aRoot,aCatalog);
+      if(adecc::ai::speaker::Load(aRoot)!=aCatalog)
+         throw std::runtime_error("Speaker persistence round-trip failed");
+   }
+   catch(...) {
+      fs::remove_all(aRoot);
+      throw;
+   }
+   fs::remove_all(aRoot);
+}
+
 int wmain(int iArgc, wchar_t* aArgv[]) {
    try {
+      if(iArgc==2 && std::wstring_view(aArgv[1])==L"--self-test") {
+         SelfTest();
+         std::cout << "AISpeakerService self-test PASS\n";
+         return 0;
+      }
       if(iArgc < 3) {
          std::cerr << "Usage: AISpeakerService <catalog-root> list\n"
                    << "       AISpeakerService <catalog-root> register <speaker-id> <name|->\n"
