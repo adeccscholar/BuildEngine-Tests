@@ -3,6 +3,8 @@
 #include <string_view>
 #include <chrono>
 #include <vector>
+#include <ranges>
+#include <algorithm>
 
 /** \brief Exercise deterministic acoustic boundaries and idempotent media preparation.
 \details Creates synthetic PCM and checks repeated analysis, WAV creation,
@@ -45,6 +47,31 @@ void SelfTest() {
       prep::ExportWave(aPCM,aWave);
       if(fs::file_size(aWave)!=44+64000*2)
          throw std::runtime_error("WAV header or sample count mismatch");
+      // A trimmed MP4 may have audio that starts after presentation zero.
+      // Its WAV must retain that leading silence and the exact video endpoint.
+      auto const aDelayedPCM=aRoot/"delayed-pcm";
+      fs::create_directory(aDelayedPCM);
+      fs::copy_file(aPCM/"segment-0.pcm",aDelayedPCM/"segment-0.pcm");
+      prep::Publish(aDelayedPCM/"segment-0.pcm.json",
+         {{"id",0},{"start_sample",8000},{"end_sample",72000},{"sample_count",64000}});
+      prep::Publish(aDelayedPCM/"manifest.json",
+         {{"schemaVersion",1},{"complete",true},{"segment_count",1},
+          {"sample_rate",16000},{"channels",1},{"format","s16le"}});
+      auto const aSynced=aRoot/"sync.wav";
+      prep::ExportWave(aDelayedPCM,aSynced,80000);
+      prep::ExportWave(aDelayedPCM,aSynced,80000);
+      if(fs::file_size(aSynced)!=44+80000*2)
+         throw std::runtime_error("Synchronized WAV length differs from MP4");
+      std::ifstream aSyncedInput(aSynced,std::ios::binary);
+      aSyncedInput.seekg(44,std::ios::beg);
+      std::vector<char> vecSilence(8000*2);
+      aSyncedInput.read(vecSilence.data(),static_cast<std::streamsize>(vecSilence.size()));
+      if(!aSyncedInput || !std::ranges::all_of(vecSilence,[](char ch){return ch==0;}))
+         throw std::runtime_error("Video zero-point silence not preserved");
+      aSyncedInput.seekg(44+72000*2,std::ios::beg);
+      aSyncedInput.read(vecSilence.data(),static_cast<std::streamsize>(vecSilence.size()));
+      if(!aSyncedInput || !std::ranges::all_of(vecSilence,[](char ch){return ch==0;}))
+         throw std::runtime_error("Video end-point silence not preserved");
       auto const aImported=aRoot/"00-source"/"source.wav";
       prep::Import(aWave,aImported);
       prep::Import(aWave,aImported);
