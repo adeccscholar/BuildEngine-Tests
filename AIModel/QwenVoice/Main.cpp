@@ -1,6 +1,7 @@
 #include "VoiceSession.h"
 #include "VoiceProfile.h"
 #include "WaveWriter.h"
+#include <windows.h>
 #include <iostream>
 #include <algorithm>
 #include <bit>
@@ -26,6 +27,19 @@ using namespace adecc::voice;
 
 namespace {
 namespace fs=std::filesystem;
+
+/** \brief Turn a UTF-8 command-line path into a native Windows filesystem path.
+\details Narrow std::filesystem::path constructors use the active code page
+on Windows, and must not be used for UTF-8 argv values.
+\param svPath UTF-8 encoded path.
+\returns Native Windows path converted from UTF-8.
+\throw std::exception On invalid UTF-8.
+*/
+[[nodiscard]] fs::path PathUtf8(std::string_view svPath) {
+   auto const* pBytes=reinterpret_cast<char8_t const*>(svPath.data());
+   return fs::path(std::u8string(pBytes,pBytes+svPath.size()));
+}
+
 
 using adecc::voice::profiles::ResolveModelPair;
 
@@ -235,7 +249,7 @@ void Smoke(fs::path const& aRoot,std::string const& strDevice,
             <<" samples at 24000 Hz: "<<aOutput.string()<<'\n';
 }
 }
-int main(int argc,char** argv) {
+int Run(int argc,char** argv) {
    try {
       if(argc==2 && std::string_view(argv[1])=="--self-test") {
          SelfTest();
@@ -243,17 +257,17 @@ int main(int argc,char** argv) {
          return 0;
       }
       if(argc==3 && std::string_view(argv[1])=="models") {
-         auto const aModels=ResolveModelPair(argv[2]);
+         auto const aModels=ResolveModelPair(PathUtf8(argv[2]));
          std::cout<<"Talker: "<<aModels.aTalker.string()<<'\n'
                   <<"Codec: "<<aModels.aCodec.string()<<'\n';
          return 0;
       }
       if(argc==5 && std::string_view(argv[1])=="smoke") {
-         Smoke(argv[2],argv[3],argv[4],std::nullopt,{});
+         Smoke(PathUtf8(argv[2]),argv[3],PathUtf8(argv[4]),std::nullopt,{});
          return 0;
       }
       if(argc==7 && std::string_view(argv[1])=="clone-test") {
-         Smoke(argv[2],argv[3],argv[5],fs::path(argv[4]),argv[6]);
+         Smoke(PathUtf8(argv[2]),argv[3],PathUtf8(argv[5]),argv[6]);
          return 0;
       }
       if(argc==9 && std::string_view(argv[1])=="clone-excerpt") {
@@ -264,7 +278,7 @@ int main(int argc,char** argv) {
                throw std::runtime_error("Invalid excerpt time");
             return iValue;
          };
-         Smoke(argv[2],argv[3],argv[7],fs::path(argv[4]),argv[8],
+         Smoke(PathUtf8(argv[2]),argv[3],PathUtf8(argv[7]),PathUtf8(argv[4]),argv[8],
             ParseSeconds(argv[5]),ParseSeconds(argv[6]));
          return 0;
       }
@@ -276,16 +290,16 @@ int main(int argc,char** argv) {
                throw std::runtime_error("Invalid excerpt time");
             return iValue;
          };
-         auto const aModels=ResolveModelPair(argv[2]);
-         auto const strSpeaker=profiles::ConfirmedSpeaker(argv[4],argv[5]);
+         auto const aModels=ResolveModelPair(PathUtf8(argv[2]));
+         auto const strSpeaker=profiles::ConfirmedSpeaker(PathUtf8(argv[4]),argv[5]);
          auto const iStart=ParseSeconds(argv[7]),iSeconds=ParseSeconds(argv[8]);
          if(iSeconds<1 || iSeconds>120) throw std::runtime_error("Reference duration must be 1..120 seconds");
-         auto const aWAV=fs::path(argv[6]);
+         auto const aWAV=PathUtf8(argv[6]);
          auto const strSourceHash=videodubb::preparation::Fingerprint(aWAV);
          auto const strTalkerHash=videodubb::preparation::Fingerprint(aModels.aTalker);
          auto const strCodecHash=videodubb::preparation::Fingerprint(aModels.aCodec);
          // Repeat enrollment never runs inference or replaces its profile.
-         auto const aStored=profiles::Path(argv[4],strSpeaker);
+         auto const aStored=profiles::Path(PathUtf8(argv[4]),strSpeaker);
          if(fs::is_regular_file(aStored)) {
             auto aExisting=videodubb::preparation::Load(aStored);
             if(aExisting.at("reference_wav_sha256").get<std::string>()==strSourceHash &&
@@ -303,7 +317,7 @@ int main(int argc,char** argv) {
          auto const vecAudio=ReadReference(aWAV,iStart,iSeconds);
          VoiceSession aSession(aModels.aTalker.string(),aModels.aCodec.string(),argv[3]);
          auto const aReference=aSession.Extract(vecAudio);
-         profiles::Enroll(argv[4],strSpeaker,aReference,strSourceHash,
+         profiles::Enroll(PathUtf8(argv[4]),strSpeaker,aReference,strSourceHash,
             iStart,iSeconds,argv[9],strTalkerHash,strCodecHash);
          std::cout<<"Enrolled speaker voice: "<<strSpeaker
                   <<" | embedding "<<aReference.vecEmbedding.size()
@@ -311,16 +325,16 @@ int main(int argc,char** argv) {
          return 0;
       }
       if(argc==8 && std::string_view(argv[1])=="speak-profile") {
-         auto const aModels=ResolveModelPair(argv[2]);
+         auto const aModels=ResolveModelPair(PathUtf8(argv[2]));
          auto const strTalkerHash=videodubb::preparation::Fingerprint(aModels.aTalker);
          auto const strCodecHash=videodubb::preparation::Fingerprint(aModels.aCodec);
          std::string strReferenceText;
-         auto const aReference=profiles::Load(argv[4],argv[5],
+         auto const aReference=profiles::Load(PathUtf8(argv[4]),argv[5],
             strTalkerHash,strCodecHash,strReferenceText);
          VoiceSession aSession(aModels.aTalker.string(),aModels.aCodec.string(),argv[3]);
          auto const vecAudio=aSession.Synthesize(argv[7],"English","","",
             &aReference,strReferenceText);
-         WriteWave(argv[6],vecAudio);
+         WriteWave(PathUtf8(argv[6]),vecAudio);
          std::cout<<"PASS: speaker profile synthesis: "<<argv[6]<<'\n';
          return 0;
       }
@@ -345,7 +359,7 @@ int main(int argc,char** argv) {
             !std::getline(std::cin,strInstruction)||!std::getline(std::cin,strText)) throw std::runtime_error("Incomplete request");
          try {
             auto vec=aSession.Synthesize(strText,strLanguage,strSpeaker,strInstruction);
-            WriteWave(strPath,vec);
+            WriteWave(PathUtf8(strPath),vec);
             std::cout<<"PASS: "<<vec.size()<<" samples\n";
             }
          catch(std::exception const& aError) { std::cerr<<"Request failed: "<<aError.what()<<'\n'; }
@@ -354,3 +368,42 @@ int main(int argc,char** argv) {
       }
    catch(std::exception const& aError) { std::cerr<<aError.what()<<'\n'; return 1; }
    }
+
+
+/** \brief Receive native UTF-16 Windows arguments and preserve Unicode.
+\details All application text, including German reference transcripts and
+English synthesis text, is encoded as UTF-8 before JSON or Qwen processing.
+\param iArgc Number of Windows command-line arguments.
+\param aArgv UTF-16 Windows arguments.
+\returns Process exit status.
+\throw None: conversion and application errors are reported.
+*/
+int wmain(int iArgc,wchar_t* aArgv[]) {
+   try {
+      std::vector<std::string> vecUtf8;
+      vecUtf8.reserve(static_cast<std::size_t>(iArgc));
+      std::vector<char*> vecArgs;
+      vecArgs.reserve(static_cast<std::size_t>(iArgc));
+      for(int i=0;i<iArgc;++i) {
+         auto const iUnits=static_cast<int>(std::wcslen(aArgv[i]));
+         if(iUnits==0) {
+            vecUtf8.emplace_back();
+            continue;
+         }
+         int const iBytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,
+            aArgv[i],iUnits,nullptr,0,nullptr,nullptr);
+         if(iBytes<=0) throw std::runtime_error("Invalid UTF-16 command-line argument");
+         std::string strUtf8(static_cast<std::size_t>(iBytes),'\0');
+         if(WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,
+            aArgv[i],iUnits,strUtf8.data(),iBytes,nullptr,nullptr)!=iBytes)
+            throw std::runtime_error("Cannot encode command-line argument as UTF-8");
+         vecUtf8.push_back(std::move(strUtf8));
+      }
+      for(auto& strArg:vecUtf8) vecArgs.push_back(strArg.data());
+      return Run(iArgc,vecArgs.data());
+   }
+   catch(std::exception const& aError) {
+      std::cerr<<aError.what()<<'\n';
+      return 1;
+   }
+}
