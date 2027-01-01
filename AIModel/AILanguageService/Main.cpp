@@ -74,6 +74,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
       throw std::runtime_error("Invalid messages");
    auto const strKnowledge=adecc::knowledge::KnowledgeContext(aMessages);
    std::vector<std::string> vecRoles, vecTexts;
+   bool bSystem=false;
    for(auto const& a : aMessages) {
       auto strRole = a.at("role").get<std::string>();
       auto strText = a.at("content").get<std::string>();
@@ -81,10 +82,15 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
          throw std::runtime_error("Invalid role");
       if(strText.find('\0') != std::string::npos)
          throw std::runtime_error("Embedded NUL");
-      if(strRole=="system") strText+=strKnowledge;
+      if(strRole=="system" && !bSystem) { strText+=strKnowledge; bSystem=true; }
       vecRoles.push_back(std::move(strRole));
       vecTexts.push_back(std::move(strText));
       }
+   if(!bSystem && !strKnowledge.empty()) {
+      vecRoles.insert(vecRoles.begin(),"system");
+      vecTexts.insert(vecTexts.begin(),strKnowledge);
+      }
+   std::cerr << "Knowledge context bytes: " << strKnowledge.size() << '\n';
    std::vector<llama_chat_message> vecMessages;
    for(std::size_t u = 0; u < vecRoles.size(); ++u)
       vecMessages.push_back({vecRoles[u].c_str(), vecTexts[u].c_str()});
@@ -182,7 +188,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
       }
    auto const flSeconds = Seconds(aGenerationStart);
 
-   return {{"content", strAnswer}, {"finish_reason", bEog ? "stop" : "length"},
+   return {{"content", strAnswer}, {"knowledge_context",strKnowledge}, {"finish_reason", bEog ? "stop" : "length"},
       {"metrics", {{"prompt_tokens", vecTokens.size()}, {"generated_tokens", iGenerated},
          {"prompt_seconds", flPromptSeconds}, {"first_token_seconds", flFirstToken},
          {"generation_seconds", flSeconds}, {"tokens_per_second", flSeconds > 0 ? iGenerated / flSeconds : 0.0},
