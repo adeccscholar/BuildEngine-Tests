@@ -1,5 +1,6 @@
 #include "../AIConfiguration.h"
 #include "NativeTransfer.h"
+#include "GGUFInspector.h"
 
 #include <pugixml.hpp>
 
@@ -256,13 +257,17 @@ int _tmain(int argc, _TCHAR* argv[]) {
    try {
       if(argc < 2) {
          std::cout << "AIModelComposer list [AIModels.xml]\n"
-                      "AIModelComposer install|verify <model-id> [AIModels.xml]\n";
+                      "AIModelComposer install|verify|inspect <model-id> [AIModels.xml]\n";
          return 1;
          }
       std::wstring_view const svCommand { argv[1] };
       bool const bList = svCommand == L"list";
+      if(svCommand == L"inspect-file" && argc == 3) {
+         std::cout << InspectGGUF(fs::path(argv[2])).dump(2) << '\n';
+         return 0;
+         }
       if((bList && argc > 3) || (!bList && (argc < 3 || argc > 4
-         || (svCommand != L"install" && svCommand != L"verify"))))
+         || (svCommand != L"install" && svCommand != L"verify" && svCommand != L"inspect"))))
          throw std::runtime_error { "invalid command or argument count" };
       int const iConfig = bList ? 2 : 3;
       auto const theConfig = AIConfiguration::Load(
@@ -288,6 +293,22 @@ int _tmain(int argc, _TCHAR* argv[]) {
       if(svCommand == L"install") Install(theRoot, theCache, *itModel);
       if(!Verify(ModelPath(theRoot, *itModel), *itModel))
          throw std::runtime_error { "model integrity check failed" };
+      if(svCommand == L"inspect") {
+         nlohmann::json aReport={{"model",itModel->strId},{"revision",itModel->strRevision},
+            {"integrity","PASS"},{"artifacts",nlohmann::json::array()}};
+         for(auto const& a:itModel->vecArtifacts) {
+            auto const aPath=ModelPath(theRoot,*itModel)/a.strPath;
+            if(aPath.extension()==".gguf") {
+               auto aInfo=InspectGGUF(aPath);
+               aInfo["artifact"]=a.strPath;
+               aInfo["sha256"]=a.strSha256;
+               aReport["artifacts"].push_back(std::move(aInfo));
+               }
+            }
+         if(aReport.at("artifacts").empty()) throw std::runtime_error("No GGUF artifact");
+         std::cout << aReport.dump(2) << '\n';
+         return 0;
+         }
       std::cout << "Integrity: PASS | runtime: " << itModel->strRuntime << '\n';
       return 0;
       }
