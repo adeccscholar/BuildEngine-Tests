@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -151,6 +152,53 @@ The next integrated video stage will use FFmpeg's managed resampler.
    return vec24k;
 }
 
+/** \brief Validate native reference excerpt reading and resampling.
+\details Uses an isolated synthetic 16 kHz WAV, no downloaded model.
+\throw std::exception On invalid audio duration or I/O.
+*/
+void SelfTest() {
+   auto const aDirectory=fs::temp_directory_path()/
+      ("AIVoiceService-test-"+std::to_string(
+         std::chrono::steady_clock::now().time_since_epoch().count()));
+   if(!fs::create_directory(aDirectory))
+      throw std::runtime_error("Cannot create isolated voice self-test directory");
+   try {
+      auto const aPath=aDirectory/"sample.wav";
+      std::ofstream aFile(aPath,std::ios::binary);
+      auto Write=[&](auto aValue){
+         aFile.write(reinterpret_cast<char const*>(&aValue),sizeof(aValue));
+      };
+      constexpr std::uint32_t uSamples=16000*5;
+      aFile.write("RIFF",4); Write(std::uint32_t{36+uSamples*2});
+      aFile.write("WAVEfmt ",8); Write(std::uint32_t{16});
+      Write(std::uint16_t{1}); Write(std::uint16_t{1});
+      Write(std::uint32_t{16000}); Write(std::uint32_t{32000});
+      Write(std::uint16_t{2}); Write(std::uint16_t{16});
+      aFile.write("data",4); Write(std::uint32_t{uSamples*2});
+      for(std::uint32_t u=0;u<uSamples;++u) {
+         // Silence for one second, alternating waveform afterwards.
+         auto const iSample=static_cast<std::int16_t>(
+            u<16000?0:(u%2?10000:-10000));
+         Write(iSample);
+      }
+      aFile.close();
+      if(!aFile) throw std::runtime_error("Reference WAV self-test write failed");
+      auto const vecAudio=ReadReference(aPath,2,2);
+      if(vecAudio.size()<47900 || vecAudio.size()>48100 ||
+         std::ranges::all_of(vecAudio,[](float fl){return fl==0.0f;}))
+         throw std::runtime_error("Reference excerpt resampling contract failed");
+      auto const aOutput=aDirectory/"out.wav";
+      WriteWave(aOutput,vecAudio);
+      if(fs::file_size(aOutput)!=44+vecAudio.size()*2)
+         throw std::runtime_error("Synthesized preview WAV contract failed");
+   }
+   catch(...) {
+      fs::remove_all(aDirectory);
+      throw;
+   }
+   fs::remove_all(aDirectory);
+}
+
 /** \brief Run a model qualification or reference-voice qualification smoke.
 \details No model status is changed by a local smoke. The produced WAV
 must be reviewed before runtime eligibility is altered.
@@ -189,6 +237,11 @@ void Smoke(fs::path const& aRoot,std::string const& strDevice,
 }
 int main(int argc,char** argv) {
    try {
+      if(argc==2 && std::string_view(argv[1])=="--self-test") {
+         SelfTest();
+         std::cout<<"AIVoiceService native reference self-test PASS\n";
+         return 0;
+      }
       if(argc==3 && std::string_view(argv[1])=="models") {
          auto const aModels=ResolveModelPair(argv[2]);
          std::cout<<"Talker: "<<aModels.aTalker.string()<<'\n'
@@ -272,7 +325,8 @@ int main(int argc,char** argv) {
          return 0;
       }
       if(argc!=4) {
-         std::cerr<<"Usage: AIVoiceService models <AIModelsRoot>\n"
+         std::cerr<<"Usage: AIVoiceService --self-test\n"
+                  <<"       AIVoiceService models <AIModelsRoot>\n"
                   <<"       AIVoiceService smoke <AIModelsRoot> <device> <output.wav>\n"
                   <<"       AIVoiceService clone-test <AIModelsRoot> <device> <16k-or-24k-reference.wav> <output.wav> <reference-transcript>\n"
                   <<"       AIVoiceService clone-excerpt <AIModelsRoot> <device> <trimmed.wav> <start-seconds> <duration-seconds> <output.wav> <exact-reference-transcript>\n"
