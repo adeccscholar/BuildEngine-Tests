@@ -33,7 +33,7 @@ inline json Generate(llama_model* theModel, context_ptr& pContext, json const& t
    auto const& aMessages = theRequest.at("messages");
    if(!aMessages.is_array() || aMessages.empty() || aMessages.size() > 64)
       throw std::runtime_error("Invalid messages");
-   auto const strKnowledge=adecc::knowledge::KnowledgeContext(aMessages);
+   auto const strKnowledge=theRequest.value("use_knowledge",true)?adecc::knowledge::KnowledgeContext(aMessages):std::string{};
    std::vector<std::string> vecRoles, vecTexts;
    bool bSystem=false;
    for(auto const& a : aMessages) {
@@ -150,7 +150,8 @@ ws ::= [ \t\n\r]*
       if(theEmit) theEmit(strAnswer);
        // A complete grammar-constrained JSON value is a terminal response.
        if(!strFormat.empty() && !strAnswer.empty()) {
-          auto const ch = strAnswer.back();
+          auto const uLast = strAnswer.find_last_not_of(" \t\r\n");
+          auto const ch = uLast==std::string::npos ? '\0' : strAnswer[uLast];
           if(ch == '"' || ch == ']' || ch == '}' || ch == 'e') {
              auto const aValue = json::parse(strAnswer,nullptr,false);
              if(!aValue.is_discarded() &&

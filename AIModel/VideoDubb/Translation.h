@@ -173,11 +173,11 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    std::string strPrevious, strPreviousSource;
    auto aHeartbeat = clock_ty::now();
    auto const aTranslationStart = aHeartbeat;
-   auto Ask = [&](std::string const& strInstruction, json const& aData, std::string const& strFormat="string") {
+   auto Ask = [&](std::string const& strInstruction, json const& aData, std::string const& strFormat="string", int iMaxTokens=2048, bool bKnowledge=true) {
       return Generate(pModel.get(),pContext,{{"messages",json::array({
          {{"role","system"},{"content","/no_think\n"+strInstruction}},
          {{"role","user"},{"content",aData.dump()}}
-         })},{"max_tokens",2048},{"temperature",0.0},{"json_format",strFormat}});
+         })},{"max_tokens",iMaxTokens},{"temperature",0.0},{"json_format",strFormat},{"use_knowledge",bKnowledge}});
       };
 
    // Review all German boundaries before translating any segment.
@@ -224,10 +224,21 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
                }
             }
          }
+      if(iOverlap<=0 || (aAudit.is_object() && aAudit.value("applied",false))) {
+         if(aAudit.is_null()) aAudit=json::object();
+         aAudit["llm_skipped"]=true;
+         aAudit["reason"]=iOverlap<=0?"no temporal overlap":"native duplicate removed";
+         if(Seconds(aHeartbeat)>=10 || u+1==uCount) {
+            std::cerr << "German boundaries " << u << "/" << uCount-1 << "; trimmed " << uBoundaryTrimmed << '\n';
+            aHeartbeat=clock_ty::now();
+            }
+         continue;
+         }
       auto const aNativeAudit = aAudit;
       try {
          aAudit = Ask("Inspect the German transition between left and right. Identify unintended repeated speech, incomplete sentence transitions or suspected missing words. Return ONLY JSON object with keys duplicate_prefix (exact verbatim prefix of right, or empty string), issue (none, repetition, incomplete_sentence, suspected_missing), explanation (string). Never invent words. A sentence continuing naturally is not missing speech. Do not remove intentional repetitions.",
-            {{"left",vecGerman[u-1]},{"right",vecGerman[u]},{"overlap_samples",iOverlap}},"boundary");
+            {{"left",vecGerman[u-1]},{"right",vecGerman[u]},{"overlap_samples",iOverlap}},"boundary",256,false);
+         std::cerr << "Boundary inference " << u << ": " << aAudit.at("metrics").dump() << '\n';
          if(aAudit.at("finish_reason") != "stop") throw std::runtime_error("Incomplete boundary review");
          auto const aProposal = ParseCorrection(aAudit.at("content").get<std::string>());
          auto const strPrefix = aProposal.at("duplicate_prefix").get<std::string>();
@@ -645,6 +656,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",13},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",14},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
