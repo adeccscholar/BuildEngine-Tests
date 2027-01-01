@@ -442,7 +442,7 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
       for(auto const& aSegment:aEvidence) {
          auto const aPCMFile=aPCM/aSegment.at("file").get<std::string>();
          if(!fs::is_regular_file(aPCMFile) ||
-            prep::Fingerprint(aPCMFile)!=aSegment.at("sha256"))
+            prep::Fingerprint(aPCMFile)!=aSegment.at("sha256").get<std::string>())
             throw std::runtime_error("Trimmed speaker PCM evidence differs");
       }
       std::cerr << "Reuse synchronized trimmed media, PCM, WAV and speaker analysis\n";
