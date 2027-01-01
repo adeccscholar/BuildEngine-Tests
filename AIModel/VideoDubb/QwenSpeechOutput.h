@@ -3,6 +3,8 @@
 #include "Prosody.h"
 #include <algorithm>
 #include <cmath>
+#include <ranges>
+#include <iostream>
 #include "../QwenVoice/VoiceProfile.h"
 #include "../QwenVoice/WaveWriter.h"
 #include <filesystem>
@@ -85,6 +87,14 @@ inline void SpeakQwen(fs::path const& aInput,fs::path const& aOutput,
       strTalkerSha,strCodecSha,strReferenceText);
    if(!fs::create_directory(aOutput))
       throw std::runtime_error("Qwen synthesis output already exists");
+   // Checkpoints live outside the stage directory, which the pipeline archives
+   // on interruption. Exact input and output fingerprints govern reuse.
+   auto const aCache=aOutput.parent_path()/"voice-checkpoints";
+   fs::create_directories(aCache);
+   json const aContract={{"revision",1},{"profile",prep::Fingerprint(aProfile)},
+      {"talker",strTalkerSha},{"codec",strCodecSha},{"device",strDevice},
+      {"abi",std::string(qt_version())},{"mode","embedding-relative-dynamics-v1"},
+      {"prosody",prep::Fingerprint(aProsody/"manifest.json")}};
    std::ofstream aGerman(aOutput/"transcript-de.txt");
    std::ofstream aEnglish(aOutput/"transcript-en.txt");
    if(!aGerman || !aEnglish) throw std::runtime_error("Cannot open voice manuscripts");
@@ -118,6 +128,28 @@ inline void SpeakQwen(fs::path const& aInput,fs::path const& aOutput,
          {"end_sample",aRecord.at("end_sample")},{"status",strStatus},
          {"speaker_id",strSpeakerId}};
       if(strStatus=="review" && !strEnglish.empty()) {
+         auto const aKey=json{{"contract",aContract},{"translation",prep::Fingerprint(aInput/(strName+".json"))}};
+         auto const aCachedRecord=aCache/(strName+".json");
+         auto const aCachedWave=aCache/(strName+".wav");
+         auto const aWave=aOutput/(strName+".wav");
+         bool bReuse=false;
+         if(fs::is_regular_file(aCachedRecord) && fs::is_regular_file(aCachedWave)) {
+            try {
+               auto const aCached=ReadRecord(aCachedRecord);
+               if(aCached.at("key")==aKey &&
+                  aCached.at("wav_sha256")==prep::Fingerprint(aCachedWave) &&
+                  fs::file_size(aCachedWave)>44) {
+                  fs::copy_file(aCachedWave,aWave);
+                  aResult["dynamics"]=aCached.at("dynamics");
+                  bReuse=true;
+                  }
+               }
+            catch(std::exception const&) {
+               if(fs::exists(aWave)) fs::remove(aWave);
+               }
+            }
+         std::cerr<<"Qwen synthesis "<<u+1<<"/"<<uCount<<(bReuse?" reuse":" generate")<<'\n';
+         if(!bReuse) {
          auto vecAudio=aSession.Synthesize(strEnglish,"English","","",
             &aReference);
          std::vector<double> vecEnergy;
@@ -129,8 +161,16 @@ inline void SpeakQwen(fs::path const& aInput,fs::path const& aOutput,
             vecEnergy.push_back(aIt->second);
          aResult["dynamics"]=ApplyVoiceDynamics(vecAudio,vecEnergy);
          auto const strWave=strName+".wav";
+         if(vecAudio.empty() || !std::ranges::all_of(vecAudio,[](float fl){return std::isfinite(fl);}) ||
+            std::ranges::none_of(vecAudio,[](float fl){return std::abs(fl)>0.001f;}))
+            throw std::runtime_error("Invalid or silent Qwen output: "+strName);
          adecc::voice::WriteWave(aOutput/strWave,vecAudio);
-         aResult["file"]=strWave;
+         if(fs::exists(aCachedRecord)) fs::remove(aCachedRecord);
+         fs::copy_file(aWave,aCachedWave,fs::copy_options::overwrite_existing);
+         Publish(aCachedRecord,{{"key",aKey},{"wav_sha256",prep::Fingerprint(aCachedWave)},
+            {"dynamics",aResult.at("dynamics")}});
+         }
+         aResult["file"]=strName+".wav";
          ++uSpoken;
       }
       else if(strStatus!="empty") ++uBlocked;
