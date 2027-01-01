@@ -1,4 +1,5 @@
 #pragma once
+#include <future>
 #include "Correction.h"
 #include <sstream>
 #include <set>
@@ -192,6 +193,52 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    std::size_t uBoundaryTrimmed = 0;
    for(std::size_t u = 0; u < uCount; ++u)
       vecGerman[u] = SegmentText(ReadRecord(aInput / ("segment-"+std::to_string(u)+".json")));
+   auto BoundaryRequest = [](std::string const& strLeft,std::string const& strRight,int64_t iOverlap) {
+      return json{{"messages",json::array({
+         {{"role","system"},{"content",std::string("/no_think\n")+"Inspect the German transition between left and right. Identify unintended repeated speech, incomplete sentence transitions or suspected missing words. Return ONLY JSON object with keys duplicate_prefix (exact verbatim prefix of right, or empty string), issue (none, repetition, incomplete_sentence, suspected_missing), explanation (always empty string). Never invent words. A sentence continuing naturally is not missing speech. Do not remove intentional repetitions."}},
+         {{"role","user"},{"content",json{{"left",strLeft},{"right",strRight},{"overlap_samples",iOverlap}}.dump()}}
+         })},{"max_tokens",128},{"temperature",0.0},{"json_format","boundary"},{"use_knowledge",false}};
+      };
+   // Independent speculative reviews share model weights, not mutable contexts.
+   // Ordered application below verifies the exact request before using a result.
+   std::map<std::size_t,std::pair<json,json>> mpPrefetched;
+   if(strDevice!="cpu") {
+      auto aWorkerParams=aContextParams;
+      aWorkerParams.n_threads=4;
+      aWorkerParams.n_threads_batch=6;
+      context_ptr pWorker(llama_init_from_model(pModel.get(),aWorkerParams),llama_free);
+      if(pWorker) {
+         std::vector<std::pair<std::size_t,json>> vecRequests;
+         for(std::size_t u=1;u<uCount;++u) {
+            if(QualityWords(vecGerman[u-1]).empty() || QualityWords(vecGerman[u]).empty()) continue;
+            auto const aLeft=ReadRecord(aInput/("segment-"+std::to_string(u-1)+".json"));
+            auto const aRight=ReadRecord(aInput/("segment-"+std::to_string(u)+".json"));
+            auto const& aL=aLeft.at("segment").at("spans");
+            auto const& aR=aRight.at("segment").at("spans");
+            if(aL.empty() || aR.empty()) continue;
+            auto const iOverlap=aL.back().at("end_sample").get<int64_t>()-aR.front().at("start_sample").get<int64_t>();
+            if(iOverlap>0) vecRequests.emplace_back(u,BoundaryRequest(vecGerman[u-1],vecGerman[u],iOverlap));
+            }
+         std::cerr << "Parallel boundary inference: 2 contexts, " << vecRequests.size() << " candidates\n";
+         for(std::size_t u=0;u<vecRequests.size();u+=2) {
+            auto Run=[&](std::size_t uIndex,context_ptr& aContext) {
+               auto const& [uId,aRequest]=vecRequests[uIndex];
+               try { return std::pair{uId,std::pair{aRequest,Generate(pModel.get(),aContext,aRequest)}}; }
+               catch(std::exception const& aError) { return std::pair{uId,std::pair{aRequest,json{{"error",aError.what()}}}}; }
+               };
+            // Disable the ordered session for speculative requests on both threads.
+            auto aFuture=std::async(std::launch::async,[&]{return Run(u,pWorker);});
+            if(u+1<vecRequests.size()) {
+               auto aOther=std::async(std::launch::async,[&]{return Run(u+1,pContext);});
+               mpPrefetched.insert(aOther.get());
+               }
+            mpPrefetched.insert(aFuture.get());
+            std::cerr << "Parallel boundary candidates " << mpPrefetched.size() << "/" << vecRequests.size() << '\n';
+            }
+         aSession.vecPrefix.clear();
+         llama_memory_clear(llama_get_memory(pContext.get()),true);
+         }
+      }
    for(std::size_t u = 1; u < uCount; ++u) {
       if(QualityWords(vecGerman[u-1]).empty() || QualityWords(vecGerman[u]).empty()) continue;
       auto const aLeft = ReadRecord(aInput / ("segment-"+std::to_string(u-1)+".json"));
@@ -240,8 +287,11 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          }
       auto const aNativeAudit = aAudit;
       try {
-         aAudit = Ask("Inspect the German transition between left and right. Identify unintended repeated speech, incomplete sentence transitions or suspected missing words. Return ONLY JSON object with keys duplicate_prefix (exact verbatim prefix of right, or empty string), issue (none, repetition, incomplete_sentence, suspected_missing), explanation (always empty string). Never invent words. A sentence continuing naturally is not missing speech. Do not remove intentional repetitions.",
-            {{"left",vecGerman[u-1]},{"right",vecGerman[u]},{"overlap_samples",iOverlap}},"boundary",128,false);
+         auto const aRequest=BoundaryRequest(vecGerman[u-1],vecGerman[u],iOverlap);
+         auto const aFound=mpPrefetched.find(u);
+         if(aFound!=mpPrefetched.end() && aFound->second.first==aRequest && aFound->second.second.contains("finish_reason") &&
+            aFound->second.second.at("finish_reason")=="stop") aAudit=aFound->second.second;
+         else aAudit=Generate(pModel.get(),pContext,aRequest);
          std::cerr << "Boundary inference " << u << ": " << aAudit.at("metrics").dump() << '\n';
          if(aAudit.at("finish_reason") != "stop") throw std::runtime_error("Incomplete boundary review");
          auto const aProposal = ParseCorrection(aAudit.at("content").get<std::string>());
@@ -660,6 +710,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",16},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",17},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }

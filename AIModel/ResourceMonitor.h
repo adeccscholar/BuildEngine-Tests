@@ -14,6 +14,7 @@
 #include <psapi.h>
 #include <cstdint>
 #include <algorithm>
+#include <mutex>
 
 namespace adecc::ai {
 /** \brief Optional NVIDIA driver telemetry and cooperative thermal governor.
@@ -119,6 +120,8 @@ public:
       if(bHeader) aLog << "unix_ms,cpu_percent,process_cpu_percent,cpu_mean_mhz,cpu_min_mhz,cpu_mean_limit_mhz,ram_total,ram_available,process_working_set,process_private,commit_total,commit_limit,gpu_index,gpu_temp_c,gpu_power_mw,gpu_clock_mhz,gpu_used_bytes,gpu_total_bytes,gpu_percent,gpu_paused,cpu_cooldown\n";
       }
    void Checkpoint() {
+      static std::mutex aMutex;
+      std::lock_guard aLock(aMutex);
       using namespace std::chrono;
       do {
          auto const aNow = steady_clock::now();
