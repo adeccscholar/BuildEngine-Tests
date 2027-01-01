@@ -2,21 +2,34 @@
 
 **Scope:** C++23, BCC64X, Win64x, dynamic DLLs, Ninja, original managed FFmpeg and nlohmann-json packages. No Python, external FFmpeg processes or internal BuildEngine DLLs. Code is in `VideoDubb/MediaPreparation.h`, `VideoDubb/MediaTrim.h`, `AISpeakerAnalysis` and `AISpeakerService`. Existing production stages `01-pcm` through `12-subtitles` are retained.
 
-## Independent media preparation
+## Canonical trimmed media preparation
+
+All downstream audio, transcription, speaker-analysis and synthesized-video stages use the **same trimmed MP4** as their media source. The original source is read-only and is used only to compute initial acoustic trim boundaries. The temporary source PCM directory is removed after successful preparation. No full-length source WAV or other original-length audio is published as an ordinary processing artifact.
 
 ```text
 VideoDubb prepare "D:\recordings\lecture.mp4" "D:\work\lecture-preparation"
-VideoDubb import "D:\recordings\lecture.mp4" "D:\work\source.mp4"
-VideoDubb extract "D:\recordings\lecture.mp4" "D:\work\pcm" 1 30
-VideoDubb wav "D:\work\pcm" "D:\work\voice-analysis.wav"
-VideoDubb trim-plan "D:\work\pcm" "D:\work\trim-plan.json"
-VideoDubb trim "D:\recordings\lecture.mp4" "D:\work\trim-plan.json" "D:\work\trimmed.mp4"
-VideoDubb analyze-speakers "D:\work\pcm" "D:\work\acoustic-analysis.json"
+VideoDubb run "D:\recordings\lecture.mp4" "D:\work\dubbing"
+VideoDubb analyze-speakers "D:\work\lecture-preparation\03-pcm" "D:\work\analysis.json"
 ```
 
-The `prepare` operation imports media into `00-source`, creates or reuses `01-pcm`, exports `02-audio.wav`, creates `03-trim-plan.json` and `05-acoustic-analysis.json`, then attempts `04-trimmed.mp4`. Its working directory is separate from the existing `VideoDubb run` pipeline workspace: it does not pretend that the current dubbing stages automatically consume the imported or trimmed video. For qualification, run the two commands against separate work directories, or explicitly feed the trimmed media into a new `VideoDubb run` workspace.
+Standalone `prepare` writes:
 
-The source is copied byte-for-byte, never modified. The complete SHA-256 fingerprint is saved and checked on re-entry. PCM extraction is content-addressed by original media SHA-256, audio stream index and segment duration; an invalid stage is renamed to `.interrupted-N` before rebuilding. Exported WAV is signed 16-bit mono 16 kHz PCM and represents temporal discontinuities with zero samples rather than concatenating gaps. The WAV and import manifests validate output SHA-256. All outputs are written through `.partial` temporary files and then published by rename. Existing mismatched complete outputs are *not* overwritten; incomplete files are preserved as interrupted evidence.
+| Artifact | Purpose |
+| --- | --- |
+| `01-trim-plan.json` | Original-source boundary evidence used only for the cut |
+| `02-trimmed.mp4` | Authoritative cut media, keyframe aligned |
+| `03-pcm/` | PCM decoded **from the trimmed MP4** |
+| `04-audio.wav` | Mono 16-kHz signed PCM WAV on the trimmed MP4's presentation timeline |
+| `05-acoustic-analysis.json` | Acoustic intervals using the trimmed PCM sample coordinates |
+| `manifest.json` | Revision 2, trim provenance and synchronized duration/identity |
+
+The initial `00-trim-input/` PCM is transient; it is deleted after successful preparation and reconstructed only for an interrupted retry. The pipeline does not copy the original into a separate source directory.
+
+On both `prepare` and `run`, the trim operation is performed first. The complete dubbing pipeline uses `00-preparation/02-trimmed.mp4` as both its extraction source and the video passed to the final Mux operation. An existing version-1 pipeline workspace is refused due to the new `media_preparation_revision=2` contract rather than silently mixing untrimmed and trimmed segment coordinates. Use a fresh workspace for a first trimmed run.
+
+All PCM gaps are represented by zero samples in the WAV. The WAV begins at video presentation sample zero, discards decoded negative presentation samples, and is padded or bounded to the real trimmed MP4 container duration. The strict byte length is `44 + 2 * video_samples_at_16_kHz`; SHA-256 fingerprints of MP4 and WAV are persisted and checked. Idempotent reruns reuse matching completed artifacts without rewriting them. Native BCC64X runtime and real media A/V synchronization tests are not yet qualified.
+
+Standalone commands `import`, `extract`, `wav` and `trim-plan` remain available for controlled diagnostic use. Production `prepare` and `run` publish only trimmed media variants.
 
 ## Five-second leading/trailing inactivity
 
@@ -44,6 +57,6 @@ AISpeakerService --self-test
 
 `AISpeakerService` CTest checks stable registration, idempotent observations, alias merge and JSON persistence. `AISpeakerAnalysis` CTest synthesizes PCM in C++, checks acoustic intervals, repeated analysis, repeated WAV export, media copying and repeated trim-plan generation. No scripts or external model downloads are involved.
 
-Both CMake projects use the shared `AIModel/Release` or `AIModel/Debug` install directory. Native BCC64X Release/Debug compilation, running CTest, real-media trimming, diarization model qualification, acoustic embedding matching, quality-controlled incremental learning, video-only inactivity classification and AIVoiceService dialog-driven voice synthesis remain **not verified or not implemented** as applicable.
+The standalone programs use the shared `AIModel/Release` or `AIModel/Debug` install directory. Native BCC64X Release/Debug compilation, running CTest, real-media trimming, diarization model qualification, acoustic embedding matching, quality-controlled incremental learning, video-only inactivity classification and AIVoiceService dialog-driven voice synthesis remain **not verified or not implemented** as applicable.
 
 **Regression rule:** Do not change the existing completed dubbing stages or retranslate/synthesize merely because a speaker's display name changes. When the actual speaker ID changes, invalidate only dependent voice synthesis and muxing artifacts in the next integration phase.
