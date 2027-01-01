@@ -13,3 +13,8 @@ set_target_properties(AISpeakerAnalysis PROPERTIES CXX_STANDARD 23 CXX_STANDARD_
 target_compile_options(AISpeakerAnalysis PRIVATE -tU)
 target_link_options(AISpeakerAnalysis PRIVATE -tU)
 adecc_test_install(AISpeakerAnalysis RUNTIME_CLOSURE PACKAGE_ROOTS "${FFMPEG_PACKAGE}" ${_deps} "${JSON_PACKAGE}" TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
+
+include(CTest)
+if(BUILD_TESTING)
+   add_test(NAME AISpeakerAnalysis-AcousticAndMedia COMMAND $<TARGET_FILE:AISpeakerAnalysis> --self-test)
+endif()
