@@ -1,5 +1,6 @@
 #pragma once
 #include "Assembly.h"
+#include "Terminology.h"
 #include <iomanip>
 #include <sstream>
 #include <vector>
@@ -116,6 +117,12 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
             aApplied.push_back(aEvidence);
             ++uApplied;
             }
+         auto const strNormalized=NormalizeTerminology(strText);
+         if(strNormalized!=strText) {
+            aApplied.push_back({{"heard",strText},{"candidate",strNormalized},{"verified",true},{"origin","terminology"}});
+            strText=strNormalized;
+            ++uApplied;
+            }
          aSpan["original_text"] = strOriginal;
          aSpan["text"] = strText;
          aSpan["applied_terms"] = std::move(aApplied);
@@ -188,7 +195,7 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
    if(!aText) throw std::runtime_error("Transcript write failed");
    fs::rename(aOutput / "transcript.txt.partial",aOutput / "transcript.txt");
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"segment_count",uCount},{"reconstruction_revision",2},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
+      {"segment_count",uCount},{"reconstruction_revision",3},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
       {"correction",aManifest}});
    }
 }

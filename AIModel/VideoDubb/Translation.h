@@ -1,4 +1,5 @@
 #pragma once
+#include "Terminology.h"
 #include <future>
 #include "Correction.h"
 #include <sstream>
@@ -72,6 +73,21 @@ inline json TranslationQuality(std::string const& strSource, std::string const& 
       };
    json aFlags = json::array();
    if(vecTarget.empty()) aFlags.push_back("no_target_words");
+   std::size_t uGerman=0,uEnglish=0;
+   for(auto const& strWord:vecTarget) {
+      if(strWord=="und" || strWord=="der" || strWord=="die" || strWord=="das" ||
+         strWord=="nicht" || strWord=="weil" || strWord=="wir" || strWord=="ist" ||
+         strWord=="auch" || strWord=="dass" || strWord=="mit") ++uGerman;
+      if(strWord=="the" || strWord=="and" || strWord=="is" || strWord=="are" ||
+         strWord=="we" || strWord=="with" || strWord=="that" || strWord=="not" ||
+         strWord=="of" || strWord=="to" || strWord=="in") ++uEnglish;
+      }
+   if(uGerman>=3 && uGerman>uEnglish) aFlags.push_back("target_language_german");
+   if(strTarget.starts_with("indices:") || strTarget.starts_with("text:") ||
+      strTarget.starts_with(":[") || strTarget=="bytes" || strTarget=="path" ||
+      strTarget=="indices" || strTarget.find("cpp.p.")!=std::string::npos ||
+      strTarget.find("db.p.")!=std::string::npos)
+      aFlags.push_back("metadata_output");
    if(vecTarget.size() > vecSource.size()*1.5+8) aFlags.push_back("expansion");
    if(vecSource.size() >= 20 && vecTarget.size()*2 < vecSource.size()) aFlags.push_back("contraction");
    if(RepeatedWindows(vecTarget) > RepeatedWindows(vecSource)) aFlags.push_back("internal_repetition");
@@ -178,7 +194,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    std::string strPrevious, strPreviousSource;
    auto aHeartbeat = clock_ty::now();
    auto const aTranslationStart = aHeartbeat;
-   auto Ask = [&](std::string const& strInstruction, json const& aData, std::string const& strFormat="string", int iMaxTokens=2048, bool bKnowledge=true) {
+   auto Ask = [&](std::string const& strInstruction, json const& aData, std::string const& strFormat="string", int iMaxTokens=2048, bool bKnowledge=false) {
       return Generate(pModel.get(),pContext,{{"messages",json::array({
          {{"role","system"},{"content","/no_think\n"+strInstruction}},
          {{"role","user"},{"content",aData.dump()}}
@@ -374,43 +390,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
       auto const strOriginalSource = SegmentText(aRecord);
       auto strSource = vecGerman[uId];
       // User-confirmed technical homophone; require local technical context.
-      auto NormalizeCache = [](std::string strText) {
-         auto const vecWords=QualityWords(strText);
-         bool bTechnical=false;
-         for(auto const& strWord:vecWords)
-            if(strWord=="cache" || strWord=="buildengine" || strWord=="build" || strWord=="download" ||
-               strWord=="paket" || strWord=="pakete" || strWord=="speicher" || strWord=="dateien" ||
-               strWord=="compiler" || strWord=="package" || strWord=="memory" || strWord=="bibliotheken" ||
-               strWord=="libraries" || strWord=="cmake" || strWord=="repository") bTechnical=true;
-         auto IsWord=[](unsigned char ch) { return ch>=128 || std::isalnum(ch) || ch=='_'; };
-         auto Replace=[&](std::string_view svFrom,std::string_view svTo) {
-            for(std::size_t u=0;(u=strText.find(svFrom,u))!=std::string::npos;) {
-               if((u && IsWord(strText[u-1])) || (u+svFrom.size()<strText.size() && IsWord(strText[u+svFrom.size()]))) {
-                  u+=svFrom.size(); continue;
-                  }
-               strText.replace(u,svFrom.size(),svTo); u+=svTo.size();
-               }
-            };
-         for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
-            {"C++ Builder","C++Builder"},{"C++-Bilder","C++Builder"},{"CIMIC","CMake"},
-            {"Empagadero","Embarcadero"},{"Adek-Schular","adecc Scholar"},{"Deck-Körnel","DeckKernel"},
-            {"Adecc Scholar","adecc Scholar"},{"ADECC Scholar","adecc Scholar"},{"adecc scholar","adecc Scholar"},
-            {"AdeccScholar","adeccScholar"},{"ADECCScholar","adeccScholar"},
-            {"Deck Kernel","DeckKernel"},{"Deck kernel","DeckKernel"},{"deck kernel","DeckKernel"},{"Deck-Kernel","DeckKernel"},{"Deckkernel","DeckKernel"},
-            {"Adecc","adecc"},{"ADECC","adecc"},
-            {"1TBB","oneTBB"},{"OneTBB","oneTBB"},{"One TBB","oneTBB"},{"S-BOM","SBOM"},{"S-Bomb","SBOM"}})
-            Replace(svFrom,svTo);
-         if(bTechnical) {
-            for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
-               {"Cash","Cache"},{"cash","cache"},{"CIMEG","CMake"},{"CMEG","CMake"},
-               {"Puki XML","pugixml"},{"GNU-Meg","GNU Make"},{"Bildengine","BuildEngine"},
-               {"Build engine","BuildEngine"},{"Build Engine","BuildEngine"},{"build engine","BuildEngine"},
-               {"M-Pagadero","Embarcadero"},{"Include-Fade","Include-Pfade"}})
-               Replace(svFrom,svTo);
-            }
-         return strText;
-         };
-      strSource=NormalizeCache(strSource);
+      strSource=NormalizeTerminology(strSource);
       std::string const strNext = uId+1 < uCount ? vecGerman[uId+1] : std::string{};
       json aLinguistic, aReview;
       // Only sentence punctuation and ASCII case may change. Preserve all
@@ -645,7 +625,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             }
          vecAcceptedSource[uId]=strSource; vecAcceptedTarget[uId]=strTarget;
          }
-      if(strStatus=="review") strTarget=NormalizeCache(strTarget);
+      if(strStatus=="review") strTarget=NormalizeTerminology(strTarget);
       aGerman << strSource << "\n\n";
       if(strStatus=="review") {
          aEnglish << strTarget << "\n\n";
@@ -742,6 +722,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",17},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",18},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
