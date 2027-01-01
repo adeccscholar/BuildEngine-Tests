@@ -375,27 +375,26 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aReconstruction = aRoot / "06-reconstruction";
    auto const aTranslation = aRoot / "07-translation";
    auto const aSpeech = aRoot / "08-speech-plan";
-   auto Stage = [](fs::path const& aPath, auto&& aAction) {
+   auto Archive = [](fs::path const& aPath) {
+      auto aArchive=aPath;
+      for(std::size_t u=1;;++u) {
+         aArchive=aPath;
+         aArchive += ".interrupted-"+std::to_string(u);
+         if(!fs::exists(aArchive)) break;
+         }
+      fs::rename(aPath,aArchive);
+      std::cerr << "Retained " << aArchive.string() << '\n';
+      return aArchive;
+      };
+   fs::path aPreviousTranslation;
+   bool bRebuilt=false;
+   auto Stage = [&](fs::path const& aPath, auto&& aAction) {
       if(fs::exists(aPath)) {
-         if(!fs::is_regular_file(aPath / "manifest.json")) {
-            if(aPath.filename() != "07-translation")
-               throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());
-            // Preserve all prior output. Inference checkpoints are siblings and
-            // are replayed only when their complete request identity matches.
-            auto aArchive=aPath;
-            for(std::size_t u=1;;++u) {
-               aArchive=aPath;
-               aArchive += ".interrupted-"+std::to_string(u);
-               if(!fs::exists(aArchive)) break;
-               }
-            fs::rename(aPath,aArchive);
-            std::cerr << "Resume translation; previous output retained at " << aArchive.string() << '\n';
-            aAction();
-            return;
-            }
+         bool bReuse=false;
+         if(!bRebuilt) try {
          auto const aManifest = videodubb::ReadRecord(aPath / "manifest.json");
          if(aManifest.at("schemaVersion") != 1 || aManifest.at("complete") != true)
-            throw std::runtime_error("Incomplete stage; remove manually: " + aPath.string());
+            throw std::runtime_error("Incomplete stage; invalid: " + aPath.string());
          auto const uCount = [&]() -> std::size_t {
             if(aManifest.contains("segment_count"))
                return aManifest.at("segment_count").get<std::size_t>();
@@ -412,7 +411,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             auto const strName = "segment-" + std::to_string(uId);
             if(!fs::is_regular_file(aPath / (strName + (bPCM?".pcm.json":".json"))) ||
                (bPCM && !fs::is_regular_file(aPath / (strName+".pcm"))))
-               throw std::runtime_error("Missing stage record; remove manually: " + aPath.string());
+               throw std::runtime_error("Missing stage record; invalid: " + aPath.string());
             if(aPath.filename() == "09-synthesis") {
                auto const aRecord = videodubb::ReadRecord(aPath / (strName+".json"));
                if(aRecord.at("status") == "review" && (!aRecord.contains("file") ||
@@ -422,9 +421,20 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             }
          if(aManifest.contains("file") && !fs::is_regular_file(aPath / aManifest.at("file").get<std::string>()))
             throw std::runtime_error("Missing stage output: " + aPath.string());
-         std::cerr << "Reuse " << aPath.filename().string() << '\n';
-         return;
+
+         bReuse=aPath.filename()!="07-translation" || aManifest.value("coverage_complete",false);
          }
+         catch(std::exception const& aError) {
+            std::cerr << "Stage validation: " << aError.what() << '\n';
+            }
+         if(bReuse) {
+            std::cerr << "Reuse " << aPath.filename().string() << '\n';
+            return;
+            }
+         auto const aArchive=Archive(aPath);
+         if(aPath.filename()=="07-translation" && !bRebuilt) aPreviousTranslation=aArchive;
+         }
+      bRebuilt=true;
       std::cerr << "Start " << aPath.filename().string() << '\n';
       aAction();
       };
@@ -452,7 +462,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    Stage(aReconstruction,[&] { videodubb::Reconstruct(aCorrection,aReconstruction); });
    Stage(aTranslation,[&] {
       auto const aModel = videodubb::ResolveModel("qwen3-4b-q4-k-m",aConfig,"GGUF");
-      videodubb::correction::Translate(aReconstruction,aTranslation,aModel,"Vulkan1");
+      videodubb::correction::Translate(aReconstruction,aTranslation,aModel,"Vulkan1",aPreviousTranslation);
       });
    auto const aTranslationCoverage=videodubb::ReadRecord(aTranslation / "manifest.json");
    if(!aTranslationCoverage.value("coverage_complete",false))
@@ -460,6 +470,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
    Stage(aRoot / "09-synthesis",[&] { videodubb::Speak(aTranslation,aRoot / "09-synthesis"); });
    auto const aReport = aRoot / "speech-quality.json";
+   if(bRebuilt && fs::exists(aReport)) Archive(aReport);
    if(!fs::exists(aReport)) videodubb::media::Diagnose(aTranslation,aRoot / "09-synthesis",aReport);
    Stage(aRoot / "10-synchronization",[&] { videodubb::media::Synchronize(aRoot / "09-synthesis",aRoot / "10-synchronization"); });
    auto const aCoverage = videodubb::ReadRecord(aTranslation / "manifest.json");
@@ -467,6 +478,8 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       std::cerr << "WARNING: unresolved translation coverage; video is not quality qualified\n";
    Stage(aRoot / "11-video",[&] { videodubb::media::Mux(aSource,aRoot / "10-synchronization",aRoot / "11-video"); });
    Stage(aRoot / "12-subtitles",[&] { videodubb::ExportSubtitles(aTranslation,aRoot / "10-synchronization",aRoot / "12-subtitles"); });
+   if(bRebuilt && fs::exists(aRoot/"production")) Archive(aRoot/"production");
+   if(fs::exists(aRoot/"production.partial")) Archive(aRoot/"production.partial");
    videodubb::PublishProduction(aRoot);
    std::cerr << "Production: " << (aRoot / "production").string() << '\n';
    std::cerr << "Pipeline complete\n";

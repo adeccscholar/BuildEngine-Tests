@@ -132,7 +132,7 @@ inline void RecoverTranslation(fs::path const& aInput, fs::path const& aOutput) 
 \throw std::exception On invalid input or persistence failure.
 */
 inline void Translate(fs::path const& aInput, fs::path const& aOutput,
-                      fs::path const& aModel, std::string const& strDevice) {
+                      fs::path const& aModel, std::string const& strDevice, fs::path const& aPrevious = {}) {
    auto const aManifest = ReadRecord(aInput / "manifest.json");
    if(aManifest.at("complete") != true || !aManifest.contains("confirmed_edits"))
       throw std::runtime_error("Expected completed reconstruction");
@@ -428,7 +428,17 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             }
          return strResult;
          };
-      if(!QualityWords(strSource).empty()) {
+      json aPrior;
+      if(!aPrevious.empty()) try {
+         auto const aCandidate=ReadRecord(aPrevious/("segment-"+std::to_string(uId)+".json"));
+         if(aCandidate.at("source")==aRecord && aCandidate.at("status")=="review" &&
+            Signature(aCandidate.at("source_text").get<std::string>())==Signature(strSource) &&
+            TranslationQuality(aCandidate.at("source_text").get<std::string>(),aCandidate.at("target_text").get<std::string>(),strPrevious,strPreviousSource).at("flags").empty())
+            aPrior=aCandidate;
+         }
+      catch(std::exception const&) {}
+      if(!aPrior.is_null()) strSource=aPrior.at("source_text").get<std::string>();
+      if(aPrior.is_null() && !QualityWords(strSource).empty()) {
          try {
             aLinguistic = Ask("Correct only sentence punctuation and sentence-start capitalization of current German text. Previous and next are read-only context. Preserve every word, whitespace, technical identifier and number. Return a JSON string or object with translation key containing only current text.",
                {{"previous",strPreviousSource},{"current",strSource},{"next",strNext}});
@@ -441,9 +451,22 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
             }
          catch(std::exception const& aError) { aLinguistic["error"] = aError.what(); }
          }
+      InferenceSession aRetrySession(aSession.aDirectory/"retry"/std::to_string(uId),
+         aSession.aIdentity);
+      if(!aPrevious.empty() && aPrior.is_null()) {
+         aRetrySession.aDirectory /= aPrevious.filename();
+         fs::create_directories(aRetrySession.aDirectory);
+         }
+      InferenceScope aSegmentScope(!aPrevious.empty() && aPrior.is_null()?aRetrySession:aSession);
       json aResult, aQuality, aAttempts = json::array();
       std::string strTarget, strStatus = "review";
-      try {
+      if(!aPrior.is_null()) {
+         strTarget=aPrior.at("target_text").get<std::string>();
+         aQuality=aPrior.at("quality"); aResult=aPrior.at("response"); aAttempts=aPrior.at("attempts");
+         aLinguistic=aPrior.at("linguistic_review"); aReview=aPrior.at("translation_review");
+         std::cerr << "Reuse translation segment " << uId << '\n';
+         }
+      else try {
          if(strSource.find_first_not_of(" \t\r\n") != std::string::npos) {
             for(unsigned uAttempt = 0; uAttempt < 3; ++uAttempt) {
                if(uAttempt) ++uRetried;
@@ -475,7 +498,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          strTarget.clear();
          aResult["error"] = aError.what();
          }
-      if(!QualityWords(strSource).empty()) {
+      if(aPrior.is_null() && !QualityWords(strSource).empty()) {
          try {
             aReview = Ask("Review the current English translation against the current German source. Correct omissions, mistranslations, unintended repetitions and punctuation. If current translation is empty, translate it completely. Previous and next German and previous English are read-only context, never translate or repeat their content. Preserve all facts, numbers, negations and identifiers. Keep length close to current German speech, without omitting information. Return only the complete current English translation as a JSON string or object with translation key.",
                {{"previous_source",strPreviousSource},{"previous_target",strPrevious},
@@ -648,6 +671,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          aHeartbeat = clock_ty::now();
          }
       }
+   if(uFailed != 0) std::cerr << "Coverage unresolved: " << uFailed << " segments; retaining review records\n";
    // Editorial manuscript pass: independent of technical segment boundaries.
    // Preserve the complete word stream; permit only punctuation and whitespace edits.
    auto EditorialSignature=[](std::string const& strText) {
@@ -676,13 +700,15 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
       std::ofstream aEdited(aTemp,std::ios::binary);
       if(!aEdited) throw std::runtime_error("Cannot create editorial manuscript");
       std::string strBlock,strPrior;
+      std::size_t uBlock=0;
       auto Flush=[&] {
          if(strBlock.empty()) return;
+         std::cerr << "Editorial " << szLanguage << " block " << ++uBlock << '\n';
          std::string strAccepted=strBlock;
          bool bAccepted=false;
          try {
             auto const aAnswer=Ask("Edit the current manuscript passage for punctuation and meaningful thematic paragraphs. Join sentences across former production boundaries. Insert blank lines only at genuine topic changes. Preserve every word, its spelling, case, order, technical identifier and number. Previous passage is context only. Return only the edited current passage as a JSON string.",
-               {{"language",szLanguage},{"previous",strPrior},{"current",strBlock}});
+               {{"language",szLanguage},{"previous",strPrior},{"current",strBlock}},"string",2048,false);
             auto const strCandidate=TranslationText(aAnswer);
             if(EditorialSignature(strCandidate)==EditorialSignature(strBlock)) {
                strAccepted=strCandidate; bAccepted=true;
