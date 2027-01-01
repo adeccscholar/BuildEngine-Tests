@@ -4,6 +4,7 @@
 #include "../AIConfiguration.h"
 #include "NativeProcess.h"
 #include "NativeCorpus.h"
+#include "../knowledge/FileKnowledge.h"
 #include <pugixml.hpp>
 #include <algorithm>
 #include <chrono>
@@ -197,4 +198,33 @@ void __fastcall TMainForm::KnowledgeImportClick(TObject*) {
    }
 void __fastcall TMainForm::KnowledgeCancelClick(TObject*) {
    for(auto& a:vecJobs) if(a->strId==L"knowledge-import") a->theThread.request_stop();
+   }
+
+void __fastcall TMainForm::KnowledgeActivateClick(TObject*) {
+   if(!Corpora->Selected) return;
+   try {
+      auto const aPath=fs::path(Corpora->Selected->SubItems->Strings[2].c_str());
+      if(!fs::is_regular_file(aPath/"manifest.json") || !fs::is_regular_file(aPath/"import-verified.json"))
+         throw std::runtime_error("Select a successfully imported corpus directory");
+      if(theKnowledgeRoot!=adecc::knowledge::KnowledgeRoot())
+         throw std::runtime_error("Shared consumers currently require the default knowledge root");
+      auto const aName=aPath.filename().u8string();
+      std::ofstream aOut(theKnowledgeRoot/"active-corpus.txt",std::ios::trunc);
+      aOut.write(reinterpret_cast<char const*>(aName.data()),aName.size());
+      aOut.close();
+      if(!aOut) throw std::runtime_error("Activation write failed");
+      Log->Lines->Add(L"Corpus activated. Restart inference processes to load it.");
+      }
+   catch(std::exception const& aError) { Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str())); }
+   }
+void __fastcall TMainForm::KnowledgeSearchClick(TObject*) {
+   if(!Corpora->Selected) return;
+   try {
+      auto const aPath=fs::path(Corpora->Selected->SubItems->Strings[2].c_str());
+      if(!fs::is_directory(aPath)) throw std::runtime_error("Select an imported corpus directory");
+      adecc::knowledge::FileKnowledge const aKnowledge(aPath);
+      auto const strQuery=pugi::as_utf8(KnowledgeQuery->Text.c_str());
+      KnowledgeResults->Text=UnicodeString(pugi::as_wide(aKnowledge.Search(strQuery,16000)).c_str());
+      }
+   catch(std::exception const& aError) { Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str())); }
    }

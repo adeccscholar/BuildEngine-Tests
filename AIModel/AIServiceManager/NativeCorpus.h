@@ -144,6 +144,10 @@ inline std::size_t ImportCorpus(fs::path const& aArchive,std::stop_token aStop) 
          if(!aFiles.contains(strName) || !strName.ends_with(".jsonl"))
             throw std::runtime_error("Unexpected corpus count");
       if(aStop.stop_requested()) throw std::runtime_error("Corpus import cancelled");
+      std::ofstream aVerified(aStage/"import-verified.json");
+      aVerified << json{{"schemaVersion",1},{"records",uRecords},{"manifest_sha256",CorpusHash(aStage/"manifest.json")}}.dump(2);
+      aVerified.close();
+      if(!aVerified) throw std::runtime_error("Cannot write import verification");
       fs::rename(aStage,aTarget);
       return uRecords;
       }

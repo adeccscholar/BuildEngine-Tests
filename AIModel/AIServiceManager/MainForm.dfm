@@ -102,6 +102,26 @@ object MainForm: TMainForm
         Caption = 'Cancel corpus import'
         OnClick = KnowledgeCancelClick
       end
+      object KnowledgeActivate: TButton
+        Align = alTop
+        Height = 32
+        Caption = 'Activate imported corpus'
+        OnClick = KnowledgeActivateClick
+      end
+      object KnowledgeQuery: TEdit
+        Align = alBottom
+      end
+      object KnowledgeSearch: TButton
+        Align = alBottom
+        Caption = 'Search selected corpus'
+        OnClick = KnowledgeSearchClick
+      end
+      object KnowledgeResults: TMemo
+        Align = alBottom
+        Height = 120
+        ReadOnly = True
+        ScrollBars = ssVertical
+      end
       object Corpora: TListView
         Align = alClient
         ViewStyle = vsReport

@@ -23,6 +23,12 @@ __published:
    TButton* KnowledgeRefresh;
    TButton* KnowledgeImport;
    TButton* KnowledgeCancel;
+   TButton* KnowledgeActivate;
+   TButton* KnowledgeSearch;
+   TEdit* KnowledgeQuery;
+   TMemo* KnowledgeResults;
+   void __fastcall KnowledgeActivateClick(TObject* Sender);
+   void __fastcall KnowledgeSearchClick(TObject* Sender);
    void __fastcall KnowledgeImportClick(TObject* Sender);
    void __fastcall KnowledgeCancelClick(TObject* Sender);
    TButton* KnowledgeInitialize;

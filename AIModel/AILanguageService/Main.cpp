@@ -1,3 +1,4 @@
+#include "../knowledge/FileKnowledge.h"
 #include <llama.h>
 #include <ggml-backend.h>
 #include <chrono>
@@ -71,6 +72,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
    auto const& aMessages = theRequest.at("messages");
    if(!aMessages.is_array() || aMessages.empty() || aMessages.size() > 64)
       throw std::runtime_error("Invalid messages");
+   auto const strKnowledge=adecc::knowledge::KnowledgeContext(aMessages);
    std::vector<std::string> vecRoles, vecTexts;
    for(auto const& a : aMessages) {
       auto strRole = a.at("role").get<std::string>();
@@ -79,6 +81,7 @@ json Generate(llama_model* theModel, context_ptr& pContext, json const& theReque
          throw std::runtime_error("Invalid role");
       if(strText.find('\0') != std::string::npos)
          throw std::runtime_error("Embedded NUL");
+      if(strRole=="system") strText+=strKnowledge;
       vecRoles.push_back(std::move(strRole));
       vecTexts.push_back(std::move(strText));
       }
