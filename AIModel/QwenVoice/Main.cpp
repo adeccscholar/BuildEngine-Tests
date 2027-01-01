@@ -2,6 +2,16 @@
 #include <iostream>
 #include <algorithm>
 #include <bit>
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 using namespace adecc::voice;
 
 void WriteWave(std::filesystem::path const& aPath,std::span<float const> aSamples) {
@@ -25,12 +35,190 @@ void WriteWave(std::filesystem::path const& aPath,std::span<float const> aSample
    std::filesystem::rename(aTemp,aPath);
    }
 
+
+namespace {
+namespace fs=std::filesystem;
+
+/** \brief Locate one pinned GGUF artifact in the managed model store.
+\details Only canonical BuildEngine AIModelComposer layout is accepted.
+An ambiguous set of installed revisions is rejected, never selected by
+filesystem ordering.
+\param aRoot AIModelsRoot directory.
+\param svId Explicit managed model catalog identifier.
+\param svFilename Exact managed artifact filename.
+\returns Verified existing file path (not a cryptographic integrity check).
+\throw std::runtime_error On absence, ambiguity or invalid layout.
+*/
+[[nodiscard]] fs::path FindModel(fs::path const& aRoot,
+      std::string_view svId,std::string_view svFilename) {
+   auto const aDirectory=aRoot/std::string(svId);
+   if(!fs::is_directory(aDirectory))
+      throw std::runtime_error("Missing installed model: "+aDirectory.string()+
+         " (use AIModelComposer install)");
+   std::vector<fs::path> vecMatches;
+   for(auto const& aRevision:fs::directory_iterator(aDirectory)) {
+      if(!aRevision.is_directory() || aRevision.is_symlink() ||
+         aRevision.path().filename().string().ends_with(".partial")) continue;
+      auto const aPath=aRevision.path()/std::string(svFilename);
+      if(fs::is_regular_file(aPath) && !fs::is_symlink(aPath))
+         vecMatches.push_back(aPath);
+   }
+   if(vecMatches.size()!=1)
+      throw std::runtime_error("Expected exactly one installed revision for "+
+         std::string(svId)+"; found "+std::to_string(vecMatches.size()));
+   return vecMatches.front();
+}
+
+struct ModelFiles {
+   fs::path aTalker;
+   fs::path aCodec;
+};
+
+/** \brief Resolve a native Qwen3-TTS Base 0.6B test pair.
+\details Resolves the managed catalog model IDs. The codec and talker
+must both exist; upstream tensor/ABI qualification is still mandatory.
+\param aRoot AIModelsRoot.
+\returns One unambiguous GGUF talker and codec pair.
+\throw std::exception On invalid or ambiguous model installation.
+*/
+[[nodiscard]] ModelFiles ResolveModelPair(fs::path const& aRoot) {
+   return {
+      FindModel(aRoot,"qwen3-tts-0.6b-base-q8-0","qwen-talker-0.6b-base-Q8_0.gguf"),
+      FindModel(aRoot,"qwen3-tts-tokenizer-q8-0","qwen-tokenizer-12hz-Q8_0.gguf")
+   };
+}
+
+[[nodiscard]] std::uint16_t Read16(std::istream& aInput) {
+   std::array<unsigned char,2> a{};
+   aInput.read(reinterpret_cast<char*>(a.data()),a.size());
+   if(!aInput) throw std::runtime_error("Truncated WAV metadata");
+   return static_cast<std::uint16_t>(a[0]|(static_cast<unsigned>(a[1])<<8));
+}
+
+[[nodiscard]] std::uint32_t Read32(std::istream& aInput) {
+   auto const uLow=Read16(aInput);
+   auto const uHigh=Read16(aInput);
+   return static_cast<std::uint32_t>(uLow)|(static_cast<std::uint32_t>(uHigh)<<16);
+}
+
+/** \brief Load bounded 24 kHz mono PCM16 reference audio.
+\details Refuses a wrong sample rate instead of silently resampling.
+The next integrated video stage will use FFmpeg's managed resampler.
+\param aPath Reference WAV.
+\returns Normalized floating point mono reference samples.
+\throw std::exception On invalid format, size or sample data.
+*/
+[[nodiscard]] std::vector<float> ReadReference(fs::path const& aPath) {
+   std::ifstream aInput(aPath,std::ios::binary);
+   if(!aInput) throw std::runtime_error("Cannot open reference WAV");
+   char aHeader[4]{};
+   aInput.read(aHeader,4);
+   if(std::string_view(aHeader,4)!="RIFF") throw std::runtime_error("Expected RIFF WAV");
+   (void)Read32(aInput);
+   aInput.read(aHeader,4);
+   if(std::string_view(aHeader,4)!="WAVE") throw std::runtime_error("Expected WAV format");
+   bool bFormat=false,bData=false;
+   std::vector<float> vecSamples;
+   while(aInput && !bData) {
+      aInput.read(aHeader,4);
+      if(aInput.eof()) break;
+      if(!aInput) throw std::runtime_error("Truncated WAV chunk");
+      auto const uSize=Read32(aInput);
+      auto const strName=std::string_view(aHeader,4);
+      if(strName=="fmt ") {
+         if(uSize<16 || uSize>1024) throw std::runtime_error("Invalid WAV format chunk");
+         auto const uCodec=Read16(aInput);
+         auto const uChannels=Read16(aInput);
+         auto const uRate=Read32(aInput);
+         auto const uByteRate=Read32(aInput);
+         auto const uBlockAlign=Read16(aInput);
+         auto const uBits=Read16(aInput);
+         if(uCodec!=1 || uChannels!=1 || uRate!=24000 ||
+            uByteRate!=48000 || uBlockAlign!=2 || uBits!=16)
+            throw std::runtime_error("Voice reference must be 24 kHz mono PCM16");
+         aInput.seekg(static_cast<std::streamoff>(uSize-16),std::ios::cur);
+         bFormat=true;
+      }
+      else if(strName=="data") {
+         if(!bFormat) throw std::runtime_error("WAV data encountered before format");
+         if(uSize<24000u*2 || uSize>24000u*120u*2 || uSize%2)
+            throw std::runtime_error("Reference must contain 0.5 to 120 seconds of 24k mono audio");
+         vecSamples.reserve(uSize/2);
+         for(std::uint32_t u=0;u<uSize/2;++u) {
+            auto const uValue=Read16(aInput);
+            vecSamples.push_back(static_cast<float>(
+               static_cast<std::int16_t>(uValue))/32768.0f);
+         }
+         bData=true;
+      }
+      else {
+         aInput.seekg(static_cast<std::streamoff>(uSize),std::ios::cur);
+      }
+      if(uSize%2) aInput.seekg(1,std::ios::cur);
+      if(!aInput) throw std::runtime_error("Invalid WAV chunk size");
+   }
+   if(!bFormat || !bData) throw std::runtime_error("Reference WAV missing format or audio");
+   return vecSamples;
+}
+
+/** \brief Run a model qualification or reference-voice qualification smoke.
+\details No model status is changed by a local smoke. The produced WAV
+must be reviewed before runtime eligibility is altered.
+\param aRoot Managed AIModelsRoot.
+\param strDevice Exact GGML backend name such as Vulkan1.
+\param aOutput New sample WAV destination.
+\param aReference Optional existing 24k mono PCM16 voice WAV.
+\param strReferenceText Exact spoken reference words for cloning.
+\throw std::exception On model or audio failure.
+*/
+void Smoke(fs::path const& aRoot,std::string const& strDevice,
+           fs::path const& aOutput,
+           std::optional<fs::path> const& aReference,
+           std::string const& strReferenceText) {
+   auto const aModels=ResolveModelPair(aRoot);
+   std::cout << "Talker: "<<aModels.aTalker.string()<<'\n'
+             << "Codec: "<<aModels.aCodec.string()<<'\n';
+   VoiceSession aSession(aModels.aTalker.string(),aModels.aCodec.string(),strDevice);
+   std::cout<<"Loaded: "<<aSession.ModelType()<<" | "<<qt_version()<<'\n';
+   std::optional<VoiceReference> aVoice;
+   if(aReference) {
+      auto const vecSamples=ReadReference(*aReference);
+      aVoice=aSession.Extract(vecSamples);
+      std::cout<<"Extracted reference embedding: "<<aVoice->vecEmbedding.size()
+               <<" dimensions, "<<aVoice->iFrames<<" frames\n";
+   }
+   auto const vecAudio=aSession.Synthesize(
+      "This is a short test of our native English voice production.",
+      "English","","",aVoice?&*aVoice:nullptr,strReferenceText);
+   if(vecAudio.empty()) throw std::runtime_error("Native synthesis returned no samples");
+   WriteWave(aOutput,vecAudio);
+   std::cout<<"PASS: native synthesis generated "<<vecAudio.size()
+            <<" samples at 24000 Hz: "<<aOutput.string()<<'\n';
+}
+}
 int main(int argc,char** argv) {
    try {
+      if(argc==3 && std::string_view(argv[1])=="models") {
+         auto const aModels=ResolveModelPair(argv[2]);
+         std::cout<<"Talker: "<<aModels.aTalker.string()<<'\n'
+                  <<"Codec: "<<aModels.aCodec.string()<<'\n';
+         return 0;
+      }
+      if(argc==5 && std::string_view(argv[1])=="smoke") {
+         Smoke(argv[2],argv[3],argv[4],std::nullopt,{});
+         return 0;
+      }
+      if(argc==7 && std::string_view(argv[1])=="clone-test") {
+         Smoke(argv[2],argv[3],argv[5],fs::path(argv[4]),argv[6]);
+         return 0;
+      }
       if(argc!=4) {
-         std::cerr<<"Usage: AIVoiceService talker.gguf codec.gguf device\n";
+         std::cerr<<"Usage: AIVoiceService models <AIModelsRoot>\n"
+                  <<"       AIVoiceService smoke <AIModelsRoot> <device> <output.wav>\n"
+                  <<"       AIVoiceService clone-test <AIModelsRoot> <device> <24k-reference.wav> <output.wav> <reference-transcript>\n"
+                  <<"       AIVoiceService <talker.gguf> <codec.gguf> <device>  (interactive)\n";
          return 2;
-         }
+      }
       VoiceSession aSession(argv[1],argv[2],argv[3]);
       std::cout<<"Ready: "<<aSession.ModelType()<<" | "<<qt_version()<<'\n';
       for(auto const& str:aSession.Speakers()) std::cout<<"Speaker: "<<str<<'\n';
