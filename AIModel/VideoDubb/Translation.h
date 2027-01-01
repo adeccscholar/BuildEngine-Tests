@@ -162,8 +162,8 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    auto aContextParams = llama_context_default_params();
    aContextParams.n_ctx = 8192;
    aContextParams.n_batch = 8192;
-   aContextParams.n_threads = 1;
-   aContextParams.n_threads_batch = 2;
+   aContextParams.n_threads = 8;
+   aContextParams.n_threads_batch = 12;
    context_ptr pContext(llama_init_from_model(pModel.get(), aContextParams), llama_free);
    if(!pContext) throw std::runtime_error("Context creation failed");
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
@@ -172,6 +172,7 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    json aIssues = json::array();
    std::string strPrevious, strPreviousSource;
    auto aHeartbeat = clock_ty::now();
+   auto const aTranslationStart = aHeartbeat;
    auto Ask = [&](std::string const& strInstruction, json const& aData, std::string const& strFormat="string") {
       return Generate(pModel.get(),pContext,{{"messages",json::array({
          {{"role","system"},{"content","/no_think\n"+strInstruction}},
@@ -268,6 +269,27 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          aHeartbeat = clock_ty::now();
          }
       }
+   // Index German repetitions before any translation. Non-overlapping
+   // repetitions are evidence for review, not permission to delete speech.
+   json aGermanRepeats = json::array();
+   std::map<std::vector<std::string>,std::size_t> mpGermanWindows;
+   for(std::size_t u = 0; u < uCount; ++u) {
+      auto const vecWords = QualityWords(vecGerman[u]);
+      std::map<std::size_t,std::size_t> mpMatches;
+      for(std::size_t v = 0; v+8 <= vecWords.size(); ++v) {
+         auto const [aIt,bNew] = mpGermanWindows.emplace(
+            std::vector<std::string>(vecWords.begin()+v,vecWords.begin()+v+8),u);
+         if(!bNew) ++mpMatches[aIt->second];
+         }
+      for(auto const& [uPrior,uMatches] : mpMatches)
+         aGermanRepeats.push_back({{"id",u},{"prior_id",uPrior},{"matched_windows",uMatches},
+            {"status","review"},{"automatic_removal",false}});
+      }
+   Publish(aOutput / "german-repetitions.json",{{"schemaVersion",1},{"matches",aGermanRepeats}});
+   std::ofstream aReference(aOutput / "german-reference.txt");
+   for(auto const& strText : vecGerman) aReference << strText << "\n\n";
+   aReference.close();
+   if(!aReference) throw std::runtime_error("German reference write failed");
    std::ofstream aGerman(aOutput / "manuscript-de.txt");
    std::ofstream aEnglish(aOutput / "manuscript-en.txt");
    if(!aGerman || !aEnglish) throw std::runtime_error("Cannot create manuscripts");
@@ -444,22 +466,22 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          for(unsigned uAttempt=0;uAttempt<3 && strStatus=="rejected";++uAttempt) {
             try {
                auto const aRepair=Generate(pModel.get(),pContext,{{"messages",json::array({
-                  {{"role","system"},{"content","/no_think\\nTranslate the German technical speech into fluent English. Preserve all facts, numbers, negations and identifiers. Output only the English speech as plain text, without JSON, labels or commentary."}},
+                  {{"role","system"},{"content","/no_think\nTranslate the German technical speech into fluent English. Preserve all facts, numbers, negations and identifiers. Output only the English speech as plain text, without JSON, labels or commentary."}},
                   {{"role","user"},{"content",strSource}}
                   })},{"max_tokens",2048},{"temperature",uAttempt==0?0.0:0.2+0.1*uAttempt}});
                aAttempts.push_back({{"coverage_repair",aRepair}});
                if(aRepair.at("finish_reason")!="stop") throw std::runtime_error("Incomplete coverage repair");
                auto strCandidate=aRepair.at("content").get<std::string>();
-               auto uBegin=strCandidate.find_first_not_of(" \\t\\r\\n");
+               auto uBegin=strCandidate.find_first_not_of(" \t\r\n");
                if(uBegin==std::string::npos) throw std::runtime_error("Empty coverage repair");
                strCandidate.erase(0,uBegin);
                if(strCandidate.starts_with("<think>")) {
                   auto const uEnd=strCandidate.find("</think>");
-                  if(uEnd==std::string::npos || strCandidate.substr(7,uEnd-7).find_first_not_of(" \\t\\r\\n")!=std::string::npos)
+                  if(uEnd==std::string::npos || strCandidate.substr(7,uEnd-7).find_first_not_of(" \t\r\n")!=std::string::npos)
                      throw std::runtime_error("Unexpected reasoning in coverage repair");
                   strCandidate.erase(0,uEnd+8);
                   }
-               auto const uText=strCandidate.find_first_not_of(" \\t\\r\\n");
+               auto const uText=strCandidate.find_first_not_of(" \t\r\n");
                if(uText==std::string::npos) throw std::runtime_error("Empty coverage repair");
                strCandidate.erase(0,uText);
                if(strCandidate.front()=='"' || strCandidate.front()=='{')
@@ -551,7 +573,9 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
           {"end_sample",aSegment.at("end_sample")},{"source_text",strSource},
           {"original_source_text",strOriginalSource},{"german_boundary_review",vecBoundary[uId]},{"linguistic_review",aLinguistic},{"translation_review",aReview},{"global_repair",aGlobalAudit},{"target_text",strTarget},{"status",strStatus},{"response",aResult},{"quality",aQuality},{"attempts",aAttempts},{"source",aRecord}});
       if(Seconds(aHeartbeat) >= 10 || uId+1 == uCount) {
-         std::cerr << "Translation " << uId+1 << "/" << uCount << "; rejected " << uFailed << '\n';
+         std::cerr << "Translation " << uId+1 << "/" << uCount << "; rejected " << uFailed << "; elapsed " << Seconds(aTranslationStart) << " s";
+         if(strStatus == "rejected") std::cerr << "; last error: " << aResult.value("error",std::string{"unknown"});
+         std::cerr << '\n';
          aHeartbeat = clock_ty::now();
          }
       }
@@ -621,6 +645,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",12},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",13},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }

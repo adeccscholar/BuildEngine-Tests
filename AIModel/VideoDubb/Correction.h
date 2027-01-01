@@ -139,6 +139,21 @@ ws ::= [ \t\n\r]*
          }
       else strAnswer.append(arrPiece.data(), static_cast<std::size_t>(iLength));
       if(theEmit) theEmit(strAnswer);
+       // A complete grammar-constrained JSON value is a terminal response.
+       if(!strFormat.empty() && !strAnswer.empty()) {
+          auto const ch = strAnswer.back();
+          if(ch == '"' || ch == ']' || ch == '}' || ch == 'e') {
+             auto const aValue = json::parse(strAnswer,nullptr,false);
+             if(!aValue.is_discarded() &&
+                ((strFormat == "string" && aValue.is_string()) ||
+                 (strFormat == "boolean" && aValue.is_boolean()) ||
+                 (strFormat == "ids" && aValue.is_array()) ||
+                 (strFormat == "boundary" && aValue.is_object()))) {
+                bEog = true;
+                break;
+                }
+             }
+          }
       if(i + 1 < iMax) {
          llama_batch_ext_clear(pBatch.get());
          auto const iIndex = llama_batch_ext_add_token(pBatch.get(), 0, aToken);
@@ -215,8 +230,8 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
    auto aContextParams = llama_context_default_params();
    aContextParams.n_ctx = 8192;
    aContextParams.n_batch = 8192;
-   aContextParams.n_threads = 1;
-   aContextParams.n_threads_batch = 2;
+   aContextParams.n_threads = 8;
+   aContextParams.n_threads_batch = 12;
    context_ptr pContext(llama_init_from_model(pModel.get(), aContextParams), llama_free);
    if(!pContext) throw std::runtime_error("Context creation failed");
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
