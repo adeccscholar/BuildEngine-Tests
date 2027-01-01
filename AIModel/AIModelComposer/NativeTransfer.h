@@ -7,6 +7,9 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <iostream>
+#include <chrono>
 namespace adecc::models {
 inline std::string Sha256File(std::filesystem::path const& theFile) {
    std::ifstream aFile(theFile, std::ios::binary);
@@ -39,6 +42,7 @@ inline long Download(std::string const& strUrl, std::filesystem::path const& the
    if(!aFile) throw std::runtime_error("Cannot create artifact");
    std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> p(curl_easy_init(), curl_easy_cleanup);
    if(!p) throw std::runtime_error("curl handle failed");
+   std::array<char, CURL_ERROR_SIZE> arrError {};
    auto Set = [&](CURLoption aOption, auto aValue) {
       if(curl_easy_setopt(p.get(), aOption, aValue) != CURLE_OK) throw std::runtime_error("curl option failed");
       };
@@ -52,6 +56,27 @@ inline long Download(std::string const& strUrl, std::filesystem::path const& the
    Set(CURLOPT_LOW_SPEED_TIME, 120L);
    Set(CURLOPT_SSL_VERIFYPEER, 1L);
    Set(CURLOPT_SSL_VERIFYHOST, 2L);
+#ifdef _WIN32
+   Set(CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+#endif
+   Set(CURLOPT_ERRORBUFFER, arrError.data());
+   struct Progress {
+      std::chrono::steady_clock::time_point aLast = std::chrono::steady_clock::now();
+      } aProgress;
+   Set(CURLOPT_NOPROGRESS, 0L);
+   Set(CURLOPT_XFERINFODATA, &aProgress);
+   Set(CURLOPT_XFERINFOFUNCTION, +[](void* pUser, curl_off_t iTotal, curl_off_t iNow,
+                                    curl_off_t, curl_off_t) -> int {
+      auto& a = *static_cast<Progress*>(pUser);
+      auto const aNow = std::chrono::steady_clock::now();
+      if(aNow - a.aLast >= std::chrono::seconds(10)) {
+         std::cerr << "Download: " << iNow / 1048576 << " MiB";
+         if(iTotal > 0) std::cerr << " / " << iTotal / 1048576 << " MiB";
+         std::cerr << '\n';
+         a.aLast = aNow;
+         }
+      return 0;
+      });
    Set(CURLOPT_WRITEFUNCTION, +[](char* pData, std::size_t uSize, std::size_t uCount, void* pUser) -> std::size_t {
       auto& a = *static_cast<std::ofstream*>(pUser);
       auto const uBytes = uSize*uCount;
@@ -60,7 +85,31 @@ inline long Download(std::string const& strUrl, std::filesystem::path const& the
       });
    Set(CURLOPT_WRITEDATA, &aFile);
    auto const aResult = curl_easy_perform(p.get());
-   if(aResult != CURLE_OK) throw std::runtime_error(curl_easy_strerror(aResult));
+   if(aResult != CURLE_OK) {
+      long iVerify {};
+      auto const aVerify = curl_easy_getinfo(p.get(), CURLINFO_SSL_VERIFYRESULT, &iVerify);
+      char* szEffective = nullptr;
+      std::string strHost;
+      if(curl_easy_getinfo(p.get(), CURLINFO_EFFECTIVE_URL, &szEffective) == CURLE_OK && szEffective) {
+         std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> pUrl(curl_url(), curl_url_cleanup);
+         if(pUrl && curl_url_set(pUrl.get(), CURLUPART_URL, szEffective, 0) == CURLUE_OK) {
+            char* szHost = nullptr;
+            if(curl_url_get(pUrl.get(), CURLUPART_HOST, &szHost, 0) == CURLUE_OK) {
+               std::unique_ptr<char, decltype(&curl_free)> pHost(szHost, curl_free);
+               strHost = pHost.get();
+               }
+            }
+         }
+      std::string strMessage = curl_easy_strerror(aResult);
+      strMessage += " (curl " + std::to_string(static_cast<int>(aResult)) + ")";
+      if(!strHost.empty()) strMessage += "; host: " + strHost;
+      if(aVerify == CURLE_OK) strMessage += "; TLS verify result: " + std::to_string(iVerify);
+      // Avoid exposing signed redirect URLs in generic transfer diagnostics.
+      if(aResult == CURLE_PEER_FAILED_VERIFICATION && arrError[0] &&
+         std::string_view(arrError.data()).find("://") == std::string_view::npos)
+         strMessage += "; " + std::string(arrError.data());
+      throw std::runtime_error(strMessage);
+      }
    long iStatus {};
    if(curl_easy_getinfo(p.get(), CURLINFO_RESPONSE_CODE, &iStatus) != CURLE_OK) throw std::runtime_error("HTTP status unavailable");
    aFile.close();
