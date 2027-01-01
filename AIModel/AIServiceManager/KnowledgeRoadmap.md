@@ -1,5 +1,3 @@
 # Knowledge and training management
 
-The existing VCL manager owns the workflow. Models remain independent of knowledge. The first increment initializes and enumerates local corpus directories; discovery is not import or qualification. Place private ZIP archives under D:\local\AIKnowledge\corpus. Never commit private corpus content.
-
-Next: verify manifest and hashes, safe native ZIP extraction, transactional PostgreSQL import, search and activation, source revision management, training dataset approval, native adapter training qualification and evaluation. No training runtime is enabled yet.
+File-based first. PostgreSQL is deferred until the end of integration. Place private ZIP archives in D:\local\AIKnowledge\corpus. The native importer validates schema 1, file hashes, JSONL counts and unique IDs, extracts into a new staging directory and publishes by rename. Existing corpus directories are not overwritten. Import is not training approval or activation. Next: file-based browsing, retrieval, activation, source composer, dataset approval and native training qualification. Never commit private corpus content.

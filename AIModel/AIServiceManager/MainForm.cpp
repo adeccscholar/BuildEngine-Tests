@@ -3,6 +3,7 @@
 #include "MainForm.h"
 #include "../AIConfiguration.h"
 #include "NativeProcess.h"
+#include "NativeCorpus.h"
 #include <pugixml.hpp>
 #include <algorithm>
 #include <chrono>
@@ -33,6 +34,7 @@ __fastcall TMainForm::TMainForm(TComponent* theOwner) : TForm(theOwner) {
       Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str()));
       KnowledgeInitialize->Enabled = false;
       KnowledgeRefresh->Enabled = false;
+      KnowledgeImport->Enabled = false;
       }
    }
 __fastcall TMainForm::~TMainForm() {
@@ -114,7 +116,7 @@ void __fastcall TMainForm::TimerTick(TObject*) {
    for(auto const& a : vecLines) Log->Lines->Add(UnicodeString(a.c_str()));
    while(Log->Lines->Count > 3000) Log->Lines->Delete(0);
    bool const bFinished = std::erase_if(vecJobs, [](auto const& a) { return a->bDone.load(); }) != 0;
-   if(bFinished) RefreshClick(nullptr);
+   if(bFinished) { RefreshClick(nullptr); KnowledgeRefreshClick(nullptr); }
    for(int i=0; i<Models->Items->Count; ++i) {
       auto* pItem = Models->Items->Item[i];
       std::wstring const strId = pItem->Caption.c_str();
@@ -167,4 +169,32 @@ void __fastcall TMainForm::KnowledgeRefreshClick(TObject*) {
    catch(std::exception const& aError) {
       Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str()));
       }
+   }
+
+void __fastcall TMainForm::KnowledgeImportClick(TObject*) {
+   if(!Corpora->Selected) return;
+   try {
+      if(std::ranges::any_of(vecJobs,[](auto const& a){return a->strId==L"knowledge-import";}))
+         throw std::runtime_error("Corpus import already active");
+      auto const aArchive=fs::path(Corpora->Selected->SubItems->Strings[2].c_str());
+      if(aArchive.extension()!=L".zip" || !fs::is_regular_file(aArchive))
+         throw std::runtime_error("Select a corpus ZIP archive");
+      auto a=std::make_unique<Job>();
+      a->strId=L"knowledge-import";
+      auto* pJob=a.get();
+      a->theThread=std::jthread([this,pJob,aArchive](std::stop_token aStop) {
+         try {
+            Append(L"Validating corpus archive...");
+            auto const uRecords=adecc::knowledge::ImportCorpus(aArchive,aStop);
+            Append(L"Corpus imported; validated records: "+std::to_wstring(uRecords));
+            }
+         catch(std::exception const& aError) { Append(pugi::as_wide(aError.what())); }
+         pJob->bDone.store(true);
+         });
+      vecJobs.push_back(std::move(a));
+      }
+   catch(std::exception const& aError) { Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str())); }
+   }
+void __fastcall TMainForm::KnowledgeCancelClick(TObject*) {
+   for(auto& a:vecJobs) if(a->strId==L"knowledge-import") a->theThread.request_stop();
    }

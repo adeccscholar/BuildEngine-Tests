@@ -21,6 +21,10 @@ __published:
    TTabSheet* TrainingPage;
    TListView* Corpora;
    TButton* KnowledgeRefresh;
+   TButton* KnowledgeImport;
+   TButton* KnowledgeCancel;
+   void __fastcall KnowledgeImportClick(TObject* Sender);
+   void __fastcall KnowledgeCancelClick(TObject* Sender);
    TButton* KnowledgeInitialize;
    TMemo* TrainingStatus;
    void __fastcall KnowledgeRefreshClick(TObject* Sender);

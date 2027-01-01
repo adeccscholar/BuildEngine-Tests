@@ -90,6 +90,18 @@ object MainForm: TMainForm
         Caption = 'Refresh corpus inventory'
         OnClick = KnowledgeRefreshClick
       end
+      object KnowledgeImport: TButton
+        Align = alTop
+        Height = 32
+        Caption = 'Validate and import selected ZIP'
+        OnClick = KnowledgeImportClick
+      end
+      object KnowledgeCancel: TButton
+        Align = alTop
+        Height = 32
+        Caption = 'Cancel corpus import'
+        OnClick = KnowledgeCancelClick
+      end
       object Corpora: TListView
         Align = alClient
         ViewStyle = vsReport
