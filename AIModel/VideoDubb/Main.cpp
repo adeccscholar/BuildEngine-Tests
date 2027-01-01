@@ -409,6 +409,21 @@ void ExtractReusable(std::filesystem::path const& aSource, std::filesystem::path
    Publish(aOutput/"source-key.json",aKey);
 }
 
+/** \brief Require an active-sound onset within the retained leading margin.
+\details A fully silent or minutes-delayed WAV is never accepted merely because
+its byte size matches the trimmed MP4 duration. The same 20-ms RMS threshold
+is used in the original trim plan and the acoustic-analysis stage.
+\param aAnalysis Acoustic activity analysis derived from trimmed PCM.
+\throw std::runtime_error On an empty or excessive silent lead-in.
+*/
+void ValidateTrimmedAudioStart(nlohmann::json const& aAnalysis) {
+   auto const& aIntervals=aAnalysis.at("candidate_intervals");
+   if(aIntervals.empty()) throw std::runtime_error("Trimmed audio has no measurable activity");
+   int64_t const iOnset=aIntervals.at(0).at("start_sample").get<int64_t>();
+   if(iOnset<0 || iOnset>5*16000)
+      throw std::runtime_error("Trimmed audio still contains more than five seconds of silent lead-in");
+}
+
 /** \brief Prepare synchronized audio exclusively from the trimmed MP4.
 \details Original media PCM is used only to estimate the trim plan. The
 finished MP4 is the sole source for the WAV, PCM and speaker analysis.
@@ -450,6 +465,7 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
             prep::Load(aPCM/"manifest.json").value("rebase_first_audio_frame",false)!=true ||
             prep::Load(aAnalysis).at("complete")!=true)
             throw std::runtime_error("Prepared media differs; existing results preserved");
+         ValidateTrimmedAudioStart(prep::Load(aAnalysis));
          std::cerr << "Reuse WAV decoded from trimmed MP4 (zero-based)\n";
          return;
       }
@@ -499,8 +515,9 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
    }
    if(!bVideo || !bAudio) throw std::runtime_error("Trimmed video or audio stream missing");
    // The WAV is assembled from normalized, decoded audio of aTrimmed only.
-   prep::ExportWave(aPCM,aWAV,iVideoSamples);
    adecc::ai::speaker_analysis::AnalyzeTo(aPCM,aAnalysis);
+   ValidateTrimmedAudioStart(prep::Load(aAnalysis));
+   prep::ExportWave(aPCM,aWAV,iVideoSamples);
    auto const aWAVManifest=prep::Load(fs::path(aWAV.string()+".manifest.json"));
    if(aWAVManifest.at("origin_sample")!=0 ||
       aWAVManifest.at("total_samples")!=iVideoSamples ||
