@@ -400,6 +400,104 @@ void ExtractReusable(std::filesystem::path const& aSource, std::filesystem::path
    Publish(aOutput/"source-key.json",aKey);
 }
 
+/** \brief Publish 16-kHz PCM cut to the actual video presentation interval.
+\details Uses absolute source PCM timestamps and the video's aligned keyframe
+origin. Only source samples intersecting the trimmed interval are retained.
+Real source gaps are represented by zero samples; source lead-in is never
+copied or interpreted as trimmed-video silence. Output is bounded in 30-second
+segments and uses exactly the video presentation sample count.
+\param aSourcePCM Temporary original PCM extraction.
+\param aOutputPCM New trimmed PCM directory.
+\param iOriginUs Actual aligned video cut start, in original microseconds.
+\param iDurationUs Trimmed video presentation duration, in microseconds.
+\throw std::exception On invalid source coordinates or I/O errors.
+*/
+void ClipTrimmedPCM(std::filesystem::path const& aSourcePCM,
+                    std::filesystem::path const& aOutputPCM,
+                    int64_t iOriginUs,int64_t iDurationUs) {
+   namespace fs=std::filesystem;
+   namespace prep=videodubb::preparation;
+   auto const aManifest=prep::Load(aSourcePCM/"manifest.json");
+   if(aManifest.at("complete")!=true || aManifest.at("sample_rate")!=16000 ||
+      aManifest.at("channels")!=1 || aManifest.at("format")!="s16le")
+      throw std::runtime_error("Invalid source PCM for trimmed media");
+   if(iOriginUs<0 || iDurationUs<=0) throw std::runtime_error("Invalid video cut coordinates");
+   int64_t const iOrigin=av_rescale_q(iOriginUs,AV_TIME_BASE_Q,AVRational{1,16000});
+   int64_t const iDuration=av_rescale_q(iDurationUs,AV_TIME_BASE_Q,AVRational{1,16000});
+   if(iDuration<=0 || iOrigin>std::numeric_limits<int64_t>::max()-iDuration)
+      throw std::runtime_error("Invalid trimmed PCM interval");
+   auto const iFinal=iOrigin+iDuration;
+   SegmentWriter aWriter(aOutputPCM,30);
+   std::array<int16_t,16384> arrSamples{};
+   int64_t iPosition=iOrigin;
+   std::size_t uCopied=0;
+   auto AppendSilence=[&](int64_t iUntil) {
+      std::fill(arrSamples.begin(),arrSamples.end(),int16_t{0});
+      while(iPosition<iUntil) {
+         auto const uCount=static_cast<std::size_t>(
+            std::min<int64_t>(iUntil-iPosition,arrSamples.size()));
+         aWriter.Append(std::span<int16_t const>(arrSamples.data(),uCount),iPosition-iOrigin);
+         iPosition+=static_cast<int64_t>(uCount);
+      }
+   };
+   auto const uSegments=aManifest.at("segment_count").get<std::size_t>();
+   for(std::size_t u=0;u<uSegments && iPosition<iFinal;++u) {
+      auto const strName="segment-"+std::to_string(u)+".pcm";
+      auto const aRecord=prep::Load(aSourcePCM/(strName+".json"));
+      auto const iStart=aRecord.at("start_sample").get<int64_t>();
+      auto const iEnd=aRecord.at("end_sample").get<int64_t>();
+      auto const aPath=aSourcePCM/strName;
+      if(iEnd<=iStart || !fs::is_regular_file(aPath) ||
+         fs::file_size(aPath)!=static_cast<uint64_t>(iEnd-iStart)*2)
+         throw std::runtime_error("Invalid source PCM segment in trim");
+      if(iEnd<=iOrigin) continue;
+      if(iStart>=iFinal) break;
+      auto const iCopyStart=std::max(iStart,iOrigin);
+      auto const iCopyEnd=std::min(iEnd,iFinal);
+      if(iCopyEnd<=iPosition) continue;
+      if(iCopyStart<iPosition)
+         throw std::runtime_error("Overlapping source PCM timestamps");
+      AppendSilence(iCopyStart);
+      std::ifstream aInput(aPath,std::ios::binary);
+      aInput.seekg((iCopyStart-iStart)*2,std::ios::beg);
+      if(!aInput) throw std::runtime_error("Cannot seek source PCM");
+      while(iPosition<iCopyEnd) {
+         auto const uCount=static_cast<std::size_t>(
+            std::min<int64_t>(iCopyEnd-iPosition,arrSamples.size()));
+         auto const iBytes=static_cast<std::streamsize>(uCount*sizeof(int16_t));
+         aInput.read(reinterpret_cast<char*>(arrSamples.data()),iBytes);
+         if(aInput.gcount()!=iBytes) throw std::runtime_error("Source PCM truncated during trim");
+         aWriter.Append(std::span<int16_t const>(arrSamples.data(),uCount),iPosition-iOrigin);
+         iPosition+=static_cast<int64_t>(uCount);
+         uCopied+=uCount;
+      }
+   }
+   if(!uCopied) throw std::runtime_error("No audio samples intersect the trimmed video");
+   AppendSilence(iFinal);
+   aWriter.Finish({{"schemaVersion",1},{"source",prep::Load(aSourcePCM/"manifest.json").at("source")},
+      {"sample_rate",16000},{"channels",1},{"format","s16le"},
+      {"time_base",{{"num",1},{"den",16000}}},{"segment_seconds",30},
+      {"trim_revision",3},{"trim_origin_us",iOriginUs},
+      {"presentation_samples",iDuration},{"source_pcm_manifest",aManifest}});
+}
+
+/** \brief Remove stale synchronized outputs, keeping forensic evidence.
+\details Called only when the previous preparation revision is obsolete.
+\param aWorkspace Preparation workspace.
+\throw std::exception On a filesystem error.
+*/
+void ArchiveLegacyPreparedAudio(std::filesystem::path const& aWorkspace) {
+   namespace fs=std::filesystem;
+   for(auto const& aPath: {
+       aWorkspace/"manifest.json",
+       aWorkspace/"03-pcm",
+       aWorkspace/"04-audio.wav",
+       aWorkspace/"04-audio.wav.manifest.json",
+       aWorkspace/"05-acoustic-analysis.json"}) {
+      videodubb::preparation::PreserveInterrupted(aPath);
+   }
+}
+
 /** \brief Prepare one canonical trimmed media timeline for all subsequent work.
 \details Original audio is decoded into temporary PCM solely to establish trim
 boundaries. On successful preparation it is removed: final PCM, WAV and acoustic
