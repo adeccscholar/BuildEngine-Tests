@@ -4,7 +4,7 @@
 
 ## Canonical trimmed media preparation
 
-All downstream audio, transcription, speaker-analysis and synthesized-video stages use the **same trimmed MP4** as their media source. The original source is read-only and is used only to compute initial acoustic trim boundaries. The temporary source PCM directory is removed after successful preparation. No full-length source WAV or other original-length audio is published as an ordinary processing artifact.
+All downstream audio, transcription, speaker-analysis and synthesized-video stages use the **same trimmed MP4** as their media source. The original source is read directly, never copied into the workspace, and is used only to compute initial acoustic trim boundaries and to remux the trimmed MP4. Only its SHA-256 content fingerprint is persisted as source identity; neither its filesystem path, size nor modification time is used as the pipeline source key. The temporary source PCM directory is removed after successful preparation. No full-length source WAV or other original-length audio is published as an ordinary processing artifact.
 
 ```text
 VideoDubb prepare "D:\recordings\lecture.mp4" "D:\work\lecture-preparation"
@@ -25,7 +25,7 @@ Standalone `prepare` writes:
 
 The initial `00-trim-input/` PCM is transient; it is deleted after successful preparation and reconstructed only for an interrupted retry. The pipeline does not copy the original into a separate source directory.
 
-On both `prepare` and `run`, the trim operation is performed first. The complete dubbing pipeline uses `00-preparation/02-trimmed.mp4` as both its extraction source and the video passed to the final Mux operation. Existing earlier pipeline workspaces are refused by the `media_preparation_revision=4` contract rather than silently mixing previously padded WAV and source-time coordinates. Use a fresh workspace for a first trimmed run.
+On both `prepare` and `run`, the trim operation is performed first. The complete dubbing pipeline uses `00-preparation/02-trimmed.mp4` as both its extraction source and the video passed to the final Mux operation. The pipeline identifies the source by SHA-256 in `pipeline.json` (settings schema 2). Existing schema-1 path-based pipeline settings may be migrated without recomputing downstream stages only if the existing version-4 preparation manifest proves the same source hash and all other processing settings agree. Different bytes or settings require a separate workspace; previously padded WAV/source-time coordinates cannot be silently reused. Use a fresh workspace for a first trimmed run.
 
 The WAV is decoded directly from `02-trimmed.mp4`. The decoding stage rebases the first decoded trimmed-media audio frame to sample zero. PCM gaps within the selected media are preserved; the removed original lead-in is not reconstructed as silence. The WAV is bounded and padded to the trimmed MP4 container duration. The strict byte length is `44 + 2 * video_samples_at_16_kHz`; SHA-256 fingerprints of MP4 and WAV are persisted and checked. Idempotent reruns reuse matching completed artifacts without rewriting them. Native BCC64X runtime and real media A/V synchronization tests are not yet qualified.
 
