@@ -27,6 +27,7 @@
 #include "VideoOutput.h"
 #include "Subtitles.h"
 #include "Production.h"
+#include "MediaPreparation.h"
 #include "../knowledge/KnowledgeSelection.h"
 #include "ModelSelection.h"
 extern "C" {
@@ -337,6 +338,91 @@ int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
    return iValue;
    }
 
+
+/** \brief Reuse or rebuild content-addressed PCM extraction.
+\details Existing complete segments are validated, including their sizes.
+Invalid or interrupted stages are archived before recomputation.
+\param aSource Local media file.
+\param aOutput PCM directory.
+\param iStream Source audio stream index.
+\param uSeconds Segment length in seconds.
+\throw std::exception On invalid media, extraction or persistence failure.
+*/
+void ExtractReusable(std::filesystem::path const& aSource, std::filesystem::path const& aOutput,
+                     int iStream, unsigned uSeconds) {
+   namespace fs=std::filesystem;
+   using videodubb::preparation::Load;
+   using videodubb::preparation::Fingerprint;
+   using videodubb::preparation::Publish;
+   json const aKey={{"schemaVersion",1},{"source_sha256",Fingerprint(aSource)},
+      {"stream_index",iStream},{"segment_seconds",uSeconds}};
+   if(fs::exists(aOutput)) {
+      bool bReusable=false;
+      try {
+         if(Load(aOutput/"source-key.json")==aKey) {
+            auto const aManifest=Load(aOutput/"manifest.json");
+            if(aManifest.at("complete")!=true ||
+               aManifest.at("stream_index")!=iStream ||
+               aManifest.at("segment_seconds")!=uSeconds)
+               throw std::runtime_error("Extraction manifest mismatch");
+            bReusable=true;
+            auto const uCount=aManifest.at("segment_count").get<std::size_t>();
+            for(std::size_t u=0;u<uCount;++u) {
+               auto const strName="segment-"+std::to_string(u)+".pcm";
+               auto const aRecord=Load(aOutput/(strName+".json"));
+               auto const iSamples=aRecord.at("sample_count").get<int64_t>();
+               if(iSamples<=0 || !fs::is_regular_file(aOutput/strName) ||
+                  fs::file_size(aOutput/strName)!=static_cast<uint64_t>(iSamples)*2) {
+                  bReusable=false;
+                  break;
+               }
+            }
+         }
+      }
+      catch(std::exception const&) { bReusable=false; }
+      if(bReusable) {
+         std::cerr << "Reuse validated PCM extraction\n";
+         return;
+      }
+      for(std::size_t u=1;;++u) {
+         auto aArchive=aOutput;
+         aArchive += ".interrupted-"+std::to_string(u);
+         if(!fs::exists(aArchive)) {
+            fs::rename(aOutput,aArchive);
+            std::cerr << "Archived previous PCM stage: " << aArchive.string() << '\n';
+            break;
+         }
+      }
+   }
+   Extract(aSource,aOutput,iStream,uSeconds);
+   Publish(aOutput/"source-key.json",aKey);
+}
+
+/** \brief Prepare imported media, extracted WAV and acoustic trim plan.
+\details Idempotent standalone preparation in a dedicated sub-workspace.
+The existing end-to-end VideoDubb run contract is not altered.
+\param aSource Original media file.
+\param aWorkspace Dedicated preparation workspace.
+\throw std::exception On any missing or inconsistent artifact.
+*/
+void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path const& aWorkspace) {
+   namespace fs=std::filesystem;
+   if(!fs::is_regular_file(aSource)) throw std::runtime_error("Missing input media");
+   auto const aImported=aWorkspace/"00-source"/aSource.filename();
+   videodubb::preparation::Import(aSource,aImported);
+   auto const aPCM=aWorkspace/"01-pcm";
+   auto const aInfo=Inspect(aImported);
+   for(auto const& aStream:aInfo.at("streams")) {
+      if(aStream.at("type")!="audio") continue;
+      ExtractReusable(aImported,aPCM,aStream.at("index").get<int>(),30);
+      videodubb::preparation::ExportWave(aPCM,aWorkspace/"02-audio.wav");
+      videodubb::preparation::PlanTrim(aPCM,aWorkspace/"03-trim-plan.json");
+      std::cout << "Prepared: " << aWorkspace.string() << '\n';
+      return;
+   }
+   throw std::runtime_error("No audio stream in imported media");
+}
+
 /** \brief Execute the available dubbing stages in a persistent workspace.
 \details Completed stages are reused. Existing incomplete stages are never overwritten.
 \param aMedia Original media file.
@@ -504,6 +590,23 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       whisper_log_set(videodubb::NativeLog, nullptr);
       llama_log_set(videodubb::NativeLog, nullptr);
       av_log_set_level(AV_LOG_WARNING);
+
+      if(iArgc==4 && std::wstring_view(aArgv[1])==L"prepare") {
+         PrepareMedia(aArgv[2],aArgv[3]);
+         return 0;
+      }
+      if(iArgc==4 && std::wstring_view(aArgv[1])==L"import") {
+         videodubb::preparation::Import(aArgv[2],aArgv[3]);
+         return 0;
+      }
+      if(iArgc==4 && std::wstring_view(aArgv[1])==L"wav") {
+         videodubb::preparation::ExportWave(aArgv[2],aArgv[3]);
+         return 0;
+      }
+      if(iArgc==4 && std::wstring_view(aArgv[1])==L"trim-plan") {
+         videodubb::preparation::PlanTrim(aArgv[2],aArgv[3]);
+         return 0;
+      }
       if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"run") {
          RunPipeline(aArgv[2],aArgv[3],aArgv[0]);
          return 0;
@@ -581,11 +684,11 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          return 0;
          }
       if(iArgc == 6 && std::wstring_view(aArgv[1]) == L"extract") {
-         Extract(aArgv[2], aArgv[3], ParseNumber(aArgv[4], 0, 100000), static_cast<unsigned>(ParseNumber(aArgv[5], 1, 300)));
+         ExtractReusable(aArgv[2], aArgv[3], ParseNumber(aArgv[4], 0, 100000), static_cast<unsigned>(ParseNumber(aArgv[5], 1, 300)));
          return 0;
          }
       if(iArgc != 3 || std::wstring_view(aArgv[1]) != L"inspect") {
-         std::cerr << "Usage: VideoDubb run <local-media-file> <workspace-directory>\n       VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb analyze-prosody <pcm-directory> <prosody-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb speak <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
+         std::cerr << "Usage: VideoDubb run <local-media-file> <workspace-directory>\n       VideoDubb prepare <media-file> <preparation-workspace>\n       VideoDubb import <media-file> <destination-file>\n       VideoDubb wav <pcm-directory> <output.wav>\n       VideoDubb trim-plan <pcm-directory> <plan.json>\n       VideoDubb inspect <local-media-file>\n       VideoDubb extract <local-media-file> <new-output-directory> <audio-stream-index> <segment-seconds>\n       VideoDubb transcribe <pcm-directory> <new-output-directory> <model-id|model-file> <language|auto> <threads> <cpu|device-name> [AIModels.xml]\n       VideoDubb devices\n       VideoDubb analyze-audio <pcm-directory> <new-output-directory>\n       VideoDubb analyze-prosody <pcm-directory> <prosody-directory>\n       VideoDubb reconstruct <correction-directory> <new-output-directory>\n       VideoDubb recover-translation <translation-directory> <new-output-directory>\n       VideoDubb speak <translation-directory> <new-output-directory>\n       VideoDubb plan-speech <translation-directory> <new-output-directory>\n       VideoDubb translate <reconstruction-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb correct <assembly-directory> <new-output-directory> <model-id|file> <cpu|device-name> [AIModels.xml]\n       VideoDubb assemble <transcript-directory> <new-output-directory> <knowledge-directory>\n       VideoDubb knowledge <query> <domain|*> <max-records> <max-bytes> <knowledge-directory>\n";
          return 2;
          }
       std::cout << Inspect(aArgv[2]).dump(2) << '\n';
