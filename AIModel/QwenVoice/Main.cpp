@@ -45,6 +45,27 @@ on Windows, and must not be used for UTF-8 argv values.
 }
 
 
+/** \brief Encode native Windows text as strict UTF-8.
+\details Rejects invalid UTF-16 instead of replacing characters.
+\param svText Native UTF-16 text.
+\returns UTF-8 encoded text.
+\throw std::runtime_error On invalid input or conversion failure.
+*/
+[[nodiscard]] std::string ToUtf8(std::wstring_view svText) {
+   if(svText.empty()) return {};
+   if(svText.size()>static_cast<std::size_t>(std::numeric_limits<int>::max()))
+      throw std::runtime_error("UTF-16 input exceeds conversion limit");
+   int const iUnits=static_cast<int>(svText.size());
+   int const iBytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,
+      svText.data(),iUnits,nullptr,0,nullptr,nullptr);
+   if(iBytes<=0) throw std::runtime_error("Invalid UTF-16 input");
+   std::string strUtf8(static_cast<std::size_t>(iBytes),'\0');
+   if(WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,
+      svText.data(),iUnits,strUtf8.data(),iBytes,nullptr,nullptr)!=iBytes)
+      throw std::runtime_error("Cannot encode UTF-16 input as UTF-8");
+   return strUtf8;
+   }
+
 using adecc::voice::profiles::ResolveModelPair;
 
 [[nodiscard]] std::uint16_t Read16(std::istream& aInput) {
@@ -206,7 +227,9 @@ void SelfTest() {
          std::ranges::all_of(vecAudio,[](float fl){return fl==0.0f;}))
          throw std::runtime_error("Reference excerpt resampling contract failed");
       // Regression: native Unicode reference text must serialize as valid UTF-8.
-      std::string const strGerman="Höhen, Tiefen und Pausen für die Stimme";
+      std::string const strGerman=ToUtf8(L"H\u00F6hen, Tiefen und Pausen f\u00FCr die Stimme");
+      if(strGerman!="H\xC3\xB6hen, Tiefen und Pausen f\xC3\xBCr die Stimme")
+         throw std::runtime_error("Windows UTF-16 to UTF-8 conversion failed");
       nlohmann::json const aReferenceText={{"reference_text",strGerman}};
       if(nlohmann::json::parse(aReferenceText.dump())
             .at("reference_text").get<std::string>()!=strGerman)
@@ -300,6 +323,8 @@ int Run(int argc,char** argv) {
                throw std::runtime_error("Invalid excerpt time");
             return iValue;
          };
+         // Validate the transcript before hashing models or extracting a voice.
+         (void)nlohmann::json(std::string(argv[9])).dump();
          auto const aModels=ResolveModelPair(PathUtf8(argv[2]));
          auto const strSpeaker=profiles::ConfirmedSpeaker(PathUtf8(argv[4]),argv[5]);
          auto const iStart=ParseSeconds(argv[7]),iSeconds=ParseSeconds(argv[8]);
@@ -395,19 +420,7 @@ int wmain(int iArgc,wchar_t* aArgv[]) {
       std::vector<char*> vecArgs;
       vecArgs.reserve(static_cast<std::size_t>(iArgc));
       for(int i=0;i<iArgc;++i) {
-         auto const iUnits=static_cast<int>(std::wcslen(aArgv[i]));
-         if(iUnits==0) {
-            vecUtf8.emplace_back();
-            continue;
-         }
-         int const iBytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,
-            aArgv[i],iUnits,nullptr,0,nullptr,nullptr);
-         if(iBytes<=0) throw std::runtime_error("Invalid UTF-16 command-line argument");
-         std::string strUtf8(static_cast<std::size_t>(iBytes),'\0');
-         if(WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,
-            aArgv[i],iUnits,strUtf8.data(),iBytes,nullptr,nullptr)!=iBytes)
-            throw std::runtime_error("Cannot encode command-line argument as UTF-8");
-         vecUtf8.push_back(std::move(strUtf8));
+         vecUtf8.push_back(ToUtf8(aArgv[i]));
       }
       for(auto& strArg:vecUtf8) vecArgs.push_back(strArg.data());
       return Run(iArgc,vecArgs.data());
