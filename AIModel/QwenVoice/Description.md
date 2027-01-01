@@ -18,6 +18,14 @@ The composer uses `AIModels.xml`, with default `D:\local\AIModels`. Model files 
 
 ## Native model qualification
 
+First run the model-independent audio-reference test after rebuilding:
+
+```bat
+AIVoiceService.exe --self-test
+```
+
+This tests selecting a two-second excerpt from a longer 16-kHz WAV, resampling to 24 kHz with the managed FFmpeg library and writing a valid 24-kHz WAV. It does not initialize qwentts.cpp models.
+
 ```bat
 AIVoiceService.exe models "D:\local\AIModels"
 AIVoiceService.exe smoke "D:\local\AIModels" Vulkan1 "D:\local\AIModels\voice-smoke.wav"
