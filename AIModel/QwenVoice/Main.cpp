@@ -45,54 +45,7 @@ void WriteWave(std::filesystem::path const& aPath,std::span<float const> aSample
 namespace {
 namespace fs=std::filesystem;
 
-/** \brief Locate one pinned GGUF artifact in the managed model store.
-\details Only canonical BuildEngine AIModelComposer layout is accepted.
-An ambiguous set of installed revisions is rejected, never selected by
-filesystem ordering.
-\param aRoot AIModelsRoot directory.
-\param svId Explicit managed model catalog identifier.
-\param svFilename Exact managed artifact filename.
-\returns Verified existing file path (not a cryptographic integrity check).
-\throw std::runtime_error On absence, ambiguity or invalid layout.
-*/
-[[nodiscard]] fs::path FindModel(fs::path const& aRoot,
-      std::string_view svId,std::string_view svFilename) {
-   auto const aDirectory=aRoot/std::string(svId);
-   if(!fs::is_directory(aDirectory))
-      throw std::runtime_error("Missing installed model: "+aDirectory.string()+
-         " (use AIModelComposer install)");
-   std::vector<fs::path> vecMatches;
-   for(auto const& aRevision:fs::directory_iterator(aDirectory)) {
-      if(!aRevision.is_directory() || aRevision.is_symlink() ||
-         aRevision.path().filename().string().ends_with(".partial")) continue;
-      auto const aPath=aRevision.path()/std::string(svFilename);
-      if(fs::is_regular_file(aPath) && !fs::is_symlink(aPath))
-         vecMatches.push_back(aPath);
-   }
-   if(vecMatches.size()!=1)
-      throw std::runtime_error("Expected exactly one installed revision for "+
-         std::string(svId)+"; found "+std::to_string(vecMatches.size()));
-   return vecMatches.front();
-}
-
-struct ModelFiles {
-   fs::path aTalker;
-   fs::path aCodec;
-};
-
-/** \brief Resolve a native Qwen3-TTS Base 0.6B test pair.
-\details Resolves the managed catalog model IDs. The codec and talker
-must both exist; upstream tensor/ABI qualification is still mandatory.
-\param aRoot AIModelsRoot.
-\returns One unambiguous GGUF talker and codec pair.
-\throw std::exception On invalid or ambiguous model installation.
-*/
-[[nodiscard]] ModelFiles ResolveModelPair(fs::path const& aRoot) {
-   return {
-      FindModel(aRoot,"qwen3-tts-0.6b-base-q8-0","qwen-talker-0.6b-base-Q8_0.gguf"),
-      FindModel(aRoot,"qwen3-tts-tokenizer-q8-0","qwen-tokenizer-12hz-Q8_0.gguf")
-   };
-}
+using adecc::voice::profiles::ResolveModelPair;
 
 [[nodiscard]] std::uint16_t Read16(std::istream& aInput) {
    std::array<unsigned char,2> a{};
