@@ -12,5 +12,7 @@ See [AI service usage](AI_SERVICE_USAGE.md) for all build and install commands, 
 
 ## Further showcases and concepts
 
-- [VideoDubb](VideoDubb/Description.md): native media inspection and staged dubbing roadmap.
+- [VideoDubb](VideoDubb/Description.md): native media inspection and staged dubbing. [Idempotent media preparation and speaker qualification](MEDIA_AND_SPEAKER_QUALIFICATION.md).
+- [AISpeakerAnalysis](AISpeakerAnalysis/Description.md): independent acoustic activity analysis and candidate intervals (not yet neural diarization).
+- [AISpeakerService](AISpeakerService/Description.md): persistent speaker identities, name qualification, merge and reference provenance.
 - [Local knowledge and model adaptation](LOCAL_KNOWLEDGE_AND_TRAINING.md): RAG, LoRA and offline training design.
