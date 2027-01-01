@@ -415,6 +415,11 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
    namespace fs=std::filesystem;
    namespace prep=videodubb::preparation;
    if(!fs::is_regular_file(aSource)) throw std::runtime_error("Missing input media");
+   // Version-1 preparation workspaces published untrimmed PCM/WAV. Never
+   // accept or silently mix those artifacts into the synchronized contract.
+   if(fs::exists(aWorkspace/"00-source") || fs::exists(aWorkspace/"01-pcm") ||
+      fs::exists(aWorkspace/"02-audio.wav") || fs::exists(aWorkspace/"04-trimmed.mp4"))
+      throw std::runtime_error("Legacy untrimmed preparation workspace; use a new directory");
    auto const aTrimInput=aWorkspace/"00-trim-input";
    auto const aPlan=aWorkspace/"01-trim-plan.json";
    auto const aTrimmed=aWorkspace/"02-trimmed.mp4";
@@ -433,6 +438,13 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
          prep::Load(aPCM/"manifest.json").at("complete")!=true ||
          prep::Load(aAnalysis).at("complete")!=true)
          throw std::runtime_error("Prepared media workspace differs; existing artifacts retained");
+      auto const aEvidence=prep::Load(aAnalysis).at("source_segments");
+      for(auto const& aSegment:aEvidence) {
+         auto const aPCMFile=aPCM/aSegment.at("file").get<std::string>();
+         if(!fs::is_regular_file(aPCMFile) ||
+            prep::Fingerprint(aPCMFile)!=aSegment.at("sha256"))
+            throw std::runtime_error("Trimmed speaker PCM evidence differs");
+      }
       std::cerr << "Reuse synchronized trimmed media, PCM, WAV and speaker analysis\n";
       return;
    }
