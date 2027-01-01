@@ -301,13 +301,13 @@ int main(int argc,char** argv) {
          auto const aStored=profiles::Path(argv[4],strSpeaker);
          if(fs::is_regular_file(aStored)) {
             auto aExisting=videodubb::preparation::Load(aStored);
-            if(aExisting.at("reference_wav_sha256")==strSourceHash &&
+            if(aExisting.at("reference_wav_sha256").get<std::string>()==strSourceHash &&
                aExisting.at("reference_start_seconds")==iStart &&
                aExisting.at("reference_duration_seconds")==iSeconds &&
-               aExisting.at("reference_text")==std::string(argv[9]) &&
-               aExisting.at("talker_sha256")==strTalkerHash &&
-               aExisting.at("codec_sha256")==strCodecHash &&
-               aExisting.at("native_abi")==std::string(qt_version())) {
+               aExisting.at("reference_text").get<std::string>()==std::string(argv[9]) &&
+               aExisting.at("talker_sha256").get<std::string>()==strTalkerHash &&
+               aExisting.at("codec_sha256").get<std::string>()==strCodecHash &&
+               aExisting.at("native_abi").get<std::string>()==std::string(qt_version())) {
                std::cout<<"Reuse qualified speaker voice reference: "<<aStored.string()<<'\n';
                return 0;
             }
