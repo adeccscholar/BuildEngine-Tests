@@ -5,6 +5,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
+#include <memory>
 #include <cwchar>
 #include <iostream>
 #include <algorithm>
@@ -408,13 +410,20 @@ int Run(int argc,char** argv) {
 /** \brief Receive native UTF-16 Windows arguments and preserve Unicode.
 \details All application text, including German reference transcripts and
 English synthesis text, is encoded as UTF-8 before JSON or Qwen processing.
-\param iArgc Number of Windows command-line arguments.
-\param aArgv UTF-16 Windows arguments.
 \returns Process exit status.
 \throw None: conversion and application errors are reported.
 */
-int wmain(int iArgc,wchar_t* aArgv[]) {
+int main() {
    try {
+      int iArgc=0;
+      auto* aArgv=CommandLineToArgvW(GetCommandLineW(),&iArgc);
+      if(!aArgv) throw std::runtime_error("Cannot read Unicode command-line arguments");
+      struct ArgumentsDeleter {
+         void operator()(wchar_t** pArgs) const noexcept {
+            LocalFree(pArgs);
+            }
+         };
+      std::unique_ptr<wchar_t*,ArgumentsDeleter> upArgs(aArgv);
       std::vector<std::string> vecUtf8;
       vecUtf8.reserve(static_cast<std::size_t>(iArgc));
       std::vector<char*> vecArgs;
@@ -423,6 +432,7 @@ int wmain(int iArgc,wchar_t* aArgv[]) {
          vecUtf8.push_back(ToUtf8(aArgv[i]));
       }
       for(auto& strArg:vecUtf8) vecArgs.push_back(strArg.data());
+      vecArgs.push_back(nullptr);
       return Run(iArgc,vecArgs.data());
    }
    catch(std::exception const& aError) {
