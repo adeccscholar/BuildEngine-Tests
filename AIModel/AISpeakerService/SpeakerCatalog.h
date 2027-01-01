@@ -91,6 +91,32 @@ inline void Register(json& aCatalog, std::string const& strId, std::string const
       {"qualified",!strName.empty()}});
 }
 
+/** \brief Resolve a stable speaker ID through qualified aliases.
+\details Alias cycles and missing targets are rejected instead of silently
+creating an alternative speaker identity.
+\param aCatalog Speaker catalog.
+\param strId Existing ID or alias.
+\returns Canonical non-aliased speaker ID.
+\throw std::runtime_error On unknown identity or an alias cycle.
+*/
+inline std::string Canonical(json const& aCatalog,std::string const& strId) {
+   auto strCurrent=strId;
+   auto const uLimit=aCatalog.at("speakers").size();
+   for(std::size_t uDepth=0;uDepth<=uLimit;++uDepth) {
+      bool bFound=false;
+      for(auto const& aSpeaker:aCatalog.at("speakers")) {
+         if(aSpeaker.at("id")!=strCurrent) continue;
+         bFound=true;
+         if(!aSpeaker.contains("aliasOf")) return strCurrent;
+         strCurrent=aSpeaker.at("aliasOf").get<std::string>();
+         if(strCurrent.empty()) throw std::runtime_error("Empty speaker alias");
+         break;
+      }
+      if(!bFound) throw std::runtime_error("Unknown speaker ID or broken alias");
+   }
+   throw std::runtime_error("Cyclic speaker aliases");
+}
+
 /** \brief Confirm or correct a speaker's display name.
 \details Stable IDs and accumulated observations remain unchanged.
 \param aCatalog Mutable catalog.
@@ -100,8 +126,9 @@ inline void Register(json& aCatalog, std::string const& strId, std::string const
 */
 inline void Qualify(json& aCatalog, std::string const& strId, std::string const& strName) {
    if(strName.empty()) throw std::runtime_error("Qualified name must not be empty");
+   auto const strCanonical=Canonical(aCatalog,strId);
    for(auto& aSpeaker : aCatalog.at("speakers")) {
-      if(aSpeaker.at("id") != strId) continue;
+      if(aSpeaker.at("id") != strCanonical) continue;
       aSpeaker["name"] = strName;
       aSpeaker["qualified"] = true;
       return;
@@ -124,19 +151,16 @@ inline bool Observe(json& aCatalog, std::string const& strId,
                     std::string const& strModel) {
    if(strSourceHash.empty() || strRange.empty() || strModel.empty())
       throw std::runtime_error("Observation provenance is incomplete");
-   bool bKnown = false;
-   for(auto const& aSpeaker : aCatalog.at("speakers"))
-      bKnown |= aSpeaker.at("id") == strId;
-   if(!bKnown) throw std::runtime_error("Speaker is not registered");
+   auto const strCanonical=Canonical(aCatalog,strId);
    for(auto const& aObservation : aCatalog.at("observations"))
       if(aObservation.at("source") == strSourceHash &&
          aObservation.at("range") == strRange &&
          aObservation.at("model") == strModel) {
-         if(aObservation.at("speaker") != strId)
+         if(aObservation.at("speaker") != strCanonical)
             throw std::runtime_error("Observation already belongs to another speaker");
          return false;
       }
-   aCatalog["observations"].push_back({{"speaker",strId},{"source",strSourceHash},
+   aCatalog["observations"].push_back({{"speaker",strCanonical},{"source",strSourceHash},
       {"range",strRange},{"model",strModel},{"qualified",false}});
    return true;
 }
@@ -151,12 +175,16 @@ without adding duplicate evidence.
 */
 inline void Merge(json& aCatalog, std::string const& strSource, std::string const& strTarget) {
    if(strSource == strTarget) throw std::runtime_error("Speaker IDs must differ");
-   bool bSource = false, bTarget = false;
-   for(auto const& aSpeaker : aCatalog.at("speakers")) {
-      if(aSpeaker.at("id") == strSource) bSource = true;
-      if(aSpeaker.at("id") == strTarget && aSpeaker.value("qualified",false)) bTarget = true;
-   }
-   if(!bSource || !bTarget) throw std::runtime_error("Source or qualified target missing");
+   if(Canonical(aCatalog,strTarget)!=strTarget)
+      throw std::runtime_error("Merge target must be canonical");
+   auto const strResolvedSource=Canonical(aCatalog,strSource);
+   if(strResolvedSource==strTarget) return;
+   if(strResolvedSource!=strSource)
+      throw std::runtime_error("Source already merged into another speaker");
+   bool bTarget=false;
+   for(auto const& aSpeaker:aCatalog.at("speakers"))
+      if(aSpeaker.at("id")==strTarget && aSpeaker.value("qualified",false)) bTarget=true;
+   if(!bTarget) throw std::runtime_error("Merge target must be qualified");
    for(auto& aSpeaker : aCatalog.at("speakers"))
       if(aSpeaker.at("id") == strSource) aSpeaker["aliasOf"] = strTarget;
    for(auto& aObservation : aCatalog.at("observations"))
