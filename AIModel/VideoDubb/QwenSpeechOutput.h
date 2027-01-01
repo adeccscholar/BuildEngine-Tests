@@ -14,6 +14,8 @@ namespace videodubb {
 09-synthesis file and manifest contract. The caller must qualify the exact
 talker/codec pair and enroll a voice profile before using this opt-in backend.
 All speaker references are loaded once, not extracted for each segment.
+Only the speaker embedding conditions cross-language synthesis; reference
+codec frames and transcript are not passed to the synthesizer.
 \param aInput Complete translated text directory.
 \param aOutput New synthesis directory.
 \param aModelRoot AIModelComposer managed model directory.
@@ -62,7 +64,7 @@ inline void SpeakQwen(fs::path const& aInput,fs::path const& aOutput,
          {"speaker_id",strSpeakerId}};
       if(strStatus=="review" && !strEnglish.empty()) {
          auto const vecAudio=aSession.Synthesize(strEnglish,"English","","",
-            &aReference,strReferenceText);
+            &aReference);
          auto const strWave=strName+".wav";
          adecc::voice::WriteWave(aOutput/strWave,vecAudio);
          aResult["file"]=strWave;
@@ -77,7 +79,7 @@ inline void SpeakQwen(fs::path const& aInput,fs::path const& aOutput,
    Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},
       {"segment_count",uCount},{"spoken_segments",uSpoken},
       {"blocked_segments",uBlocked},{"synchronized",false},
-      {"engine","qwentts.cpp"},{"model_runtime_qualified",false},
+      {"engine","qwentts.cpp"},{"voice_mode","embedding"},{"model_runtime_qualified",false},
       {"voice_profile_sha256",prep::Fingerprint(aProfile)},
       {"speaker_id",strSpeakerId},{"talker_sha256",strTalkerSha},
       {"codec_sha256",strCodecSha},{"device",strDevice}});

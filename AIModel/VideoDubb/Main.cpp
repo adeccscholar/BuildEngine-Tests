@@ -576,6 +576,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
          aVoice->aSpeakerCatalog,strConfirmed);
       auto const aModels=adecc::voice::profiles::ResolveModelPair(aVoice->aModelsRoot);
       aSettings["synthesis_backend"]="qwentts.cpp";
+      aSettings["voice_mode"]="embedding";
       aSettings["speaker_id"]=strConfirmed;
       aSettings["voice_profile_sha256"]=videodubb::preparation::Fingerprint(aProfile);
       aSettings["voice_talker_sha256"]=videodubb::preparation::Fingerprint(aModels.aTalker);
