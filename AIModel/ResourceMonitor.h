@@ -50,6 +50,7 @@ class ResourceMonitor {
    init_ty pShutdown = nullptr;
    temp_ty pTemperature = nullptr;
    value_ty pPower = nullptr;
+   value_ty pPState = nullptr;
    temp_ty pClock = nullptr;
    std::vector<device_ty> vecDevices;
    std::chrono::steady_clock::time_point aLast {};
@@ -84,6 +85,7 @@ public:
       auto const pHandle = Symbol<handle_ty>("nvmlDeviceGetHandleByIndex_v2");
       pTemperature = Symbol<temp_ty>("nvmlDeviceGetTemperature");
       pPower = Symbol<value_ty>("nvmlDeviceGetPowerUsage");
+      pPState = Symbol<value_ty>("nvmlDeviceGetPerformanceState");
       pClock = Symbol<temp_ty>("nvmlDeviceGetClockInfo");
       pGpuMemory = Symbol<gpu_memory_ty>("nvmlDeviceGetMemoryInfo");
       pGpuUtil = Symbol<gpu_util_ty>("nvmlDeviceGetUtilizationRates");
@@ -183,7 +185,8 @@ public:
             };
          for(std::size_t u=0;u<vecDevices.size();++u) {
             auto aDevice=vecDevices[u];
-            unsigned uTemp=0,uPower=0,uClock=0;
+            unsigned uTemp=0,uPower=0,uClock=0,uPState=0;
+            bool const bPState=pPState && pPState(aDevice,&uPState)==0;
             GpuMemory aGpuMemory{}; GpuUtilization aUtil{};
             bool const bTemp=pTemperature && pTemperature(aDevice,0,&uTemp)==0;
             if(bTemp) { ++uValid; uMax=std::max(uMax,uTemp); }
@@ -191,7 +194,7 @@ public:
             bool const bClock=pClock && pClock(aDevice,0,&uClock)==0;
             bool const bGpuMemory=pGpuMemory && pGpuMemory(aDevice,&aGpuMemory)==0;
             bool const bUtil=pGpuUtil && pGpuUtil(aDevice,&aUtil)==0;
-            vecGpuStatus.push_back("GPU "+std::to_string(u)+": "+std::to_string(Value(bTemp,uTemp))+" C; load "+std::to_string(Value(bUtil,aUtil.gpu))+"%; memory activity "+std::to_string(Value(bUtil,aUtil.memory))+"%; VRAM "+std::to_string(Value(bGpuMemory,aGpuMemory.used/1048576))+"/"+std::to_string(Value(bGpuMemory,aGpuMemory.total/1048576))+" MiB; clock "+std::to_string(Value(bClock,uClock))+" MHz; power "+std::to_string(Value(bPower,uPower))+" mW");
+            vecGpuStatus.push_back("GPU "+std::to_string(u)+": "+std::to_string(Value(bTemp,uTemp))+" C; load "+std::to_string(Value(bUtil,aUtil.gpu))+"%; memory activity "+std::to_string(Value(bUtil,aUtil.memory))+"%; VRAM "+std::to_string(Value(bGpuMemory,aGpuMemory.used/1048576))+"/"+std::to_string(Value(bGpuMemory,aGpuMemory.total/1048576))+" MiB; clock "+std::to_string(Value(bClock,uClock))+" MHz; power "+std::to_string(Value(bPower,uPower))+" mW; P-state "+(bPState?"P"+std::to_string(uPState):"unavailable"));
             Log(u,Value(bTemp,uTemp),Value(bPower,uPower),Value(bClock,uClock),
                 Value(bGpuMemory,aGpuMemory.used),Value(bGpuMemory,aGpuMemory.total),Value(bUtil,aUtil.gpu));
             }

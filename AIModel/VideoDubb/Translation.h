@@ -167,6 +167,10 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    context_ptr pContext(llama_init_from_model(pModel.get(), aContextParams), llama_free);
    if(!pContext) throw std::runtime_error("Context creation failed");
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
+   InferenceSession aSession(aOutput.parent_path()/"07-inference-checkpoints-v16",
+      {{"revision",16},{"model",strModel},{"model_size",fs::file_size(aModel)},
+       {"model_write_time",fs::last_write_time(aModel).time_since_epoch().count()},{"device",strDevice}});
+   InferenceScope aScope(aSession);
    auto const uCount = aManifest.at("segment_count").get<std::size_t>();
    std::size_t uFailed = 0, uRetried = 0, uReviewed = 0, uPunctuated = 0;
    json aIssues = json::array();
@@ -656,6 +660,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",15},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",16},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }

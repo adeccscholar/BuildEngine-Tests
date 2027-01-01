@@ -19,6 +19,21 @@ using model_ptr = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
 using context_ptr = std::unique_ptr<llama_context, decltype(&llama_free)>;
 using sampler_ptr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
 
+struct InferenceSession {
+   fs::path aDirectory;
+   json aIdentity;
+   std::size_t uRequest=0;
+   std::vector<llama_token> vecPrefix;
+   explicit InferenceSession(fs::path const& aPath,json aKey)
+      : aDirectory(aPath),aIdentity(std::move(aKey)) { fs::create_directories(aDirectory); }
+   };
+inline thread_local InferenceSession* pInferenceSession=nullptr;
+struct InferenceScope {
+   InferenceSession* pPrevious;
+   explicit InferenceScope(InferenceSession& aSession):pPrevious(pInferenceSession) { pInferenceSession=&aSession; }
+   ~InferenceScope() { pInferenceSession=pPrevious; }
+   };
+
 /** \brief Generates one independent response.
     \details Uses the model chat template and clears the reusable context per request.
     \param pContext Reusable inference context.
@@ -80,7 +95,28 @@ inline json Generate(llama_model* theModel, context_ptr& pContext, json const& t
    if(!std::isfinite(flTemperature) || flTemperature < 0 || flTemperature > 2 ||
       !std::isfinite(flTopP) || flTopP <= 0 || flTopP > 1 || iTopK < 1 || iTopK > 10000)
       throw std::runtime_error("Invalid sampling parameters");
-   llama_memory_clear(llama_get_memory(pContext.get()), true);
+   fs::path aCheckpoint;
+   json aKey;
+   if(pInferenceSession && !theEmit) {
+      aCheckpoint=pInferenceSession->aDirectory/("request-"+std::to_string(pInferenceSession->uRequest++)+".json");
+      aKey={{"identity",pInferenceSession->aIdentity},{"request",theRequest},{"prompt",strPrompt}};
+      if(fs::is_regular_file(aCheckpoint)) {
+         auto const aSaved=ReadRecord(aCheckpoint);
+         if(aSaved.at("key")==aKey && aSaved.at("result").at("finish_reason")=="stop") {
+            std::cerr << "Reuse inference " << aCheckpoint.filename().string() << '\n';
+            return aSaved.at("result");
+            }
+         }
+      }
+   auto const aMemory=llama_get_memory(pContext.get());
+   std::size_t uReuse=0;
+   if(pInferenceSession) {
+      auto& vecPrefix=pInferenceSession->vecPrefix;
+      while(uReuse<vecPrefix.size() && uReuse+1<vecTokens.size() && vecPrefix[uReuse]==vecTokens[uReuse]) ++uReuse;
+      vecPrefix.clear();
+      if(uReuse && !llama_memory_seq_rm(aMemory,0,static_cast<llama_pos>(uReuse),-1)) uReuse=0;
+      }
+   if(!uReuse) llama_memory_clear(aMemory,true);
    auto const strFormat=theRequest.value("json_format",std::string{});
    sampler_ptr pSampler(llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
    if(!pSampler) throw std::runtime_error("Sampler creation failed");
@@ -114,8 +150,9 @@ ws ::= [ \t\n\r]*
    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> pBatch(
       llama_batch_ext_init(pContext.get()), llama_batch_ext_free);
    if(!pBatch) throw std::runtime_error("Batch creation failed");
-   llama_pos iPosition = 0;
-   for(auto const aToken : vecTokens) {
+   llama_pos iPosition = static_cast<llama_pos>(uReuse);
+   for(std::size_t u=uReuse;u<vecTokens.size();++u) {
+      auto const aToken=vecTokens[u];
       auto const iIndex = llama_batch_ext_add_token(pBatch.get(), 0, aToken);
       if(iIndex < 0 || !llama_batch_ext_set_pos(pBatch.get(), iIndex, &iPosition) ||
          !llama_batch_ext_set_output_logits(pBatch.get(), iIndex,
@@ -201,11 +238,14 @@ ws ::= [ \t\n\r]*
          }
       }
    auto const flSeconds = Seconds(aGenerationStart);
-   return {{"content", strAnswer}, {"knowledge_context",strKnowledge}, {"finish_reason", bEog ? "stop" : "length"},
+   if(pInferenceSession) pInferenceSession->vecPrefix=vecTokens;
+   json aResult={{"content", strAnswer}, {"knowledge_context",strKnowledge}, {"finish_reason", bEog ? "stop" : "length"},
       {"metrics", {{"prompt_tokens", vecTokens.size()}, {"generated_tokens", iGenerated},
-         {"prompt_seconds", flPromptSeconds}, {"first_token_seconds", flFirstToken},
+         {"reused_prompt_tokens",uReuse},{"prompt_seconds", flPromptSeconds}, {"first_token_seconds", flFirstToken},
          {"generation_seconds", flSeconds}, {"sampling_seconds",flSampling}, {"grammar_fast_tokens",uFast}, {"grammar_fallback_tokens",uFallback}, {"tokens_per_second", flSeconds > 0 ? iGenerated / flSeconds : 0.0},
          {"total_seconds", Seconds(aStart)}}}};
+   if(!aCheckpoint.empty() && bEog && !fs::exists(aCheckpoint)) Publish(aCheckpoint,{{"key",aKey},{"result",aResult}});
+   return aResult;
    }
 
 /** \brief Produce reviewable correction proposals for assembled video.
