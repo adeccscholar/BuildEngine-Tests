@@ -555,6 +555,21 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aPreparation=aRoot/"00-preparation";
    PrepareMedia(aSource,aPreparation);
    auto const aEffectiveSource=aPreparation/"02-trimmed.mp4";
+   auto const aPreparedPCM=aPreparation/"03-pcm";
+   auto const aPreparationManifest=videodubb::preparation::Load(aPreparation/"manifest.json");
+   if(aPreparationManifest.at("schemaVersion")!=4 ||
+      aPreparationManifest.at("complete")!=true ||
+      aPreparationManifest.at("timeline")!="trimmed-mp4-direct-audio-v4" ||
+      aPreparationManifest.at("trimmed_sha256")!=videodubb::preparation::Fingerprint(aEffectiveSource))
+      throw std::runtime_error("VideoDubb requires complete canonical trimmed MP4");
+   auto const aPreparedManifest=videodubb::preparation::Load(aPreparedPCM/"manifest.json");
+   if(aPreparedManifest.at("complete")!=true ||
+      !aPreparedManifest.value("rebase_first_audio_frame",false) ||
+      aPreparedManifest.at("source")!=videodubb::preparation::Utf8(aEffectiveSource))
+      throw std::runtime_error("VideoDubb requires PCM decoded from the trimmed MP4");
+   if(videodubb::preparation::Load(aPreparedPCM/"segment-0.pcm.json")
+         .at("start_sample").get<int64_t>()!=0)
+      throw std::runtime_error("Trimmed PCM must begin at sample zero");
    auto const aPCM = aRoot / "01-pcm";
    auto const aActivity = aRoot / "02-activity";
    auto const aTranscript = aRoot / "03-transcript";
@@ -639,11 +654,18 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       };
    adecc::ai::Resources().Configure(aRoot / "resources.csv");
    Stage(aPCM,[&] {
-      auto const aPreparedPCM=aPreparation/"03-pcm";
-      if(!fs::is_regular_file(aPreparedPCM/"manifest.json"))
-         throw std::runtime_error("Prepared trimmed PCM not available");
+      // The exact decoded PCM of the canonical trimmed MP4 is the single
+      // source for activity, ASR, reconstruction, translation and speech.
       fs::copy(aPreparedPCM,aPCM,fs::copy_options::recursive);
       });
+   // A previous PCM stage can only be reused if it belongs to this exact
+   // trimmed video and uses its normalized sample-zero timeline.
+   auto const aPCMManifest=videodubb::preparation::Load(aPCM/"manifest.json");
+   if(aPCMManifest.at("source")!=videodubb::preparation::Utf8(aEffectiveSource) ||
+      !aPCMManifest.value("rebase_first_audio_frame",false) ||
+      videodubb::preparation::Load(aPCM/"segment-0.pcm.json")
+         .at("start_sample").get<int64_t>()!=0)
+      throw std::runtime_error("Downstream PCM does not match canonical trimmed video");
    Stage(aActivity,[&] { videodubb::AnalyzeAudio(aPCM,aActivity); });
    Stage(aTranscript,[&] {
       auto const aModel = videodubb::ResolveModel("whisper-large-v3-turbo",aConfig);
