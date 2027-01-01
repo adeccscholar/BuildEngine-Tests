@@ -1,7 +1,11 @@
 #include "VoiceSession.h"
 #include "VoiceProfile.h"
 #include "WaveWriter.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+#include <cwchar>
 #include <iostream>
 #include <algorithm>
 #include <bit>
@@ -201,6 +205,12 @@ void SelfTest() {
       if(vecAudio.size()<47900 || vecAudio.size()>48100 ||
          std::ranges::all_of(vecAudio,[](float fl){return fl==0.0f;}))
          throw std::runtime_error("Reference excerpt resampling contract failed");
+      // Regression: native Unicode reference text must serialize as valid UTF-8.
+      std::string const strGerman="Höhen, Tiefen und Pausen für die Stimme";
+      nlohmann::json const aReferenceText={{"reference_text",strGerman}};
+      if(nlohmann::json::parse(aReferenceText.dump())
+            .at("reference_text").get<std::string>()!=strGerman)
+         throw std::runtime_error("German voice reference JSON UTF-8 round-trip failed");
       auto const aOutput=aDirectory/"out.wav";
       WriteWave(aOutput,vecAudio);
       if(fs::file_size(aOutput)!=44+vecAudio.size()*2)
