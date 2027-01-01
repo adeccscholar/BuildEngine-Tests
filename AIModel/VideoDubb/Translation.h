@@ -457,7 +457,9 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
          aRetrySession.aDirectory /= aPrevious.filename();
          fs::create_directories(aRetrySession.aDirectory);
          }
-      InferenceScope aSegmentScope(!aPrevious.empty() && aPrior.is_null()?aRetrySession:aSession);
+      bool const bRetrySession=!aPrevious.empty() && aPrior.is_null();
+      if(bRetrySession) aSession.vecPrefix.clear();
+      InferenceScope aSegmentScope(bRetrySession?aRetrySession:aSession);
       json aResult, aQuality, aAttempts = json::array();
       std::string strTarget, strStatus = "review";
       if(!aPrior.is_null()) {

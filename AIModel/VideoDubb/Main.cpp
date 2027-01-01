@@ -434,6 +434,17 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
          auto const aArchive=Archive(aPath);
          if(aPath.filename()=="07-translation" && !bRebuilt) aPreviousTranslation=aArchive;
          }
+      // Invalidate downstream outputs before starting work, including when
+      // this process is interrupted again before reaching the next stage.
+      bool bLater=false;
+      for(auto const* szStage:{"01-pcm","02-activity","03-transcript","04-assembly","05-correction",
+          "06-reconstruction","07-translation","08-speech-plan","09-synthesis","10-synchronization",
+          "11-video","12-subtitles"}) {
+         if(bLater && fs::exists(aRoot/szStage)) Archive(aRoot/szStage);
+         if(aPath.filename()==szStage) bLater=true;
+         }
+      for(auto const* szFile:{"speech-quality.json","production","production.partial"})
+         if(fs::exists(aRoot/szFile)) Archive(aRoot/szFile);
       bRebuilt=true;
       std::cerr << "Start " << aPath.filename().string() << '\n';
       aAction();

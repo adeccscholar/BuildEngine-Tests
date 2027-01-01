@@ -325,6 +325,10 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
    context_ptr pContext(llama_init_from_model(pModel.get(), aContextParams), llama_free);
    if(!pContext) throw std::runtime_error("Context creation failed");
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
+   InferenceSession aSession(aOutput.parent_path()/"05-inference-checkpoints",
+      {{"revision",1},{"model",strModel},{"model_size",fs::file_size(aModel)},
+       {"model_write_time",fs::last_write_time(aModel).time_since_epoch().count()},{"device",strDevice}});
+   InferenceScope aScope(aSession);
    auto const uCount = aManifest.at("segment_count").get<std::size_t>();
    std::size_t uAccepted = 0, uRejected = 0, uSkipped = 0;
    auto aHeartbeat = clock_ty::now();
