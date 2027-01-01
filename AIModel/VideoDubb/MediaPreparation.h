@@ -62,6 +62,25 @@ inline json Load(fs::path const& aPath) {
    return json::parse(aInput);
 }
 
+/** \brief Preserve an interrupted staging artifact without deleting evidence.
+\details A later attempt receives a fresh temporary name; previously generated
+output remains available for diagnosis.
+\param aPath Incomplete artifact to archive.
+\returns Archive path, or empty path if the artifact does not exist.
+\throw std::exception On filesystem failure.
+*/
+inline fs::path PreserveInterrupted(fs::path const& aPath) {
+   if(!fs::exists(aPath)) return {};
+   for(std::size_t uIndex=1;;++uIndex) {
+      auto aArchive=aPath;
+      aArchive += ".interrupted-"+std::to_string(uIndex);
+      if(!fs::exists(aArchive)) {
+         fs::rename(aPath,aArchive);
+         return aArchive;
+      }
+   }
+}
+
 /** \brief Atomically publish an immutable manifest.
 \details An incomplete temporary file is retained rather than overwritten.
 \param aPath Destination manifest.
@@ -71,8 +90,8 @@ inline json Load(fs::path const& aPath) {
 inline void Publish(fs::path const& aPath, json const& aValue) {
    auto aTemp = aPath;
    aTemp += ".partial";
-   if(fs::exists(aPath) || fs::exists(aTemp))
-      throw std::runtime_error("Manifest already exists: " + aPath.string());
+   if(fs::exists(aPath)) throw std::runtime_error("Manifest already exists: " + aPath.string());
+   PreserveInterrupted(aTemp);
    if(!aPath.parent_path().empty()) fs::create_directories(aPath.parent_path());
    std::ofstream aOutput(aTemp,std::ios::binary);
    aOutput << aValue.dump(2) << '\n';
@@ -96,6 +115,11 @@ inline void Import(fs::path const& aSource,fs::path const& aOutput) {
    json const aKey={{"schemaVersion",1},{"complete",true},{"source_sha256",strHash},
       {"size",fs::file_size(aSource)},{"dest_sha256",strHash}};
    if(fs::exists(aOutput) || fs::exists(aManifest)) {
+      if(fs::is_regular_file(aOutput) && !fs::exists(aManifest) &&
+         Fingerprint(aOutput)==strHash) {
+         Publish(aManifest,aKey);
+         return;
+      }
       if(!fs::is_regular_file(aOutput) || !fs::is_regular_file(aManifest) ||
          Load(aManifest)!=aKey || Fingerprint(aOutput)!=strHash)
          throw std::runtime_error("Imported media differs; existing destination retained");
@@ -104,7 +128,7 @@ inline void Import(fs::path const& aSource,fs::path const& aOutput) {
    if(!aOutput.parent_path().empty()) fs::create_directories(aOutput.parent_path());
    auto aTemp=aOutput;
    aTemp += ".partial";
-   if(fs::exists(aTemp)) throw std::runtime_error("Incomplete media import exists");
+   PreserveInterrupted(aTemp);
    fs::copy_file(aSource,aTemp);
    if(Fingerprint(aTemp)!=strHash) throw std::runtime_error("Media import hash mismatch");
    fs::rename(aTemp,aOutput);
@@ -156,18 +180,24 @@ inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput) {
    if(iSamples<=0 || iSamples>(static_cast<int64_t>(std::numeric_limits<uint32_t>::max())-36)/2)
       throw std::runtime_error("WAV exceeds classic RIFF limit");
    auto aManifest=aOutput; aManifest += ".manifest.json";
-   json const aKey={{"schemaVersion",1},{"complete",true},{"format","wav-pcm-s16le"},
+   json aKey={{"schemaVersion",1},{"complete",true},{"format","wav-pcm-s16le"},
       {"sample_rate",16000},{"channels",1},{"origin_sample",iFirst},
       {"total_samples",iSamples},{"segments",aEvidence}};
    if(fs::exists(aOutput) || fs::exists(aManifest)) {
       if(!fs::is_regular_file(aOutput) || !fs::is_regular_file(aManifest) ||
-         Load(aManifest)!=aKey || fs::file_size(aOutput)!=44+static_cast<uint64_t>(iSamples)*2)
-         throw std::runtime_error("WAV artifact differs; existing output retained");
+         fs::file_size(aOutput)!=44+static_cast<uint64_t>(iSamples)*2)
+         throw std::runtime_error("WAV artifact incomplete; existing output retained");
+      auto aPrevious=Load(aManifest);
+      if(!aPrevious.contains("wav_sha256") ||
+         aPrevious.at("wav_sha256")!=Fingerprint(aOutput))
+         throw std::runtime_error("WAV content changed; existing output retained");
+      aPrevious.erase("wav_sha256");
+      if(aPrevious!=aKey) throw std::runtime_error("WAV source changed; output retained");
       return;
    }
    if(!aOutput.parent_path().empty()) fs::create_directories(aOutput.parent_path());
    auto aTemp=aOutput; aTemp += ".partial";
-   if(fs::exists(aTemp)) throw std::runtime_error("Incomplete WAV exists");
+   PreserveInterrupted(aTemp);
    std::ofstream aOut(aTemp,std::ios::binary);
    aOut.write("RIFF",4); Write32(aOut,36+static_cast<uint32_t>(iSamples*2));
    aOut.write("WAVEfmt ",8); Write32(aOut,16); Write16(aOut,1);
@@ -195,6 +225,7 @@ inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput) {
    if(!aOut || fs::file_size(aTemp)!=44+static_cast<uint64_t>(iSamples)*2)
       throw std::runtime_error("WAV output incomplete");
    fs::rename(aTemp,aOutput);
+   aKey["wav_sha256"]=Fingerprint(aOutput);
    Publish(aManifest,aKey);
 }
 
