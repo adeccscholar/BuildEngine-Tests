@@ -72,9 +72,9 @@ inline void TrimRemux(fs::path const& aSource,fs::path const& aPlan,fs::path con
       {"container","mp4"},{"mode","keyframe-aligned-remux-v1"}};
    auto aManifest=aOutput;
    aManifest += ".manifest.json";
-   if(fs::exists(aOutput) || fs::exists(aManifest)) {
+   if(fs::exists(aOutput) && fs::exists(aManifest)) {
       if(!fs::is_regular_file(aOutput) || !fs::is_regular_file(aManifest))
-         throw std::runtime_error("Existing trim artifact incomplete");
+         throw std::runtime_error("Existing trim artifact invalid");
       auto aPrevious=Load(aManifest);
       if(!aPrevious.contains("output_sha256") ||
          aPrevious.at("output_sha256")!=Fingerprint(aOutput))
@@ -83,6 +83,11 @@ inline void TrimRemux(fs::path const& aSource,fs::path const& aPlan,fs::path con
       aPrevious.erase("aligned_start_us");
       if(aPrevious!=aKey) throw std::runtime_error("Trim input changed; existing output retained");
       return;
+   }
+   // Crash between output rename and manifest publication: preserve evidence.
+   if(fs::exists(aOutput) != fs::exists(aManifest)) {
+      PreserveInterrupted(aOutput);
+      PreserveInterrupted(aManifest);
    }
    AVFormatContext* pRaw=nullptr;
    CheckFFmpeg(avformat_open_input(&pRaw,Utf8(aSource).c_str(),nullptr,nullptr),"Open trim input");
@@ -124,7 +129,7 @@ inline void TrimRemux(fs::path const& aSource,fs::path const& aPlan,fs::path con
    if(iAlignedStart>=iEnd) throw std::runtime_error("Trim start follows end");
    auto aTemp=aOutput;
    aTemp += ".partial";
-   if(fs::exists(aTemp)) throw std::runtime_error("Interrupted trimmed media exists");
+   PreserveInterrupted(aTemp);
    if(!aOutput.parent_path().empty()) fs::create_directories(aOutput.parent_path());
    AVFormatContext* pOutputRaw=nullptr;
    CheckFFmpeg(avformat_alloc_output_context2(&pOutputRaw,nullptr,"mp4",Utf8(aTemp).c_str()),"Allocate MP4");
