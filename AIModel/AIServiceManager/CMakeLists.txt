@@ -16,3 +16,6 @@ target_include_directories(AIServiceManager PRIVATE "${PUGIXML_PACKAGE}/include"
 target_link_libraries(AIServiceManager PRIVATE "${PUGIXML_PACKAGE}/lib/Win64x/${BUILDENGINE_CONFIGURATION}/libpugixml.lib")
 adecc_test_install(AIServiceManager RUNTIME_CLOSURE PACKAGE_ROOTS "${PUGIXML_PACKAGE}" TOOLCHAIN_DLLS libc++-370.dll libunwind-370.dll)
 ai_install_config(AIServiceManager)
+
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/AIKnowledge.xml" "${CMAKE_CURRENT_BINARY_DIR}/AIKnowledge.xml" COPYONLY)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/AIKnowledge.xml" DESTINATION "." )

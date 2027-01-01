@@ -15,6 +15,16 @@
 
 class TMainForm : public TForm {
 __published:
+   TPageControl* Pages;
+   TTabSheet* ModelPage;
+   TTabSheet* KnowledgePage;
+   TTabSheet* TrainingPage;
+   TListView* Corpora;
+   TButton* KnowledgeRefresh;
+   TButton* KnowledgeInitialize;
+   TMemo* TrainingStatus;
+   void __fastcall KnowledgeRefreshClick(TObject* Sender);
+   void __fastcall KnowledgeInitializeClick(TObject* Sender);
    TListView* Models;
    TMemo* Log;
    TPanel* Toolbar;
@@ -36,7 +46,7 @@ private:
       std::atomic_bool bDone { false };
       std::jthread theThread;
       };
-   std::filesystem::path theConfig, theRoot, theCatalog, theBin;
+   std::filesystem::path theConfig, theRoot, theCatalog, theBin, theKnowledgeRoot;
    std::vector<std::unique_ptr<Job>> vecJobs;
    std::mutex theMutex;
    std::vector<std::wstring> vecOutput;

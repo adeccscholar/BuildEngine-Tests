@@ -17,6 +17,23 @@ __fastcall TMainForm::TMainForm(TComponent* theOwner) : TForm(theOwner) {
    theBin = fs::path(Application->ExeName.c_str()).parent_path();
    theConfig = fs::absolute(ParamCount() ? fs::path(ParamStr(1).c_str()) : theBin / L"AIModels.xml");
    RefreshClick(nullptr);
+   try {
+      pugi::xml_document theDoc;
+      auto const aResult = theDoc.load_file((theBin / L"AIKnowledge.xml").c_str());
+      if(!aResult) throw std::runtime_error(aResult.description());
+      auto const aNode = theDoc.child("AIKnowledge");
+      if(aNode.attribute("schemaVersion").as_int() != 1)
+         throw std::runtime_error("Unsupported knowledge configuration");
+      theKnowledgeRoot = fs::path(pugi::as_wide(aNode.attribute("root").value()));
+      if(theKnowledgeRoot.empty() || !theKnowledgeRoot.is_absolute())
+         throw std::runtime_error("Knowledge root must be absolute");
+      KnowledgeRefreshClick(nullptr);
+      }
+   catch(std::exception const& aError) {
+      Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str()));
+      KnowledgeInitialize->Enabled = false;
+      KnowledgeRefresh->Enabled = false;
+      }
    }
 __fastcall TMainForm::~TMainForm() {
    Timer->Enabled = false;
@@ -102,5 +119,52 @@ void __fastcall TMainForm::TimerTick(TObject*) {
       auto* pItem = Models->Items->Item[i];
       std::wstring const strId = pItem->Caption.c_str();
       pItem->SubItems->Strings[3] = std::ranges::any_of(vecJobs,[&](auto const& a){return a->strId==strId;}) ? L"Working" : L"Stopped";
+      }
+   }
+
+/** \brief Initialize the configured local knowledge directory structure.
+\details Existing files are preserved. No corpus is imported or activated.
+\param Sender VCL event sender.
+\returns Nothing.
+\throw None; errors are reported in the log.
+*/
+void __fastcall TMainForm::KnowledgeInitializeClick(TObject*) {
+   try {
+      if(theKnowledgeRoot.empty()) throw std::runtime_error("Knowledge root not configured");
+      for(auto const* szName : {L"corpus",L"sources",L"adapters",L"evaluation",L"cache",L"logs"})
+         fs::create_directories(theKnowledgeRoot / szName);
+      Log->Lines->Add(L"Knowledge directories initialized.");
+      KnowledgeRefreshClick(nullptr);
+      }
+   catch(std::exception const& aError) {
+      Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str()));
+      }
+   }
+
+/** \brief Enumerate local corpus archives and extracted candidates.
+\details Presence is not verification, import or activation.
+\param Sender VCL event sender.
+\returns Nothing.
+\throw None; errors are reported in the log.
+*/
+void __fastcall TMainForm::KnowledgeRefreshClick(TObject*) {
+   try {
+      Corpora->Items->Clear();
+      if(theKnowledgeRoot.empty()) return;
+      auto const aDirectory = theKnowledgeRoot / L"corpus";
+      if(!fs::is_directory(aDirectory)) return;
+      for(auto const& aEntry : fs::directory_iterator(aDirectory)) {
+         bool const bArchive = aEntry.is_regular_file() && aEntry.path().extension() == L".zip";
+         bool const bExtracted = aEntry.is_directory() && fs::is_regular_file(aEntry.path() / L"manifest.json");
+         if(!bArchive && !bExtracted) continue;
+         auto* pItem = Corpora->Items->Add();
+         pItem->Caption = UnicodeString(aEntry.path().filename().c_str());
+         pItem->SubItems->Add(bArchive ? L"ZIP" : L"Directory");
+         pItem->SubItems->Add(L"Discovered; not verified");
+         pItem->SubItems->Add(UnicodeString(aEntry.path().c_str()));
+         }
+      }
+   catch(std::exception const& aError) {
+      Log->Lines->Add(UnicodeString(pugi::as_wide(aError.what()).c_str()));
       }
    }
