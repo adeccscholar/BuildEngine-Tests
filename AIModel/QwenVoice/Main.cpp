@@ -12,6 +12,11 @@
 #include <string>
 #include <string_view>
 #include <vector>
+extern "C" {
+#include <libswresample/swresample.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/samplefmt.h>
+}
 using namespace adecc::voice;
 
 void WriteWave(std::filesystem::path const& aPath,std::span<float const> aSamples) {
@@ -118,6 +123,7 @@ The next integrated video stage will use FFmpeg's managed resampler.
    aInput.read(aHeader,4);
    if(std::string_view(aHeader,4)!="WAVE") throw std::runtime_error("Expected WAV format");
    bool bFormat=false,bData=false;
+   std::uint32_t uReferenceRate=0;
    std::vector<float> vecSamples;
    while(aInput && !bData) {
       aInput.read(aHeader,4);
@@ -133,16 +139,18 @@ The next integrated video stage will use FFmpeg's managed resampler.
          auto const uByteRate=Read32(aInput);
          auto const uBlockAlign=Read16(aInput);
          auto const uBits=Read16(aInput);
-         if(uCodec!=1 || uChannels!=1 || uRate!=24000 ||
-            uByteRate!=48000 || uBlockAlign!=2 || uBits!=16)
-            throw std::runtime_error("Voice reference must be 24 kHz mono PCM16");
+         if(uCodec!=1 || uChannels!=1 ||
+            (uRate!=16000 && uRate!=24000) ||
+            uByteRate!=uRate*2 || uBlockAlign!=2 || uBits!=16)
+            throw std::runtime_error("Voice reference must be 16 or 24 kHz mono PCM16");
+         uReferenceRate=uRate;
          aInput.seekg(static_cast<std::streamoff>(uSize-16),std::ios::cur);
          bFormat=true;
       }
       else if(strName=="data") {
          if(!bFormat) throw std::runtime_error("WAV data encountered before format");
-         if(uSize<24000u*2 || uSize>24000u*120u*2 || uSize%2)
-            throw std::runtime_error("Reference must contain 0.5 to 120 seconds of 24k mono audio");
+         if(uSize<uReferenceRate || uSize>uReferenceRate*120u*2 || uSize%2)
+            throw std::runtime_error("Reference must contain 0.5 to 120 seconds of mono audio");
          vecSamples.reserve(uSize/2);
          for(std::uint32_t u=0;u<uSize/2;++u) {
             auto const uValue=Read16(aInput);
@@ -158,7 +166,41 @@ The next integrated video stage will use FFmpeg's managed resampler.
       if(!aInput) throw std::runtime_error("Invalid WAV chunk size");
    }
    if(!bFormat || !bData) throw std::runtime_error("Reference WAV missing format or audio");
-   return vecSamples;
+   if(uReferenceRate==24000) return vecSamples;
+
+   // Native FFmpeg resampling: 16k VideoDubb WAV -> 24k Qwen reference.
+   // No external ffmpeg process and no intermediate WAV are necessary.
+   SwrContext* pRaw=nullptr;
+   AVChannelLayout aMono=AV_CHANNEL_LAYOUT_MONO;
+   if(swr_alloc_set_opts2(&pRaw,&aMono,AV_SAMPLE_FMT_FLT,24000,
+      &aMono,AV_SAMPLE_FMT_FLT,static_cast<int>(uReferenceRate),0,nullptr)<0 || !pRaw)
+      throw std::runtime_error("Cannot allocate reference audio resampler");
+   struct SwrDeleter {
+      void operator()(SwrContext* pValue) const noexcept { swr_free(&pValue); }
+   };
+   std::unique_ptr<SwrContext,SwrDeleter> upSwr(pRaw);
+   if(swr_init(upSwr.get())<0) throw std::runtime_error("Cannot initialize reference resampler");
+   auto const iCapacity=swr_get_out_samples(upSwr.get(),static_cast<int>(vecSamples.size()));
+   if(iCapacity<=0) throw std::runtime_error("Invalid reference resample capacity");
+   std::vector<float> vec24k(static_cast<std::size_t>(iCapacity));
+   auto const* pInput=reinterpret_cast<std::uint8_t const*>(vecSamples.data());
+   auto* pOutput=reinterpret_cast<std::uint8_t*>(vec24k.data());
+   int const iWritten=swr_convert(upSwr.get(),&pOutput,iCapacity,
+      &pInput,static_cast<int>(vecSamples.size()));
+   if(iWritten<=0) throw std::runtime_error("Reference resampling failed");
+   vec24k.resize(static_cast<std::size_t>(iWritten));
+   std::array<float,256> arrTail{};
+   auto* pTail=reinterpret_cast<std::uint8_t*>(arrTail.data());
+   for(;;) {
+      auto const iRemaining=swr_convert(upSwr.get(),&pTail,
+         static_cast<int>(arrTail.size()),nullptr,0);
+      if(iRemaining<0) throw std::runtime_error("Reference resampler flush failed");
+      if(iRemaining==0) break;
+      vec24k.insert(vec24k.end(),arrTail.begin(),arrTail.begin()+iRemaining);
+   }
+   if(vec24k.size()>24000u*120u)
+      throw std::runtime_error("Resampled reference exceeds 120 seconds");
+   return vec24k;
 }
 
 /** \brief Run a model qualification or reference-voice qualification smoke.
@@ -215,7 +257,7 @@ int main(int argc,char** argv) {
       if(argc!=4) {
          std::cerr<<"Usage: AIVoiceService models <AIModelsRoot>\n"
                   <<"       AIVoiceService smoke <AIModelsRoot> <device> <output.wav>\n"
-                  <<"       AIVoiceService clone-test <AIModelsRoot> <device> <24k-reference.wav> <output.wav> <reference-transcript>\n"
+                  <<"       AIVoiceService clone-test <AIModelsRoot> <device> <16k-or-24k-reference.wav> <output.wav> <reference-transcript>\n"
                   <<"       AIVoiceService <talker.gguf> <codec.gguf> <device>  (interactive)\n";
          return 2;
       }
