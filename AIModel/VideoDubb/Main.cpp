@@ -582,9 +582,6 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       aSettings["voice_codec_sha256"]=videodubb::preparation::Fingerprint(aModels.aCodec);
       aSettings["voice_device"]=aVoice->strDevice;
    }
-   else {
-      aSettings["synthesis_backend"]="Windows SAPI";
-   }
    fs::create_directories(aRoot);
    auto const aSettingsPath = aRoot / "pipeline.json";
    if(fs::exists(aSettingsPath)) {
