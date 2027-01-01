@@ -182,7 +182,9 @@ inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput,
    bool const bPresentation=iPresentationSamples>=0;
    if(bPresentation) iFirst=0;
    auto const iSamples=bPresentation?iPresentationSamples:iLast-iFirst;
-   if(bPresentation && (iLast>iPresentationSamples+640 || iSamples<=0))
+   // Permit only bounded end-of-stream codec padding (200 ms).
+   // Output samples are still truncated to the exact video endpoint.
+   if(bPresentation && (iLast>iPresentationSamples+3200 || iSamples<=0))
       throw std::runtime_error("Decoded audio exceeds trimmed video presentation timeline");
    if(iSamples<=0 || iSamples>(static_cast<int64_t>(std::numeric_limits<uint32_t>::max())-36)/2)
       throw std::runtime_error("WAV exceeds classic RIFF limit");
