@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <nlohmann/json.hpp>
 extern "C" {
 #include <libavutil/sha.h>
@@ -72,7 +73,7 @@ inline void Publish(fs::path const& aPath, json const& aValue) {
    aTemp += ".partial";
    if(fs::exists(aPath) || fs::exists(aTemp))
       throw std::runtime_error("Manifest already exists: " + aPath.string());
-   fs::create_directories(aPath.parent_path());
+   if(!aPath.parent_path().empty()) fs::create_directories(aPath.parent_path());
    std::ofstream aOutput(aTemp,std::ios::binary);
    aOutput << aValue.dump(2) << '\n';
    aOutput.close();
@@ -87,7 +88,7 @@ inline void Publish(fs::path const& aPath, json const& aValue) {
 \throw std::exception On hash mismatch or incomplete staging.
 */
 inline void Import(fs::path const& aSource,fs::path const& aOutput) {
-   if(fs::equivalent(fs::weakly_canonical(aSource),fs::weakly_canonical(aOutput)))
+   if(fs::exists(aOutput) && fs::equivalent(aSource,aOutput))
       throw std::runtime_error("Source and destination are identical");
    auto const strHash=Fingerprint(aSource);
    auto aManifest=aOutput;
@@ -100,7 +101,7 @@ inline void Import(fs::path const& aSource,fs::path const& aOutput) {
          throw std::runtime_error("Imported media differs; existing destination retained");
       return;
    }
-   fs::create_directories(aOutput.parent_path());
+   if(!aOutput.parent_path().empty()) fs::create_directories(aOutput.parent_path());
    auto aTemp=aOutput;
    aTemp += ".partial";
    if(fs::exists(aTemp)) throw std::runtime_error("Incomplete media import exists");
@@ -164,7 +165,7 @@ inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput) {
          throw std::runtime_error("WAV artifact differs; existing output retained");
       return;
    }
-   fs::create_directories(aOutput.parent_path());
+   if(!aOutput.parent_path().empty()) fs::create_directories(aOutput.parent_path());
    auto aTemp=aOutput; aTemp += ".partial";
    if(fs::exists(aTemp)) throw std::runtime_error("Incomplete WAV exists");
    std::ofstream aOut(aTemp,std::ios::binary);
