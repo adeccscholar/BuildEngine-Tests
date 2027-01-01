@@ -1,5 +1,6 @@
 #include "VoiceSession.h"
 #include "VoiceProfile.h"
+#include "WaveWriter.h"
 #include <iostream>
 #include <algorithm>
 #include <bit>
@@ -20,26 +21,6 @@ extern "C" {
 }
 using namespace adecc::voice;
 
-void WriteWave(std::filesystem::path const& aPath,std::span<float const> aSamples) {
-   if(aSamples.size()>(UINT32_MAX-36u)/2u) throw std::runtime_error("WAV too large");
-   if(std::filesystem::exists(aPath)) throw std::runtime_error("Output already exists");
-   auto aTemp=aPath; aTemp += ".partial";
-   std::ofstream aOut(aTemp,std::ios::binary|std::ios::trunc);
-   auto Write=[&](auto a){ aOut.write(reinterpret_cast<char const*>(&a),sizeof(a)); };
-   static_assert(std::endian::native==std::endian::little);
-   auto const uBytes=static_cast<uint32_t>(aSamples.size()*2);
-   aOut.write("RIFF",4); Write(uint32_t{36}+uBytes); aOut.write("WAVEfmt ",8);
-   Write(uint32_t{16}); Write(uint16_t{1}); Write(uint16_t{1}); Write(uint32_t{24000});
-   Write(uint32_t{48000}); Write(uint16_t{2}); Write(uint16_t{16});
-   aOut.write("data",4); Write(uBytes);
-   for(float fl:aSamples) {
-      if(!std::isfinite(fl)) throw std::runtime_error("Non-finite audio sample");
-      Write(static_cast<int16_t>(std::lround(std::clamp(fl,-1.0f,1.0f)*32767.0f)));
-      }
-   aOut.close();
-   if(!aOut) throw std::runtime_error("WAV write failed");
-   std::filesystem::rename(aTemp,aPath);
-   }
 
 
 namespace {
