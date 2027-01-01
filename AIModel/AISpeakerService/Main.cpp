@@ -70,8 +70,13 @@ void SelfTest() {
       adecc::ai::speaker::Merge(aCatalog,"candidate","known");
       adecc::ai::speaker::Merge(aCatalog,"candidate","known");
       adecc::ai::speaker::Qualify(aCatalog,"known","Verified Name");
-      if(aCatalog.at("speakers").size()!=2 || aCatalog.at("observations").size()!=1 ||
+      if(adecc::ai::speaker::Observe(aCatalog,"candidate","test-sha","0-3200","embedding-model-v1") ||
+         !adecc::ai::speaker::Observe(aCatalog,"candidate","test-sha","3200-6400","embedding-model-v1"))
+         throw std::runtime_error("Alias observation deduplication failed");
+      adecc::ai::speaker::Qualify(aCatalog,"candidate","Verified Name");
+      if(aCatalog.at("speakers").size()!=2 || aCatalog.at("observations").size()!=2 ||
          aCatalog.at("observations").at(0).at("speaker")!="known" ||
+         aCatalog.at("observations").at(1).at("speaker")!="known" ||
          aCatalog.at("speakers").at(1).at("aliasOf")!="known")
          throw std::runtime_error("Identity or merge contract violated");
       adecc::ai::speaker::Save(aRoot,aCatalog);
