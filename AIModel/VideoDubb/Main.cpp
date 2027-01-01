@@ -409,114 +409,13 @@ void ExtractReusable(std::filesystem::path const& aSource, std::filesystem::path
    Publish(aOutput/"source-key.json",aKey);
 }
 
-/** \brief Publish 16-kHz PCM cut to the actual video presentation interval.
-\details Uses absolute source PCM timestamps and the video's aligned keyframe
-origin. Only source samples intersecting the trimmed interval are retained.
-Real source gaps are represented by zero samples; source lead-in is never
-copied or interpreted as trimmed-video silence. Output is bounded in 30-second
-segments and uses exactly the video presentation sample count.
-\param aSourcePCM Temporary original PCM extraction.
-\param aOutputPCM New trimmed PCM directory.
-\param iOriginUs Actual aligned video cut start, in original microseconds.
-\param iDurationUs Trimmed video presentation duration, in microseconds.
-\throw std::exception On invalid source coordinates or I/O errors.
-*/
-void ClipTrimmedPCM(std::filesystem::path const& aSourcePCM,
-                    std::filesystem::path const& aOutputPCM,
-                    int64_t iOriginUs,int64_t iDurationUs) {
-   namespace fs=std::filesystem;
-   namespace prep=videodubb::preparation;
-   auto const aManifest=prep::Load(aSourcePCM/"manifest.json");
-   if(aManifest.at("complete")!=true || aManifest.at("sample_rate")!=16000 ||
-      aManifest.at("channels")!=1 || aManifest.at("format")!="s16le")
-      throw std::runtime_error("Invalid source PCM for trimmed media");
-   if(iOriginUs<0 || iDurationUs<=0) throw std::runtime_error("Invalid video cut coordinates");
-   int64_t const iOrigin=av_rescale_q(iOriginUs,AV_TIME_BASE_Q,AVRational{1,16000});
-   int64_t const iDuration=av_rescale_q(iDurationUs,AV_TIME_BASE_Q,AVRational{1,16000});
-   if(iDuration<=0 || iOrigin>std::numeric_limits<int64_t>::max()-iDuration)
-      throw std::runtime_error("Invalid trimmed PCM interval");
-   auto const iFinal=iOrigin+iDuration;
-   SegmentWriter aWriter(aOutputPCM,30);
-   std::array<int16_t,16384> arrSamples{};
-   int64_t iPosition=iOrigin;
-   std::size_t uCopied=0;
-   auto AppendSilence=[&](int64_t iUntil) {
-      std::fill(arrSamples.begin(),arrSamples.end(),int16_t{0});
-      while(iPosition<iUntil) {
-         auto const uCount=static_cast<std::size_t>(
-            std::min<int64_t>(iUntil-iPosition,arrSamples.size()));
-         aWriter.Append(std::span<int16_t const>(arrSamples.data(),uCount),iPosition-iOrigin);
-         iPosition+=static_cast<int64_t>(uCount);
-      }
-   };
-   auto const uSegments=aManifest.at("segment_count").get<std::size_t>();
-   for(std::size_t u=0;u<uSegments && iPosition<iFinal;++u) {
-      auto const strName="segment-"+std::to_string(u)+".pcm";
-      auto const aRecord=prep::Load(aSourcePCM/(strName+".json"));
-      auto const iStart=aRecord.at("start_sample").get<int64_t>();
-      auto const iEnd=aRecord.at("end_sample").get<int64_t>();
-      auto const aPath=aSourcePCM/strName;
-      if(iEnd<=iStart || !fs::is_regular_file(aPath) ||
-         fs::file_size(aPath)!=static_cast<uint64_t>(iEnd-iStart)*2)
-         throw std::runtime_error("Invalid source PCM segment in trim");
-      if(iEnd<=iOrigin) continue;
-      if(iStart>=iFinal) break;
-      auto const iCopyStart=std::max(iStart,iOrigin);
-      auto const iCopyEnd=std::min(iEnd,iFinal);
-      if(iCopyEnd<=iPosition) continue;
-      if(iCopyStart<iPosition)
-         throw std::runtime_error("Overlapping source PCM timestamps");
-      AppendSilence(iCopyStart);
-      std::ifstream aInput(aPath,std::ios::binary);
-      aInput.seekg((iCopyStart-iStart)*2,std::ios::beg);
-      if(!aInput) throw std::runtime_error("Cannot seek source PCM");
-      while(iPosition<iCopyEnd) {
-         auto const uCount=static_cast<std::size_t>(
-            std::min<int64_t>(iCopyEnd-iPosition,arrSamples.size()));
-         auto const iBytes=static_cast<std::streamsize>(uCount*sizeof(int16_t));
-         aInput.read(reinterpret_cast<char*>(arrSamples.data()),iBytes);
-         if(aInput.gcount()!=iBytes) throw std::runtime_error("Source PCM truncated during trim");
-         aWriter.Append(std::span<int16_t const>(arrSamples.data(),uCount),iPosition-iOrigin);
-         iPosition+=static_cast<int64_t>(uCount);
-         uCopied+=uCount;
-      }
-   }
-   if(!uCopied) throw std::runtime_error("No audio samples intersect the trimmed video");
-   AppendSilence(iFinal);
-   aWriter.Finish({{"schemaVersion",1},{"source",prep::Load(aSourcePCM/"manifest.json").at("source")},
-      {"sample_rate",16000},{"channels",1},{"format","s16le"},
-      {"time_base",{{"num",1},{"den",16000}}},{"segment_seconds",30},
-      {"trim_revision",3},{"trim_origin_us",iOriginUs},
-      {"presentation_samples",iDuration},{"source_pcm_manifest",aManifest}});
-}
-
-/** \brief Remove stale synchronized outputs, keeping forensic evidence.
-\details Called only when the previous preparation revision is obsolete.
-\param aWorkspace Preparation workspace.
-\throw std::exception On a filesystem error.
-*/
-void ArchiveLegacyPreparedAudio(std::filesystem::path const& aWorkspace) {
-   namespace fs=std::filesystem;
-   for(auto const& aPath: {
-       aWorkspace/"manifest.json",
-       aWorkspace/"03-pcm",
-       aWorkspace/"04-audio.wav",
-       aWorkspace/"04-audio.wav.manifest.json",
-       aWorkspace/"05-acoustic-analysis.json"}) {
-      videodubb::preparation::PreserveInterrupted(aPath);
-   }
-}
-
-/** \brief Prepare one canonical trimmed media timeline for all subsequent work.
-\details Original audio is decoded into temporary PCM solely to establish trim
-boundaries. On successful preparation it is removed: final PCM, WAV and acoustic
-speaker observations are all derived from the remuxed, trimmed MP4. The
-presentation origin is zero and WAV length equals the MP4 container duration.
-A complete matching workspace is reused without repeating source analysis.
-\param aSource Immutable original media input.
+/** \brief Prepare synchronized audio exclusively from the trimmed MP4.
+\details Original media PCM is used only to estimate the trim plan. The
+finished MP4 is the sole source for the WAV, PCM and speaker analysis.
+Audio decoding rebases the first decoded trimmed audio frame to sample zero.
+\param aSource Original local video file.
 \param aWorkspace Dedicated preparation workspace.
-\throw std::exception On invalid media, synchronization or artifact mismatch.
-\warning The initial cut is an audio-activity estimate aligned to video keyframes.
+\throw std::exception On invalid media, extraction or artifact inconsistencies.
 */
 void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path const& aWorkspace) {
    namespace fs=std::filesystem;
@@ -524,7 +423,8 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
    if(!fs::is_regular_file(aSource)) throw std::runtime_error("Missing input media");
    if(fs::exists(aWorkspace/"00-source") || fs::exists(aWorkspace/"01-pcm") ||
       fs::exists(aWorkspace/"02-audio.wav") || fs::exists(aWorkspace/"04-trimmed.mp4"))
-      throw std::runtime_error("Legacy untrimmed preparation workspace; use a new directory");
+      throw std::runtime_error("Legacy preparation workspace; use a new directory");
+
    auto const aTrimInput=aWorkspace/"00-trim-input";
    auto const aPlan=aWorkspace/"01-trim-plan.json";
    auto const aTrimmed=aWorkspace/"02-trimmed.mp4";
@@ -536,134 +436,88 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
 
    if(fs::exists(aComplete)) {
       auto const aPrior=prep::Load(aComplete);
-      if(aPrior.value("schemaVersion",0)!=3) {
-         // Old manifests blessed WAVs padded by the removed original lead-in.
-         // Keep both the valid trimmed MP4 and the old audio as evidence.
-         ArchiveLegacyPreparedAudio(aWorkspace);
+      if(aPrior.value("schemaVersion",0)!=4) {
+         // Old outputs padded the original 4:30 source offset into the WAV.
+         // Keep old media and metadata for diagnosis, never reuse as current.
+         for(auto const& aPath:{
+               aComplete,aPCM,aWAV,fs::path(aWAV.string()+".manifest.json"),
+               aAnalysis}) prep::PreserveInterrupted(aPath);
       }
       else {
-         if(aPrior.at("complete")!=true ||
-            aPrior.at("source_sha256")!=strSourceHash ||
+         if(aPrior.at("source_sha256")!=strSourceHash ||
             aPrior.at("trimmed_sha256")!=prep::Fingerprint(aTrimmed) ||
             aPrior.at("wav_sha256")!=prep::Fingerprint(aWAV) ||
-            prep::Load(aPCM/"manifest.json").at("trim_revision")!=3 ||
+            prep::Load(aPCM/"manifest.json").value("rebase_first_audio_frame",false)!=true ||
             prep::Load(aAnalysis).at("complete")!=true)
-            throw std::runtime_error("Synchronized workspace changed; existing results retained");
-         auto const aEvidence=prep::Load(aAnalysis).at("source_segments");
-         for(auto const& aSegment:aEvidence) {
-            auto const aFile=aPCM/aSegment.at("file").get<std::string>();
-            if(!fs::is_regular_file(aFile) ||
-               prep::Fingerprint(aFile)!=aSegment.at("sha256").get<std::string>())
-               throw std::runtime_error("Trimmed PCM evidence differs");
-         }
-         std::cerr << "Reuse verified sample-zero trimmed PCM/WAV and speaker analysis\n";
+            throw std::runtime_error("Prepared media differs; existing results preserved");
+         std::cerr << "Reuse WAV decoded from trimmed MP4 (zero-based)\n";
          return;
       }
    }
 
    if(!fs::exists(aPlan)) {
       auto const aOriginalInfo=Inspect(aSource);
-      bool bAudio=false;
+      bool bOriginalAudio=false;
       for(auto const& aStream:aOriginalInfo.at("streams")) {
          if(aStream.at("type")!="audio") continue;
          ExtractReusable(aSource,aTrimInput,aStream.at("index").get<int>(),30);
-         bAudio=true;
+         bOriginalAudio=true;
          break;
       }
-      if(!bAudio) throw std::runtime_error("Original media has no audio stream");
+      if(!bOriginalAudio) throw std::runtime_error("No audio stream in source video");
       prep::PlanTrim(aTrimInput,aPlan);
    }
    prep::TrimRemux(aSource,aPlan,aTrimmed);
 
-   auto const aTrimmedInfo=Inspect(aTrimmed);
-   if(aTrimmedInfo.at("duration_us").is_null())
-      throw std::runtime_error("Trimmed MP4 duration is missing");
-   int64_t const iDurationUs=aTrimmedInfo.at("duration_us").get<int64_t>();
+   // Decode the trimmed MP4 itself; original PCM cannot enter the WAV.
+   auto const aInfo=Inspect(aTrimmed);
+   int64_t const iDurationUs=aInfo.at("duration_us").get<int64_t>();
    if(iDurationUs<=0) throw std::runtime_error("Invalid trimmed MP4 duration");
-   auto const aTrimRecord=prep::Load(fs::path(aTrimmed.string()+".manifest.json"));
-   auto const iAlignedStartUs=aTrimRecord.at("aligned_start_us").get<int64_t>();
-   int64_t const iSamples=av_rescale_q(iDurationUs,AV_TIME_BASE_Q,AVRational{1,16000});
-   if(iSamples<=0) throw std::runtime_error("Trimmed media has empty audio timeline");
-   auto const aPlanRecord=prep::Load(aPlan);
-   int64_t const iFirstActivity=av_rescale_q(
-      aPlanRecord.at("first_active_sample").get<int64_t>(),
-      AVRational{1,16000},AV_TIME_BASE_Q);
-   if(iFirstActivity<iAlignedStartUs || iFirstActivity-iAlignedStartUs>5000000)
-      throw std::runtime_error("Video trim start does not precede first source activity by at most five seconds");
-
+   int64_t const iVideoSamples=av_rescale_q(iDurationUs,AV_TIME_BASE_Q,AVRational{1,16000});
    bool bVideo=false,bAudio=false;
-   for(auto const& aStream:aTrimmedInfo.at("streams")) {
+   for(auto const& aStream:aInfo.at("streams")) {
       if(aStream.at("type")=="video") bVideo=true;
-      if(aStream.at("type")=="audio") bAudio=true;
+      if(aStream.at("type")!="audio" || bAudio) continue;
+      if(fs::exists(aPCM)) {
+         bool bReusable=false;
+         try {
+            auto const aOld=prep::Load(aPCM/"manifest.json");
+            bReusable=aOld.value("rebase_first_audio_frame",false) &&
+               aOld.at("complete")==true &&
+               aOld.at("source")==prep::Utf8(aTrimmed);
+         }
+         catch(std::exception const&) { bReusable=false; }
+         if(!bReusable) {
+            prep::PreserveInterrupted(aPCM);
+            prep::PreserveInterrupted(aWAV);
+            prep::PreserveInterrupted(fs::path(aWAV.string()+".manifest.json"));
+            prep::PreserveInterrupted(aAnalysis);
+         }
+      }
+      if(!fs::exists(aPCM)) Extract(aTrimmed,aPCM,aStream.at("index").get<int>(),30,true);
+      bAudio=true;
    }
    if(!bVideo || !bAudio) throw std::runtime_error("Trimmed video or audio stream missing");
-
-   // Reuse the original decoding ONLY as a transient source for the clipped
-   // subset. Do not decode/rebase the remuxed MP4 and accidentally preserve
-   // its original absolute timestamps as hundreds of seconds of silence.
-   bool bReusablePCM=false;
-   if(fs::exists(aPCM)) {
-      try {
-         auto const aExisting=prep::Load(aPCM/"manifest.json");
-         bReusablePCM=aExisting.at("complete")==true &&
-            aExisting.value("trim_revision",0)==3 &&
-            aExisting.at("trim_origin_us")==iAlignedStartUs &&
-            aExisting.at("presentation_samples")==iSamples;
-         if(bReusablePCM) {
-            auto const uCount=aExisting.at("segment_count").get<std::size_t>();
-            for(std::size_t u=0;u<uCount;++u) {
-               auto const strName="segment-"+std::to_string(u)+".pcm";
-               auto const aRecord=prep::Load(aPCM/(strName+".json"));
-               if(!fs::is_regular_file(aPCM/strName) ||
-                  fs::file_size(aPCM/strName)!=2*static_cast<uint64_t>(
-                     aRecord.at("sample_count").get<int64_t>())) {
-                  bReusablePCM=false;
-                  break;
-               }
-            }
-         }
-      }
-      catch(std::exception const&) { bReusablePCM=false; }
-      if(!bReusablePCM) {
-         prep::PreserveInterrupted(aPCM);
-         prep::PreserveInterrupted(aWAV);
-         prep::PreserveInterrupted(fs::path(aWAV.string()+".manifest.json"));
-         prep::PreserveInterrupted(aAnalysis);
-      }
-   }
-   if(!bReusablePCM) {
-      if(!fs::exists(aTrimInput)) {
-         auto const aOriginalInfo=Inspect(aSource);
-         bool bOriginalAudio=false;
-         for(auto const& aStream:aOriginalInfo.at("streams")) {
-            if(aStream.at("type")!="audio") continue;
-            ExtractReusable(aSource,aTrimInput,aStream.at("index").get<int>(),30);
-            bOriginalAudio=true;
-            break;
-         }
-         if(!bOriginalAudio) throw std::runtime_error("Source audio unavailable for trimming");
-      }
-      ClipTrimmedPCM(aTrimInput,aPCM,iAlignedStartUs,iDurationUs);
-   }
-   prep::ExportWave(aPCM,aWAV,iSamples);
+   // The WAV is assembled from normalized, decoded audio of aTrimmed only.
+   prep::ExportWave(aPCM,aWAV,iVideoSamples);
    adecc::ai::speaker_analysis::AnalyzeTo(aPCM,aAnalysis);
    auto const aWAVManifest=prep::Load(fs::path(aWAV.string()+".manifest.json"));
    if(aWAVManifest.at("origin_sample")!=0 ||
-      aWAVManifest.at("total_samples")!=iSamples ||
-      fs::file_size(aWAV)!=44+static_cast<uint64_t>(iSamples)*2)
-      throw std::runtime_error("WAV does not match the trimmed MP4 duration");
-
-   prep::Publish(aComplete,{{"schemaVersion",3},{"complete",true},
-      {"source_sha256",strSourceHash},{"trimmed_sha256",prep::Fingerprint(aTrimmed)},
+      aWAVManifest.at("total_samples")!=iVideoSamples ||
+      fs::file_size(aWAV)!=44+static_cast<uint64_t>(iVideoSamples)*2)
+      throw std::runtime_error("WAV length does not match trimmed video");
+   // Guard against reintroducing minutes of dead lead-in.
+   auto const aAudioStart=prep::Load(aPCM/"segment-0.pcm.json").at("start_sample").get<int64_t>();
+   if(aAudioStart!=0) throw std::runtime_error("Trimmed WAV source did not begin at sample zero");
+   prep::Publish(aComplete,{{"schemaVersion",4},{"complete",true},
+      {"source_sha256",strSourceHash},
+      {"trimmed_sha256",prep::Fingerprint(aTrimmed)},
       {"wav_sha256",prep::Fingerprint(aWAV)},
-      {"video_duration_us",iDurationUs},{"wav_samples",iSamples},
-      {"wav_sample_rate",16000},{"origin_sample",0},
-      {"trim_origin_us",iAlignedStartUs},
-      {"timeline","keyframe-source-clip-sample-zero-v3"},
+      {"video_duration_us",iDurationUs},{"wav_samples",iVideoSamples},
+      {"origin_sample",0},{"timeline","trimmed-mp4-direct-audio-v4"},
       {"speaker_analysis",prep::Load(aAnalysis)}});
    if(fs::exists(aTrimInput)) fs::remove_all(aTrimInput);
-   std::cout << "Prepared verified sample-zero trimmed video and audio: "
-             << aWorkspace.string() << '\n';
+   std::cout << "WAV created directly from trimmed MP4: " << aWAV.string() << '\n';
 }
 
 /** \brief Execute the available dubbing stages in a persistent workspace.
@@ -684,7 +538,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aUtf8 = aSource.u8string();
    json const aSettings = {{"schemaVersion",1},{"source",std::string(aUtf8.begin(),aUtf8.end())},
       {"source_size",fs::file_size(aSource)},{"source_write_time",fs::last_write_time(aSource).time_since_epoch().count()},
-      {"segment_seconds",30},{"media_preparation_revision",3},{"language","de"},{"threads",8},{"device","Vulkan1"},
+      {"segment_seconds",30},{"media_preparation_revision",4},{"language","de"},{"threads",8},{"device","Vulkan1"},
       {"whisper_model","whisper-large-v3-turbo"},{"language_model","qwen3-4b-q4-k-m"}};
    fs::create_directories(aRoot);
    auto const aSettingsPath = aRoot / "pipeline.json";
