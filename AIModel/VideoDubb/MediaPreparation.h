@@ -149,7 +149,8 @@ segments are not concatenated incorrectly. Uses 16-kHz mono signed PCM.
 \param aOutput Exact WAV filename.
 \throw std::exception On invalid timestamp order, size or output state.
 */
-inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput) {
+inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput,
+                       int64_t iPresentationSamples = -1) {
    auto const aInput=Load(aPCM/"manifest.json");
    if(aInput.at("complete")!=true || aInput.at("sample_rate")!=16000 ||
       aInput.at("channels")!=1 || aInput.at("format")!="s16le")
@@ -176,13 +177,21 @@ inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput) {
       aEvidence.push_back({{"file",strName},{"sha256",Fingerprint(aPath)},
          {"start",iStart},{"end",iEnd}});
    }
-   auto const iSamples=iLast-iFirst;
+   // For a trimmed MP4 the new presentation origin is zero. Retain the
+   // actual audio PTS gaps, including leading and trailing digital silence.
+   bool const bPresentation=iPresentationSamples>=0;
+   if(bPresentation) iFirst=0;
+   auto const iSamples=bPresentation?iPresentationSamples:iLast-iFirst;
+   if(bPresentation && (iLast>iPresentationSamples+640 || iSamples<=0))
+      throw std::runtime_error("Decoded audio exceeds trimmed video presentation timeline");
    if(iSamples<=0 || iSamples>(static_cast<int64_t>(std::numeric_limits<uint32_t>::max())-36)/2)
       throw std::runtime_error("WAV exceeds classic RIFF limit");
    auto aManifest=aOutput; aManifest += ".manifest.json";
    json aKey={{"schemaVersion",1},{"complete",true},{"format","wav-pcm-s16le"},
       {"sample_rate",16000},{"channels",1},{"origin_sample",iFirst},
-      {"total_samples",iSamples},{"segments",aEvidence}};
+      {"total_samples",iSamples},{"timeline","presentation-v1"},
+      {"presentation_samples",bPresentation?json(iPresentationSamples):json(nullptr)},
+      {"segments",aEvidence}};
    if(fs::exists(aOutput) || fs::exists(aManifest)) {
       if(!fs::is_regular_file(aOutput) || !fs::is_regular_file(aManifest) ||
          fs::file_size(aOutput)!=44+static_cast<uint64_t>(iSamples)*2)
@@ -207,7 +216,11 @@ inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput) {
    std::array<char,65536> arrData{};
    int64_t iPosition=iFirst;
    for(auto const& aSegment:vecSegments) {
-      int64_t iGap=aSegment.iStart-iPosition;
+      if(aSegment.iEnd<=iFirst) continue;
+      int64_t const iSegmentStart=std::max(aSegment.iStart,iFirst);
+      int64_t const iSegmentEnd=std::min(aSegment.iEnd,iFirst+iSamples);
+      if(iSegmentEnd<=iSegmentStart) continue;
+      int64_t iGap=iSegmentStart-iPosition;
       while(iGap>0) {
          auto const uBytes=static_cast<std::streamsize>(std::min<int64_t>(iGap*2,arrData.size()));
          std::fill_n(arrData.begin(),static_cast<std::size_t>(uBytes),char{0});
@@ -216,10 +229,24 @@ inline void ExportWave(fs::path const& aPCM,fs::path const& aOutput) {
       }
       std::ifstream aIn(aSegment.aPath,std::ios::binary);
       if(!aIn) throw std::runtime_error("Cannot open PCM segment");
-      while(aIn.read(arrData.data(),arrData.size()) || aIn.gcount()>0)
-         aOut.write(arrData.data(),aIn.gcount());
-      if(!aIn.eof()) throw std::runtime_error("PCM read failure");
-      iPosition=aSegment.iEnd;
+      aIn.seekg((iSegmentStart-aSegment.iStart)*2,std::ios::beg);
+      int64_t iRemaining=(iSegmentEnd-iSegmentStart)*2;
+      while(iRemaining>0) {
+         auto const uBytes=static_cast<std::streamsize>(std::min<int64_t>(iRemaining,arrData.size()));
+         aIn.read(arrData.data(),uBytes);
+         if(aIn.gcount()!=uBytes) throw std::runtime_error("PCM segment truncated");
+         aOut.write(arrData.data(),uBytes);
+         iRemaining-=uBytes;
+      }
+      iPosition=iSegmentEnd;
+   }
+   // Match the video endpoint even if the last audio packet ends earlier.
+   int64_t iTail=iFirst+iSamples-iPosition;
+   while(iTail>0) {
+      auto const uBytes=static_cast<std::streamsize>(std::min<int64_t>(iTail*2,arrData.size()));
+      std::fill_n(arrData.begin(),static_cast<std::size_t>(uBytes),char{0});
+      aOut.write(arrData.data(),uBytes);
+      iTail-=uBytes/2;
    }
    aOut.flush(); aOut.close();
    if(!aOut || fs::file_size(aTemp)!=44+static_cast<uint64_t>(iSamples)*2)
