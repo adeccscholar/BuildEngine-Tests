@@ -63,9 +63,11 @@ inline void TrimRemux(fs::path const& aSource,fs::path const& aPlan,fs::path con
    int64_t const iEnd=aRecord.at("trim_end_us").get<int64_t>();
    int64_t const iFirstActivity=aRecord.at("first_active_sample").is_null()
       ? iRequestedStart : aRecord.at("first_active_sample").get<int64_t>()*1000000/16000;
+   if(aRecord.at("first_active_sample").is_null())
+      throw std::runtime_error("No acoustic activity; preserving untrimmed video is safer");
    if(iEnd<=iRequestedStart) throw std::runtime_error("Trim interval is empty");
    auto const strSourceHash=Fingerprint(aSource);
-   json const aKey={{"schemaVersion",1},{"complete",true},
+   json aKey={{"schemaVersion",1},{"complete",true},
       {"source_sha256",strSourceHash},{"plan",aRecord},
       {"container","mp4"},{"mode","keyframe-aligned-remux-v1"}};
    auto aManifest=aOutput;
@@ -108,7 +110,7 @@ inline void TrimRemux(fs::path const& aSource,fs::path const& aPlan,fs::path con
          auto const iPts=upPacket->pts!=AV_NOPTS_VALUE?upPacket->pts:upPacket->dts;
          if(iPts!=AV_NOPTS_VALUE) {
             auto const iUs=av_rescale_q(iPts,pVideo->time_base,AV_TIME_BASE_Q);
-            if(iUs>=iRequestedStart && iUs<=iFirstActivity) {
+            if(iUs>=iFirstActivity-5000000 && iUs<=iFirstActivity) {
                iAlignedStart=iUs;
                av_packet_unref(upPacket.get());
                break;
