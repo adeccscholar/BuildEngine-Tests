@@ -3,6 +3,7 @@
 #include "../AISpeakerService/SpeakerCatalog.h"
 #include "../VideoDubb/MediaPreparation.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -28,7 +29,7 @@ inline std::string ConfirmedSpeaker(fs::path const& aCatalogRoot,
    if(strCanonical!=strSpeakerId)
       throw std::runtime_error("Enroll or synthesize using the canonical speaker ID");
    for(auto const& aSpeaker:aCatalog.at("speakers")) {
-      if(aSpeaker.at("id")!=strCanonical) continue;
+      if(aSpeaker.at("id").get<std::string>()!=strCanonical) continue;
       if(aSpeaker.value("qualified",false)) return strCanonical;
       throw std::runtime_error("Speaker name must first be qualified");
    }
@@ -119,10 +120,10 @@ inline VoiceReference Load(fs::path const& aCatalogRoot,
    ConfirmedSpeaker(aCatalogRoot,strSpeakerId);
    auto const aProfile=videodubb::preparation::Load(Path(aCatalogRoot,strSpeakerId));
    if(aProfile.at("schemaVersion")!=1 ||
-      aProfile.at("speaker_id")!=strSpeakerId ||
-      aProfile.at("talker_sha256")!=strTalkerSha256 ||
-      aProfile.at("codec_sha256")!=strCodecSha256 ||
-      aProfile.at("native_abi")!=std::string(qt_version()))
+      aProfile.at("speaker_id").get<std::string>()!=strSpeakerId ||
+      aProfile.at("talker_sha256").get<std::string>()!=strTalkerSha256 ||
+      aProfile.at("codec_sha256").get<std::string>()!=strCodecSha256 ||
+      aProfile.at("native_abi").get<std::string>()!=std::string(qt_version()))
       throw std::runtime_error("Voice profile cannot be reused with changed model or ABI");
    VoiceReference aReference;
    aReference.vecEmbedding=aProfile.at("embedding").get<std::vector<float>>();
