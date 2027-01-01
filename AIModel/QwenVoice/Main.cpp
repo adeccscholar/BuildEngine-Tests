@@ -1,4 +1,5 @@
 #include "VoiceSession.h"
+#include "VoiceProfile.h"
 #include <iostream>
 #include <algorithm>
 #include <bit>
@@ -280,11 +281,69 @@ int main(int argc,char** argv) {
             ParseSeconds(argv[5]),ParseSeconds(argv[6]));
          return 0;
       }
+      if(argc==10 && std::string_view(argv[1])=="enroll-excerpt") {
+         auto ParseSeconds=[](char const* szValue) {
+            std::size_t uParsed=0;
+            auto const iValue=std::stoi(szValue,&uParsed);
+            if(uParsed!=std::string_view(szValue).size() || iValue<0 || iValue>86400)
+               throw std::runtime_error("Invalid excerpt time");
+            return iValue;
+         };
+         auto const aModels=ResolveModelPair(argv[2]);
+         auto const strSpeaker=profiles::ConfirmedSpeaker(argv[4],argv[5]);
+         auto const iStart=ParseSeconds(argv[7]),iSeconds=ParseSeconds(argv[8]);
+         if(iSeconds<1 || iSeconds>120) throw std::runtime_error("Reference duration must be 1..120 seconds");
+         auto const aWAV=fs::path(argv[6]);
+         auto const strSourceHash=videodubb::preparation::Fingerprint(aWAV);
+         auto const strTalkerHash=videodubb::preparation::Fingerprint(aModels.aTalker);
+         auto const strCodecHash=videodubb::preparation::Fingerprint(aModels.aCodec);
+         // Repeat enrollment never runs inference or replaces its profile.
+         auto const aStored=profiles::Path(argv[4],strSpeaker);
+         if(fs::is_regular_file(aStored)) {
+            auto aExisting=videodubb::preparation::Load(aStored);
+            if(aExisting.at("reference_wav_sha256")==strSourceHash &&
+               aExisting.at("reference_start_seconds")==iStart &&
+               aExisting.at("reference_duration_seconds")==iSeconds &&
+               aExisting.at("reference_text")==std::string(argv[9]) &&
+               aExisting.at("talker_sha256")==strTalkerHash &&
+               aExisting.at("codec_sha256")==strCodecHash &&
+               aExisting.at("native_abi")==std::string(qt_version())) {
+               std::cout<<"Reuse qualified speaker voice reference: "<<aStored.string()<<'\n';
+               return 0;
+            }
+            throw std::runtime_error("Voice profile already exists with different provenance");
+         }
+         auto const vecAudio=ReadReference(aWAV,iStart,iSeconds);
+         VoiceSession aSession(aModels.aTalker.string(),aModels.aCodec.string(),argv[3]);
+         auto const aReference=aSession.Extract(vecAudio);
+         profiles::Enroll(argv[4],strSpeaker,aReference,strSourceHash,
+            iStart,iSeconds,argv[9],strTalkerHash,strCodecHash);
+         std::cout<<"Enrolled speaker voice: "<<strSpeaker
+                  <<" | embedding "<<aReference.vecEmbedding.size()
+                  <<" | codes "<<aReference.vecCodes.size()<<'\n';
+         return 0;
+      }
+      if(argc==8 && std::string_view(argv[1])=="speak-profile") {
+         auto const aModels=ResolveModelPair(argv[2]);
+         auto const strTalkerHash=videodubb::preparation::Fingerprint(aModels.aTalker);
+         auto const strCodecHash=videodubb::preparation::Fingerprint(aModels.aCodec);
+         std::string strReferenceText;
+         auto const aReference=profiles::Load(argv[4],argv[5],
+            strTalkerHash,strCodecHash,strReferenceText);
+         VoiceSession aSession(aModels.aTalker.string(),aModels.aCodec.string(),argv[3]);
+         auto const vecAudio=aSession.Synthesize(argv[7],"English","","",
+            &aReference,strReferenceText);
+         WriteWave(argv[6],vecAudio);
+         std::cout<<"PASS: speaker profile synthesis: "<<argv[6]<<'\n';
+         return 0;
+      }
       if(argc!=4) {
          std::cerr<<"Usage: AIVoiceService models <AIModelsRoot>\n"
                   <<"       AIVoiceService smoke <AIModelsRoot> <device> <output.wav>\n"
                   <<"       AIVoiceService clone-test <AIModelsRoot> <device> <16k-or-24k-reference.wav> <output.wav> <reference-transcript>\n"
                   <<"       AIVoiceService clone-excerpt <AIModelsRoot> <device> <trimmed.wav> <start-seconds> <duration-seconds> <output.wav> <exact-reference-transcript>\n"
+                  <<"       AIVoiceService enroll-excerpt <AIModelsRoot> <device> <speaker-catalog> <speaker-id> <trimmed.wav> <start-seconds> <duration-seconds> <exact-reference-transcript>\n"
+                  <<"       AIVoiceService speak-profile <AIModelsRoot> <device> <speaker-catalog> <speaker-id> <output.wav> <English-text>\n"
                   <<"       AIVoiceService <talker.gguf> <codec.gguf> <device>  (interactive)\n";
          return 2;
       }
