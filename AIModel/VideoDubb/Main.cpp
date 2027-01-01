@@ -212,7 +212,7 @@ struct ResamplerDeleter {
 \throw std::runtime_error On decode, resampling, timestamp or I/O failure.
 */
 void Extract(std::filesystem::path const& aPath, std::filesystem::path const& aOutput,
-             int iStream, unsigned uSeconds) {
+             int iStream, unsigned uSeconds, bool bRebaseFirstAudioFrame = false) {
    if(!std::filesystem::is_regular_file(aPath)) throw std::runtime_error("Input must be a local regular file");
    auto const strUtf8 = aPath.u8string();
    std::string const strPath(strUtf8.begin(), strUtf8.end());
@@ -238,6 +238,7 @@ void Extract(std::filesystem::path const& aPath, std::filesystem::path const& aO
    constexpr AVRational aOutputTime{1, 16000};
    int64_t iNext = 0;
    int64_t iOrigin = 0;
+   int64_t iFirstFramePosition = AV_NOPTS_VALUE;
    int64_t iInputSamples = 0;
    int iRate = 0;
    int iFormat = -1;
@@ -268,7 +269,14 @@ void Extract(std::filesystem::path const& aPath, std::filesystem::path const& aO
       int64_t const iPts = pFrame->best_effort_timestamp;
       if(iPts == AV_NOPTS_VALUE && !upSwr) throw std::runtime_error("Initial audio timestamp missing");
       int64_t const iExpected = iRate > 0 ? iOrigin + av_rescale_q(iInputSamples, AVRational{1,iRate}, aOutputTime) : 0;
-      int64_t const iPosition = iPts == AV_NOPTS_VALUE ? iExpected : av_rescale_q(iPts, pStream->time_base, aOutputTime);
+      int64_t iPosition = iPts == AV_NOPTS_VALUE ? iExpected :
+         av_rescale_q(iPts,pStream->time_base,aOutputTime);
+      if(bRebaseFirstAudioFrame) {
+         if(iFirstFramePosition == AV_NOPTS_VALUE) {
+            iFirstFramePosition = iPosition;
+         }
+         iPosition -= iFirstFramePosition;
+      }
       // Allow timestamp quantization of one source tick plus one output sample.
       int64_t const iTolerance = std::max<int64_t>(1, av_rescale_q_rnd(1, pStream->time_base, aOutputTime, AV_ROUND_UP)) + 1;
       bool const bChange = !upSwr || iRate != pFrame->sample_rate || iFormat != pFrame->format ||
@@ -324,7 +332,8 @@ void Extract(std::filesystem::path const& aPath, std::filesystem::path const& aO
    aWriter.Finish({{"schemaVersion", 1}, {"source", strPath}, {"stream_index", iStream},
       {"sample_rate", 16000}, {"channels", 1}, {"format", "s16le"},
       {"time_base", {{"num", 1}, {"den", 16000}}}, {"segment_seconds", uSeconds},
-      {"source_time_base", {{"num", pStream->time_base.num}, {"den", pStream->time_base.den}}}});
+      {"source_time_base", {{"num", pStream->time_base.num}, {"den", pStream->time_base.den}}},
+      {"rebase_first_audio_frame",bRebaseFirstAudioFrame}});
    }
 
 int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
