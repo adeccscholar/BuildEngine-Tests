@@ -113,7 +113,8 @@ The next integrated video stage will use FFmpeg's managed resampler.
 \returns Normalized floating point mono reference samples.
 \throw std::exception On invalid format, size or sample data.
 */
-[[nodiscard]] std::vector<float> ReadReference(fs::path const& aPath) {
+[[nodiscard]] std::vector<float> ReadReference(fs::path const& aPath,
+      int iStartSeconds=0,int iDurationSeconds=0) {
    std::ifstream aInput(aPath,std::ios::binary);
    if(!aInput) throw std::runtime_error("Cannot open reference WAV");
    char aHeader[4]{};
@@ -149,10 +150,22 @@ The next integrated video stage will use FFmpeg's managed resampler.
       }
       else if(strName=="data") {
          if(!bFormat) throw std::runtime_error("WAV data encountered before format");
-         if(uSize<uReferenceRate || uSize>uReferenceRate*120u*2 || uSize%2)
-            throw std::runtime_error("Reference must contain 0.5 to 120 seconds of mono audio");
-         vecSamples.reserve(uSize/2);
-         for(std::uint32_t u=0;u<uSize/2;++u) {
+         if(uSize%2 || uSize<uReferenceRate)
+            throw std::runtime_error("Invalid mono PCM reference WAV length");
+         if(iStartSeconds<0 || iDurationSeconds<0 || iDurationSeconds>120)
+            throw std::runtime_error("Invalid reference excerpt seconds");
+         auto const uAvailable=static_cast<std::uint64_t>(uSize)/2;
+         auto const uFirst=static_cast<std::uint64_t>(iStartSeconds)*uReferenceRate;
+         if(uFirst>=uAvailable)
+            throw std::runtime_error("Reference excerpt begins beyond WAV duration");
+         auto const uRequested=iDurationSeconds==0 ? uAvailable-uFirst :
+            std::min<std::uint64_t>(static_cast<std::uint64_t>(iDurationSeconds)*uReferenceRate,uAvailable-uFirst);
+         if(uRequested<uReferenceRate/2 || uRequested>120ull*uReferenceRate)
+            throw std::runtime_error("Choose a reference interval between 0.5 and 120 seconds");
+         aInput.seekg(static_cast<std::streamoff>(uFirst*2),std::ios::cur);
+         if(!aInput) throw std::runtime_error("Cannot seek reference excerpt");
+         vecSamples.reserve(static_cast<std::size_t>(uRequested));
+         for(std::uint64_t u=0;u<uRequested;++u) {
             auto const uValue=Read16(aInput);
             vecSamples.push_back(static_cast<float>(
                static_cast<std::int16_t>(uValue))/32768.0f);
@@ -216,7 +229,8 @@ must be reviewed before runtime eligibility is altered.
 void Smoke(fs::path const& aRoot,std::string const& strDevice,
            fs::path const& aOutput,
            std::optional<fs::path> const& aReference,
-           std::string const& strReferenceText) {
+           std::string const& strReferenceText,
+           int iStartSeconds=0,int iDurationSeconds=0) {
    auto const aModels=ResolveModelPair(aRoot);
    std::cout << "Talker: "<<aModels.aTalker.string()<<'\n'
              << "Codec: "<<aModels.aCodec.string()<<'\n';
@@ -224,7 +238,7 @@ void Smoke(fs::path const& aRoot,std::string const& strDevice,
    std::cout<<"Loaded: "<<aSession.ModelType()<<" | "<<qt_version()<<'\n';
    std::optional<VoiceReference> aVoice;
    if(aReference) {
-      auto const vecSamples=ReadReference(*aReference);
+      auto const vecSamples=ReadReference(*aReference,iStartSeconds,iDurationSeconds);
       aVoice=aSession.Extract(vecSamples);
       std::cout<<"Extracted reference embedding: "<<aVoice->vecEmbedding.size()
                <<" dimensions, "<<aVoice->iFrames<<" frames\n";
@@ -254,10 +268,23 @@ int main(int argc,char** argv) {
          Smoke(argv[2],argv[3],argv[5],fs::path(argv[4]),argv[6]);
          return 0;
       }
+      if(argc==9 && std::string_view(argv[1])=="clone-excerpt") {
+         auto ParseSeconds=[](char const* szValue) {
+            std::size_t uParsed=0;
+            auto const iValue=std::stoi(szValue,&uParsed);
+            if(uParsed!=std::string_view(szValue).size() || iValue<0 || iValue>86400)
+               throw std::runtime_error("Invalid excerpt time");
+            return iValue;
+         };
+         Smoke(argv[2],argv[3],argv[7],fs::path(argv[4]),argv[8],
+            ParseSeconds(argv[5]),ParseSeconds(argv[6]));
+         return 0;
+      }
       if(argc!=4) {
          std::cerr<<"Usage: AIVoiceService models <AIModelsRoot>\n"
                   <<"       AIVoiceService smoke <AIModelsRoot> <device> <output.wav>\n"
                   <<"       AIVoiceService clone-test <AIModelsRoot> <device> <16k-or-24k-reference.wav> <output.wav> <reference-transcript>\n"
+                  <<"       AIVoiceService clone-excerpt <AIModelsRoot> <device> <trimmed.wav> <start-seconds> <duration-seconds> <output.wav> <exact-reference-transcript>\n"
                   <<"       AIVoiceService <talker.gguf> <codec.gguf> <device>  (interactive)\n";
          return 2;
       }
