@@ -552,17 +552,44 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aHome = fs::absolute(aExecutable).parent_path();
    auto const aConfig = aHome / "AIModels.xml";
    auto const aKnowledge = aHome / "knowledge";
-   auto const aUtf8 = aSource.u8string();
-   json const aSettings = {{"schemaVersion",1},{"source",std::string(aUtf8.begin(),aUtf8.end())},
-      {"source_size",fs::file_size(aSource)},{"source_write_time",fs::last_write_time(aSource).time_since_epoch().count()},
+   // The original input is read directly; only its content hash identifies
+   // it persistently. Path, mtime and size must not invalidate an identical
+   // media stream moved to a different directory.
+   std::string const strSourceHash=videodubb::preparation::Fingerprint(aSource);
+   json const aSettings = {{"schemaVersion",2},{"source_sha256",strSourceHash},
       {"segment_seconds",30},{"media_preparation_revision",4},{"language","de"},{"threads",8},{"device","Vulkan1"},
       {"whisper_model","whisper-large-v3-turbo"},{"language_model","qwen3-4b-q4-k-m"}};
    fs::create_directories(aRoot);
    auto const aSettingsPath = aRoot / "pipeline.json";
    if(fs::exists(aSettingsPath)) {
-      if(videodubb::ReadRecord(aSettingsPath) != aSettings)
-         throw std::runtime_error("Workspace source or settings differ; use a new workspace");
+      auto const aPrevious=videodubb::ReadRecord(aSettingsPath);
+      if(aPrevious != aSettings) {
+         // Migrate old path-based settings only when the existing preparation
+         // explicitly confirms that its input had these exact bytes.
+         bool bCompatible=false;
+         if(aPrevious.value("schemaVersion",0)==1 &&
+            aPrevious.value("media_preparation_revision",0)==4 &&
+            fs::is_regular_file(aRoot/"00-preparation"/"manifest.json")) {
+            auto const aPrepared=videodubb::preparation::Load(
+               aRoot/"00-preparation"/"manifest.json");
+            auto aPriorOptions=aPrevious;
+            aPriorOptions.erase("schemaVersion");
+            aPriorOptions.erase("source");
+            aPriorOptions.erase("source_size");
+            aPriorOptions.erase("source_write_time");
+            auto aNewOptions=aSettings;
+            aNewOptions.erase("schemaVersion");
+            aNewOptions.erase("source_sha256");
+            bCompatible=aPrepared.value("schemaVersion",0)==4 &&
+               aPrepared.at("source_sha256").get<std::string>()==strSourceHash &&
+               aPriorOptions==aNewOptions;
+         }
+         if(!bCompatible)
+            throw std::runtime_error("Workspace source hash or processing settings differ; use a new workspace");
+         videodubb::preparation::PreserveInterrupted(aSettingsPath);
+         videodubb::Publish(aSettingsPath,aSettings);
       }
+   }
    else {
       if(!fs::is_empty(aRoot)) throw std::runtime_error("Workspace without pipeline.json must be empty");
       videodubb::Publish(aSettingsPath,aSettings);
