@@ -300,7 +300,7 @@ int Run(int argc,char** argv) {
          return 0;
       }
       if(argc==7 && std::string_view(argv[1])=="clone-test") {
-         Smoke(PathUtf8(argv[2]),argv[3],PathUtf8(argv[5]),argv[6]);
+         Smoke(PathUtf8(argv[2]),argv[3],PathUtf8(argv[5]),PathUtf8(argv[4]),argv[6]);
          return 0;
       }
       if(argc==9 && std::string_view(argv[1])=="clone-excerpt") {
