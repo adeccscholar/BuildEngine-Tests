@@ -111,6 +111,7 @@ inline std::size_t ImportCorpus(fs::path const& aArchive,std::stop_token aStop) 
          }
       std::ifstream aManifestFile(aStage/"manifest.json");
       auto const aManifest=json::parse(aManifestFile);
+      aManifestFile.close();
       if(aManifest.at("schemaVersion")!=1 || aManifest.at("visibility")!="private")
          throw std::runtime_error("Unsupported corpus manifest");
       auto const& aFiles=aManifest.at("files");
@@ -148,6 +149,7 @@ inline std::size_t ImportCorpus(fs::path const& aArchive,std::stop_token aStop) 
       aVerified << json{{"schemaVersion",1},{"records",uRecords},{"manifest_sha256",CorpusHash(aStage/"manifest.json")}}.dump(2);
       aVerified.close();
       if(!aVerified) throw std::runtime_error("Cannot write import verification");
+      pZip.reset();
       fs::rename(aStage,aTarget);
       return uRecords;
       }
