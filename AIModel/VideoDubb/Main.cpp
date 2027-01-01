@@ -577,6 +577,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       auto const aModels=adecc::voice::profiles::ResolveModelPair(aVoice->aModelsRoot);
       aSettings["synthesis_backend"]="qwentts.cpp";
       aSettings["voice_mode"]="embedding";
+      aSettings["voice_prosody"]="relative-dynamics-v1";
       aSettings["speaker_id"]=strConfirmed;
       aSettings["voice_profile_sha256"]=videodubb::preparation::Fingerprint(aProfile);
       aSettings["voice_talker_sha256"]=videodubb::preparation::Fingerprint(aModels.aTalker);
@@ -755,9 +756,10 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
    Stage(aRoot / "09-synthesis",[&] {
       if(aVoice) {
+         videodubb::AnalyzeProsody(aPCM,aRoot/"source-prosody");
          videodubb::SpeakQwen(aTranslation,aRoot/"09-synthesis",
             aVoice->aModelsRoot,aVoice->aSpeakerCatalog,
-            aVoice->strSpeakerId,aVoice->strDevice);
+            aVoice->strSpeakerId,aVoice->strDevice,aRoot/"source-prosody");
       }
       else {
          videodubb::Speak(aTranslation,aRoot/"09-synthesis");
