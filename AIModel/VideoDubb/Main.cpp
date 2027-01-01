@@ -444,9 +444,9 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
                aAnalysis}) prep::PreserveInterrupted(aPath);
       }
       else {
-         if(aPrior.at("source_sha256")!=strSourceHash ||
-            aPrior.at("trimmed_sha256")!=prep::Fingerprint(aTrimmed) ||
-            aPrior.at("wav_sha256")!=prep::Fingerprint(aWAV) ||
+         if(aPrior.at("source_sha256").get<std::string>()!=strSourceHash ||
+            aPrior.at("trimmed_sha256").get<std::string>()!=prep::Fingerprint(aTrimmed) ||
+            aPrior.at("wav_sha256").get<std::string>()!=prep::Fingerprint(aWAV) ||
             prep::Load(aPCM/"manifest.json").value("rebase_first_audio_frame",false)!=true ||
             prep::Load(aAnalysis).at("complete")!=true)
             throw std::runtime_error("Prepared media differs; existing results preserved");
@@ -484,7 +484,7 @@ void PrepareMedia(std::filesystem::path const& aSource,std::filesystem::path con
             auto const aOld=prep::Load(aPCM/"manifest.json");
             bReusable=aOld.value("rebase_first_audio_frame",false) &&
                aOld.at("complete")==true &&
-               aOld.at("source")==prep::Utf8(aTrimmed);
+               aOld.at("source").get<std::string>()==prep::Utf8(aTrimmed);
          }
          catch(std::exception const&) { bReusable=false; }
          if(!bReusable) {
