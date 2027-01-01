@@ -21,13 +21,15 @@ Standalone `prepare` writes:
 | `03-pcm/` | PCM decoded **from the trimmed MP4** |
 | `04-audio.wav` | Mono 16-kHz signed PCM WAV on the trimmed MP4's presentation timeline |
 | `05-acoustic-analysis.json` | Acoustic intervals using the trimmed PCM sample coordinates |
-| `manifest.json` | Revision 2, trim provenance and synchronized duration/identity |
+| `manifest.json` | Revision 4: trimmed MP4 hash, directly decoded WAV hash and synchronized duration |
 
 The initial `00-trim-input/` PCM is transient; it is deleted after successful preparation and reconstructed only for an interrupted retry. The pipeline does not copy the original into a separate source directory.
 
-On both `prepare` and `run`, the trim operation is performed first. The complete dubbing pipeline uses `00-preparation/02-trimmed.mp4` as both its extraction source and the video passed to the final Mux operation. An existing version-1 pipeline workspace is refused due to the new `media_preparation_revision=2` contract rather than silently mixing untrimmed and trimmed segment coordinates. Use a fresh workspace for a first trimmed run.
+On both `prepare` and `run`, the trim operation is performed first. The complete dubbing pipeline uses `00-preparation/02-trimmed.mp4` as both its extraction source and the video passed to the final Mux operation. Existing earlier pipeline workspaces are refused by the `media_preparation_revision=4` contract rather than silently mixing previously padded WAV and source-time coordinates. Use a fresh workspace for a first trimmed run.
 
-All PCM gaps are represented by zero samples in the WAV. The WAV begins at video presentation sample zero, discards decoded negative presentation samples, and is padded or bounded to the real trimmed MP4 container duration. The strict byte length is `44 + 2 * video_samples_at_16_kHz`; SHA-256 fingerprints of MP4 and WAV are persisted and checked. Idempotent reruns reuse matching completed artifacts without rewriting them. Native BCC64X runtime and real media A/V synchronization tests are not yet qualified.
+The WAV is decoded directly from `02-trimmed.mp4`. The decoding stage rebases the first decoded trimmed-media audio frame to sample zero. PCM gaps within the selected media are preserved; the removed original lead-in is not reconstructed as silence. The WAV is bounded and padded to the trimmed MP4 container duration. The strict byte length is `44 + 2 * video_samples_at_16_kHz`; SHA-256 fingerprints of MP4 and WAV are persisted and checked. Idempotent reruns reuse matching completed artifacts without rewriting them. Native BCC64X runtime and real media A/V synchronization tests are not yet qualified.
+
+All downstream operations (`02-activity`, `03-transcript`, `04-assembly`, `05-correction`, `06-reconstruction`, `07-translation`, `08-speech-plan`, `09-synthesis`, `10-synchronization`, `11-video`, `12-subtitles` and final production) consume the **same normalized `01-pcm` stage** derived from the trimmed MP4, or its downstream products. Final muxing uses that trimmed MP4. Before downstream execution, the pipeline validates the preparation revision, SHA-256, PCM source identity and sample-zero origin. The original source is used solely for selecting the video trim interval, never as audio input to downstream work.
 
 Standalone commands `import`, `extract`, `wav` and `trim-plan` remain available for controlled diagnostic use. Production `prepare` and `run` publish only trimmed media variants.
 
