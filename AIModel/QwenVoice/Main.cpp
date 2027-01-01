@@ -361,7 +361,10 @@ int Run(int argc,char** argv) {
                   <<" | codes "<<aReference.vecCodes.size()<<'\n';
          return 0;
       }
-      if(argc==8 && std::string_view(argv[1])=="speak-profile") {
+      if((argc==8 || argc==9) && std::string_view(argv[1])=="speak-profile") {
+         std::string_view const svMode=argc==9 ? argv[8] : "embedding";
+         if(svMode!="embedding" && svMode!="icl")
+            throw std::runtime_error("Voice mode must be embedding or icl");
          auto const aModels=ResolveModelPair(PathUtf8(argv[2]));
          auto const strTalkerHash=videodubb::preparation::Fingerprint(aModels.aTalker);
          auto const strCodecHash=videodubb::preparation::Fingerprint(aModels.aCodec);
@@ -370,7 +373,7 @@ int Run(int argc,char** argv) {
             strTalkerHash,strCodecHash,strReferenceText);
          VoiceSession aSession(aModels.aTalker.string(),aModels.aCodec.string(),argv[3]);
          auto const vecAudio=aSession.Synthesize(argv[7],"English","","",
-            &aReference,strReferenceText);
+            &aReference,svMode=="icl" ? strReferenceText : std::string{});
          WriteWave(PathUtf8(argv[6]),vecAudio);
          std::cout<<"PASS: speaker profile synthesis: "<<argv[6]<<'\n';
          return 0;
@@ -382,7 +385,7 @@ int Run(int argc,char** argv) {
                   <<"       AIVoiceService clone-test <AIModelsRoot> <device> <16k-or-24k-reference.wav> <output.wav> <reference-transcript>\n"
                   <<"       AIVoiceService clone-excerpt <AIModelsRoot> <device> <trimmed.wav> <start-seconds> <duration-seconds> <output.wav> <exact-reference-transcript>\n"
                   <<"       AIVoiceService enroll-excerpt <AIModelsRoot> <device> <speaker-catalog> <speaker-id> <trimmed.wav> <start-seconds> <duration-seconds> <exact-reference-transcript>\n"
-                  <<"       AIVoiceService speak-profile <AIModelsRoot> <device> <speaker-catalog> <speaker-id> <output.wav> <English-text>\n"
+                  <<"       AIVoiceService speak-profile <AIModelsRoot> <device> <speaker-catalog> <speaker-id> <output.wav> <English-text> [embedding|icl]\n"
                   <<"       AIVoiceService <talker.gguf> <codec.gguf> <device>  (interactive)\n";
          return 2;
       }
