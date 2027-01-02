@@ -24,6 +24,7 @@ inline void AnalyzeSentenceProsody(fs::path const& aGerman, fs::path const& aPro
       bool bValid=false;
       std::size_t uFrames=0,uQuiet=0;
       std::vector<double> vecRms,vecPitch;
+      json aCurve=json::array();
       };
    std::vector<Observation> vecObservations;
    auto const& aSentences=aTranscript.at("sentences");
@@ -55,6 +56,11 @@ inline void AnalyzeSentenceProsody(fs::path const& aGerman, fs::path const& aPro
          auto& a=vecObservations[uSentence];
          if(iCenter<a.iStart) continue;
          ++a.uFrames;
+         a.aCurve.push_back({{"center_sample",iCenter},
+            {"relative_sample",iCenter-a.iStart},
+            {"relative_position",double(iCenter-a.iStart)/double(a.iEnd-a.iStart)},
+            {"rms",aFrame.at("rms")},{"quiet",aFrame.at("quiet")},
+            {"f0_hz",aFrame.at("f0_hz")},{"periodicity",aFrame.at("periodicity")}});
          if(aFrame.at("quiet").get<bool>()) ++a.uQuiet;
          else a.vecRms.push_back(aFrame.at("rms").get<double>());
          if(!aFrame.at("f0_hz").is_null()) a.vecPitch.push_back(aFrame.at("f0_hz").get<double>());
@@ -74,9 +80,9 @@ inline void AnalyzeSentenceProsody(fs::path const& aGerman, fs::path const& aPro
          {"start_sample",a.iStart},{"end_sample",a.iEnd},{"interval_valid",a.bValid},
          {"frames",a.uFrames},{"quiet_fraction",a.uFrames?json(double(a.uQuiet)/a.uFrames):json(nullptr)},
          {"periodic_frames",a.vecPitch.size()},{"active_rms",Quantiles(a.vecRms)},
-         {"f0_hz",Quantiles(a.vecPitch)}});
+         {"f0_hz",Quantiles(a.vecPitch)},{"curve",std::move(a.aCurve)}});
       }
-   Publish(aOutput,{{"schemaVersion",1},{"complete",true},{"sample_rate",16000},
+   Publish(aOutput,{{"schemaVersion",2},{"complete",true},{"sample_rate",16000},
       {"timeline","canonical-trimmed-audio"},{"assignment","frame-center"},
       {"emotion_qualified",false},{"speaker_qualified",false},
       {"source_timing_valid",aTranscript.at("timing_valid")},{"source_issues",aTranscript.at("issues")},
