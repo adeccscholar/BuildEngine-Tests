@@ -65,6 +65,16 @@ BuildEngine provides compatible library packages, dependencies and build contrac
 ### 4. From sound to language
 First prepare the canonical video and audio timeline. Detect quiet intervals before recognition, partition audio into disjoint windows, then let Whisper generate timestamped tokens. Technical vocabulary prompts help recognition of C++Builder, Clang, BuildEngine and other terms. Reconstruct sentences across recognition boundaries, retaining token provenance. German correction must preserve word order and rhythm: repair recognition errors, remove meaningless hesitation sounds and restore punctuation, not rewrite the speaker. Speaker identification and speaker-turn segmentation are architectural goals, not yet qualified. Produce German manuscript, transcript and subtitles from the reconstructed material. Translate into idiomatic English while preserving meaning and eventually semantic timing anchors.
 
+### Local knowledge and continuous improvement
+
+My technical presentations are not isolated pieces of content. They are connected to years of work as an author, software architect and library developer. My book manuscripts, including *C++ neu denken*, *Die Struktur der Information* and my architecture manifesto, the adecc-core-lib libraries, BuildEngine's structured technical information and specialized projects such as CORBA integration using variadic templates and CMake scripts can form a local knowledge base.
+
+This knowledge can help speech recognition anticipate specialized vocabulary, support contextual correction of German transcripts and improve the consistency of technical translations. It can also help distinguish project-specific terminology from superficially plausible but incorrect alternatives.
+
+The aim is a continuous local improvement process: reviewed corrections, terminology, technical documentation and evaluation examples become reusable knowledge for future productions. Local retrieval and contextual prompting can improve results without changing model weights. Where appropriate, targeted model adaptation or fine-tuning can be evaluated separately, using curated examples and independent validation. Neither retrieval nor correction automatically trains a model.
+
+This creates a connection between my books, libraries, projects and presentations while retaining control over unpublished material, model selection and quality. The architecture should distinguish verified knowledge from model-generated suggestions and preserve the original meaning of each presentation.
+
 ### 5. From language back to a performance
 A technical presentation is more than speech. A hand pointing at a whiteboard, a pause before a conclusion and a change of camera all matter. FFmpeg and OpenCV now form the visual-analysis path: timestamped luminance changes and dense optical flow are initial observations, not qualified gesture or mouth recognition. Our configurable shot vocabulary covers standing at a podium, podium with detail, room-wide, seated close-up, seated inset with code, standing at a whiteboard and whiteboard with speaker inset. Backgrounds must not define speaker identity or shot semantics. Person tracking, semantic gestures and transition-aware alignment are the next steps.
 
