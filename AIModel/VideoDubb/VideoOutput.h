@@ -181,6 +181,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    struct Slot {
       int64_t iStart, iEnd, iDuration = 0, iPlaced = 0, iBudget = 0;
       fs::path aWave;
+      double flActiveRms=0, flPeak=0, flGain=1;
       };
    std::vector<Slot> vecSlots;
    int64_t iTotalTimeline = 0;
@@ -246,11 +247,35 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       auto vec = Fit(aSlot.aWave,aSlot.iBudget,flTempo);
       if(static_cast<int64_t>(vec.size()) > aSlot.iBudget)
          throw std::runtime_error("Filtered speech exceeds planned budget; segment "+std::to_string(u));
+      double flEnergy=0;
+      std::size_t uActive=0;
+      for(std::size_t v=0;v<vec.size();v+=4800) {
+         auto const uEnd=std::min(v+4800,vec.size());
+         double flWindow=0;
+         for(auto w=v;w<uEnd;++w) {
+            flWindow+=double(vec[w])*vec[w];
+            aSlot.flPeak=std::max(aSlot.flPeak,std::abs(double(vec[w])));
+            }
+         if(flWindow/double(uEnd-v)>=0.00001) {
+            flEnergy+=flWindow;
+            uActive+=uEnd-v;
+            }
+         }
+      if(uActive) aSlot.flActiveRms=std::sqrt(flEnergy/uActive);
       auto const aPath = aOutput/("segment-"+std::to_string(u)+".pcm.partial");
       std::ofstream aFile(aPath,std::ios::binary);
       aFile.write(reinterpret_cast<char const*>(vec.data()),static_cast<std::streamsize>(vec.size()*sizeof(float)));
       aFile.close();
       if(!aFile) throw std::runtime_error("Cannot stage filtered speech");
+      }
+   std::vector<double> vecLevels;
+   for(auto const& aSlot:vecSlots)
+      if(aSlot.flActiveRms>0) vecLevels.push_back(aSlot.flActiveRms);
+   std::sort(vecLevels.begin(),vecLevels.end());
+   double const flReference=vecLevels.empty()?0:vecLevels[vecLevels.size()/2];
+   for(auto& aSlot:vecSlots) {
+      if(aSlot.flActiveRms>0 && aSlot.flPeak>0)
+         aSlot.flGain=std::min(std::clamp(flReference/aSlot.flActiveRms,0.5,2.0),0.95/aSlot.flPeak);
       }
    auto const aTemp = aOutput/"english.partial.m4a";
    auto const* pEncoder = avcodec_find_encoder(AV_CODEC_ID_AAC);
@@ -315,7 +340,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
          std::ifstream aFile(aPath,std::ios::binary);
          if(!aFile) throw std::runtime_error("Cannot read staged speech");
          for(float fl; aFile.read(reinterpret_cast<char*>(&fl),sizeof(fl));) {
-            Write(fl);
+            Write(static_cast<float>(fl*aSlot.flGain));
             ++iActual;
             }
          if(!aFile.eof() || aFile.gcount()!=0) throw std::runtime_error("Invalid staged speech");
@@ -326,7 +351,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       Publish(aOutput/("segment-"+std::to_string(uId)+".json"),
          {{"id",uId},{"start_sample",aSlot.iStart},{"end_sample",aSlot.iEnd},
           {"placed_start_sample",aSlot.iDuration?json(aSlot.iPlaced):json(nullptr)},
-          {"speech_samples",iActual},{"tempo",aSlot.iDuration?flTempo:1.0},{"silent",!aSlot.iDuration}});
+          {"speech_samples",iActual},{"tempo",aSlot.iDuration?flTempo:1.0},{"silent",!aSlot.iDuration},{"active_rms",aSlot.flActiveRms},{"peak",aSlot.flPeak},{"gain",aSlot.flGain}});
       }
    while(iPosition < iTotalTimeline) Write(0);
    auto const iTotal = iPosition;
@@ -339,7 +364,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    aOutputFile.Finish();
    fs::rename(aTemp,aOutput/"english.m4a");
    Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",uCount},
-      {"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo",flTempo},{"max_drift_seconds",8},{"file","english.m4a"}});
+      {"level_revision",1},{"reference_active_rms",flReference},{"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo",flTempo},{"max_drift_seconds",8},{"file","english.m4a"}});
    }
 
 /** \brief Remux original streams and append the synchronized English AAC track.
@@ -498,6 +523,8 @@ inline void DiagnoseAcoustic(fs::path const& aSpeech, fs::path const& aSync, fs:
    auto const uCount=aManifest.at("segment_count").get<std::size_t>();
    json aIssues=json::array();
    int64_t iCursor=0;
+   double flPrevious=0;
+   json aLevels=json::array();
    auto Add=[&](std::string const& strKind,std::size_t uId,int64_t iStart,int64_t iEnd) {
       if(iEnd-iStart<96000) return;
       aIssues.push_back({{"kind",strKind},{"id",uId},{"start_seconds",iStart/48000.0},
@@ -529,11 +556,24 @@ inline void DiagnoseAcoustic(fs::path const& aSpeech, fs::path const& aSync, fs:
             }
          }
       if(bQuiet) Add("clip_low_energy",u,iStart+uQuietStart,iStart+vecAudio.size());
+      double const flRms=aSlot.value("active_rms",0.0);
+      double const flGain=aSlot.value("gain",1.0);
+      double const flLevel=flRms*flGain;
+      if(flLevel>0) {
+         double const flDelta=flPrevious>0?20*std::log10(flLevel/flPrevious):0;
+         aLevels.push_back({{"id",u},{"start_seconds",iStart/48000.0},
+            {"active_rms_before",flRms},{"active_rms_after",flLevel},{"gain_db",20*std::log10(flGain)},
+            {"delta_db",flDelta},{"peak_after",aSlot.value("peak",0.0)*flGain}});
+         if(std::abs(flDelta)>=3) aIssues.push_back({{"kind","level_jump"},{"id",u},
+            {"start_seconds",iStart/48000.0},{"delta_db",flDelta},
+            {"severity",std::abs(flDelta)>=6?"critical":"warning"}});
+         flPrevious=flLevel;
+         }
       iCursor=iStart+iLength;
       }
    Add("trailing_gap",uCount,iCursor,aManifest.at("sample_count").get<int64_t>());
    Publish(aReport,{{"schemaVersion",1},{"sample_rate",48000},{"warning_seconds",2},
-      {"critical_seconds",4},{"issues",aIssues}});
+      {"critical_seconds",4},{"levels",aLevels},{"issues",aIssues}});
    }
 
 }
