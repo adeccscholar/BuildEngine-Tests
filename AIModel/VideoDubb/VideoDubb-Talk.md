@@ -48,6 +48,30 @@ Until now, this work has largely been limited to a German-speaking audience. The
 
 I wanted to make those videos accessible to an international audience through accurate subtitles and alternative audio tracks, without losing the character of the original presentation. VideoDubb therefore has two equally important purposes: it is a showcase for C++Builder and the libraries provided by BuildEngine, and it addresses a real, recurring requirement in my own video production.
 
+### The curiosity to build
+
+When I was a young adult, my brothers used to tease me:
+
+> “Volker would even do the laundry if he could program it!”
+
+Looking back, they probably understood something fundamental about me. Whenever I encounter a problem, I wonder whether I could solve it using my own skills, knowledge and imagination. And if I have the means to solve it myself, why shouldn't I?
+
+To me, C++, together with its enormous ecosystem of open-source libraries, is the ultimate Swiss Army knife of software development. It gives us the freedom to explore ideas, combine technologies and create things that did not exist before. But even the greatest tool remains a tool. What makes it powerful is human creativity, curiosity, aspiration and imagination, combined with the knowledge and experience required to use it.
+
+### AI as an intellectual sparring partner
+
+I do not see artificial intelligence merely as a tool for completing tasks or generating source code. I also see it as an intellectual sparring partner. Its ability to read and analyse large amounts of information quickly helps me explore alternative perspectives, challenge prevailing assumptions and examine the biases behind widely accepted opinions. I can test arguments, investigate sophisms and deliberately challenge the dialogue itself.
+
+The value of these conversations is not necessarily agreement. Sometimes it lies in having to defend a position, reconsider an assumption or formulate an idea more precisely. Challenging conventional thinking does not mean that unconventional thinking is automatically correct.
+
+AI itself is not free from bias. It can reproduce conventional assumptions, confuse plausibility with truth and present flawed reasoning with remarkable linguistic confidence. That is precisely why critical thinking remains indispensable.
+
+**I do not want AI to think instead of me. I want it to challenge me to think further.**
+
+Combined with the technological freedom offered by C++ and its open-source ecosystem, AI allows me to move between imagination, intellectual exploration and practical implementation. The human being remains the source of aspiration, curiosity, creativity and responsibility.
+
+VideoDubb is a personal example of this philosophy. Rather than accepting a language barrier that limits my ability to share knowledge, I began exploring how to overcome it using the tools and knowledge available to me. And perhaps my brothers were right after all.
+
 ### 2. A real application, not another code generation demonstration
 AI is not limited to writing text or source code. It can become a component of a real engineering system. Python is valuable, but it is not a prerequisite for AI applications. C++ is a foundational language in much of the infrastructure on which AI depends. Our application is native C++23, built with C++Builder and BCC64X on Windows Win64x, using dynamic libraries managed by BuildEngine. Local inference and openly available model weights give us control over data, repeatability, hardware utilization and operating costs; they do not make compute free or remove model licensing obligations.
 

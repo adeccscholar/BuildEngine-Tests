@@ -54,6 +54,30 @@ This is precisely the freedom BuildEngine was designed to provide. We can combin
 
 Python is an important language, but it is not a prerequisite for AI applications. C++ is already foundational to much of the underlying infrastructure. We can use local inference and openly available models directly in C++Builder, retaining control over data, quality, hardware and recurring costs.
 
+### The curiosity to build
+
+When I was a young adult, my brothers used to tease me:
+
+> “Volker would even do the laundry if he could program it!”
+
+Looking back, they probably understood something fundamental about me. Whenever I encounter a problem, I wonder whether I could solve it using my own skills, knowledge and imagination. And if I have the means to solve it myself, why shouldn't I?
+
+To me, C++, together with its enormous ecosystem of open-source libraries, is the ultimate Swiss Army knife of software development. It gives us the freedom to explore ideas, combine technologies and create things that did not exist before. But even the greatest tool remains a tool. What makes it powerful is human creativity, curiosity, aspiration and imagination, combined with the knowledge and experience required to use it.
+
+### AI as an intellectual sparring partner
+
+I do not see artificial intelligence merely as a tool for completing tasks or generating source code. I also see it as an intellectual sparring partner. Its ability to read and analyse large amounts of information quickly helps me explore alternative perspectives, challenge prevailing assumptions and examine the biases behind widely accepted opinions. I can test arguments, investigate sophisms and deliberately challenge the dialogue itself.
+
+The value of these conversations is not necessarily agreement. Sometimes it lies in having to defend a position, reconsider an assumption or formulate an idea more precisely. Challenging conventional thinking does not mean that unconventional thinking is automatically correct.
+
+AI itself is not free from bias. It can reproduce conventional assumptions, confuse plausibility with truth and present flawed reasoning with remarkable linguistic confidence. That is precisely why critical thinking remains indispensable.
+
+**I do not want AI to think instead of me. I want it to challenge me to think further.**
+
+Combined with the technological freedom offered by C++ and its open-source ecosystem, AI allows me to move between imagination, intellectual exploration and practical implementation. The human being remains the source of aspiration, curiosity, creativity and responsibility.
+
+VideoDubb is a personal example of this philosophy. Rather than accepting a language barrier that limits my ability to share knowledge, I began exploring how to overcome it using the tools and knowledge available to me. And perhaps my brothers were right after all.
+
 ### Local knowledge and continuous improvement
 
 My technical presentations are not isolated pieces of content. They are connected to years of work as an author, software architect and library developer. My book manuscripts, including *C++ neu denken*, *Die Struktur der Information* and my architecture manifesto, the adecc-core-lib libraries, BuildEngine's structured technical information and specialized projects such as CORBA integration using variadic templates and CMake scripts can form a local knowledge base.
