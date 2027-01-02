@@ -69,3 +69,11 @@ The second command uses German profile-candidate recordings with WER <= 0.15. Fi
 
 ## Remaining qualification
 Native compilation and runtime tests are required. Full semantic gesture and mouth tracking, continuous expressive synthesis, independent speaker verification, approved multi-reference enrollment, synthetic English pronunciation evaluation and audiovisual alignment remain future work. See ProductionQuality.md for the roadmap and SpeakerRecordingGuide.md for all reference texts.
+
+
+## OpenCV and production profiles (visual revision 2)
+BuildEngine supplies OpenCV through its managed package root, with core, imgproc and video components and runtime closure. CMake does not search arbitrary system installations. FFmpeg decodes frames; OpenCV downsamples the luminance plane to 320x180 and computes dense Farneback optical flow at approximately 10 Hz. The JSON records mean displacement in resized pixels and the fraction of pixels moving more than one pixel, alongside luminance change and video PTS. These are global motion observations, not person tracking. Background changes and camera transitions can produce motion; do not interpret them as gestures. Native package configuration and runtime remain to be tested.
+
+The installed production-profile.json defines seven adecc Scholar shot types: standing at podium, podium with detail, room-wide, seated large, seated inset with code, standing at whiteboard, whiteboard with speaker inset. It is an architecture/configuration contract, not yet consumed by the synchronization optimizer. Other producers can define their own shot vocabulary; unknown shots must remain unknown. Person/face/hand/pose models, region tracking, transition classification and semantic anchors are future work. Background independence is a requirement, not a measured capability.
+
+Record shots-and-transitions.mp4 with all seven compositions, hard cuts and crossfades during speech and silence, and background changes with the person in the same position. Keep a timestamped shot log for validation. The visual cache is independently revisioned; existing reference observations use visual-r2.json. No German recognition rerun is required solely for the optical flow revision.
