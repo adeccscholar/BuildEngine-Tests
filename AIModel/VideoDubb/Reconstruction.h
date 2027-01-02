@@ -102,6 +102,23 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
          auto const strOriginal = aSpan.at("text").get<std::string>();
          auto strText = strOriginal;
          json aApplied = json::array();
+         json aLocal=json::array();
+         for(auto const& aEdit:aRecord.value("local_edits",json::array()))
+            if(aEdit.at("id")==aSpan.at("id") && aEdit.value("model_validated",false)) aLocal.push_back(aEdit);
+         std::sort(aLocal.begin(),aLocal.end(),[](json const& a,json const& b) {
+            return a.at("offset").get<std::size_t>()>b.at("offset").get<std::size_t>();
+            });
+         std::size_t uLimit=strOriginal.size();
+         for(auto const& aEdit:aLocal) {
+            auto const uPos=aEdit.at("offset").get<std::size_t>();
+            auto const strFrom=aEdit.at("original").get<std::string>();
+            if(uPos>uLimit || strFrom.size()>uLimit-uPos || strText.substr(uPos,strFrom.size())!=strFrom)
+               throw std::runtime_error("Invalid local correction provenance");
+            strText.replace(uPos,strFrom.size(),aEdit.at("replacement").get<std::string>());
+            uLimit=uPos;
+            }
+         aSpan["local_edits"]=aLocal;
+
          for(auto const& aEvidence : aSource.at("evidence")) {
             if(!aEvidence.value("verified",false) || !aEvidence.contains("heard") ||
                !aEvidence.contains("candidate")) continue;
@@ -263,39 +280,86 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
       return aStream.str();
       };
    std::size_t uCue=0;
-   int64_t iPrior=0;
-   json aIssues=json::array();
-   for(std::size_t u=0;u<uOutput;++u) {
-      auto const aRecord=ReadRecord(aOutput/("segment-"+std::to_string(u)+".json"));
-      auto const& aSegment=aRecord.at("segment");
-      for(auto const& aSpan:aSegment.at("spans")) {
-         auto const strText=aSpan.at("text").get<std::string>();
-         if(strText.find_first_not_of(" \t\r\n")==std::string::npos) continue;
-         auto const iFrom=aSpan.at("start_sample").get<int64_t>();
-         auto const iTo=aSpan.at("end_sample").get<int64_t>();
-         aTimeline.push_back({{"id",uCue},{"segment_id",u},{"span_id",aSpan.at("id")},
-            {"start_sample",iFrom},{"end_sample",iTo},{"text",strText},
-            {"speaker_id",nullptr},{"timing_precision","whisper_span"}});
-         aManuscript << strText << ' ';
-         if(SentenceEnd(strText)) aManuscript << '\n';
-         if(iFrom<iPrior || iTo<=iFrom || iFrom<0)
-            aIssues.push_back({{"span_id",aSpan.at("id")},{"kind","invalid_or_overlapping_cue"}});
-         iPrior=std::max(iPrior,iTo);
-         aSrt << ++uCue << '\n' << Timestamp(iFrom,',') << " --> " << Timestamp(iTo,',') << '\n' << strText << "\n\n";
+   int64_t iPrior=0,iSentenceStart=-1,iSentenceEnd=0;
+   json aIssues=json::array(),aReferences=json::array();
+   std::string strSentence;
+   auto EmitSentence=[&](bool bComplete) {
+      auto const uFirst=strSentence.find_first_not_of(" \t\r\n");
+      if(uFirst==std::string::npos) { strSentence.clear(); aReferences=json::array(); iSentenceStart=-1; return; }
+      auto const strText=strSentence.substr(uFirst,strSentence.find_last_not_of(" \t\r\n")-uFirst+1);
+      auto const iFrom=iSentenceStart,iTo=iSentenceEnd;
+      aTimeline.push_back({{"id",uCue},{"start_sample",iFrom},{"end_sample",iTo},
+         {"text",strText},{"source_spans",aReferences},{"speaker_id",nullptr},
+         {"sentence_complete",bComplete},{"timing_precision","whisper_token_or_span"}});
+      aManuscript << strText << '\n';
+      if(iFrom<iPrior || iTo<=iFrom || iFrom<0)
+         aIssues.push_back({{"sentence_id",uCue},{"kind","invalid_or_overlapping_cue"}});
+      else {
+         aSrt << uCue+1 << '\n' << Timestamp(iFrom,',') << " --> " << Timestamp(iTo,',') << '\n' << strText << "\n\n";
          aVtt << Timestamp(iFrom,'.') << " --> " << Timestamp(iTo,'.') << '\n' << strText << "\n\n";
          }
+      ++uCue; iPrior=std::max(iPrior,iTo);
+      strSentence.clear(); aReferences=json::array(); iSentenceStart=-1;
+      };
+   for(std::size_t u=0;u<uOutput;++u) {
+      auto const aRecord=ReadRecord(aOutput/("segment-"+std::to_string(u)+".json"));
+      for(auto const& aSpan:aRecord.at("segment").at("spans")) {
+         auto const strText=aSpan.at("text").get<std::string>();
+         auto const iFrom=aSpan.at("start_sample").get<int64_t>();
+         auto const iTo=aSpan.at("end_sample").get<int64_t>();
+         // Match sentence punctuation in corrected text to original token punctuation.
+         std::vector<int64_t> vecEnds;
+         std::string strRaw;
+         for(auto const& aToken:aSpan.value("tokens",json::array())) {
+            auto const strToken=aToken.at("text").get<std::string>();
+            for(char ch:strToken) {
+               strRaw+=ch;
+               if((ch=='.'||ch=='!'||ch=='?') && SentenceEnd(strRaw) &&
+                  aToken.at("end_sample").is_number_integer())
+                  vecEnds.push_back(aToken.at("end_sample").get<int64_t>());
+               }
+            }
+         std::vector<std::size_t> vecCuts;
+         for(std::size_t v=0;v<strText.size();++v)
+            if((strText[v]=='.'||strText[v]=='!'||strText[v]=='?') &&
+               (v+1==strText.size() || std::isspace(static_cast<unsigned char>(strText[v+1]))) &&
+               SentenceEnd(strText.substr(0,v+1))) vecCuts.push_back(v+1);
+         bool const bAligned=vecCuts.size()==vecEnds.size();
+         if(!bAligned && !vecCuts.empty())
+            aIssues.push_back({{"span_id",aSpan.at("id")},{"kind","sentence_token_alignment_unresolved"}});
+         std::size_t uOffset=0;
+         int64_t iPartStart=iFrom;
+         auto Append=[&](std::size_t uEnd,int64_t iEnd) {
+            auto const strPart=strText.substr(uOffset,uEnd-uOffset);
+            if(strPart.find_first_not_of(" \t\r\n")!=std::string::npos) {
+               if(iSentenceStart<0) iSentenceStart=iPartStart;
+               if(!strSentence.empty() && !std::isspace(static_cast<unsigned char>(strPart.front()))) strSentence+=' ';
+               strSentence+=strPart;
+               iSentenceEnd=iEnd;
+               aReferences.push_back(aSpan.at("id"));
+               }
+            uOffset=uEnd; iPartStart=iEnd;
+            };
+         if(bAligned) for(std::size_t v=0;v<vecCuts.size();++v) {
+            Append(vecCuts[v],std::clamp(vecEnds[v],iPartStart,iTo));
+            EmitSentence(true);
+            }
+         if(uOffset<strText.size()) Append(strText.size(),iTo);
+         if(!bAligned && SentenceEnd(strText)) EmitSentence(true);
+         }
       }
+   EmitSentence(false);
    aSrt.close(); aVtt.close(); aManuscript.close();
    if(!aSrt || !aVtt || !aManuscript) throw std::runtime_error("German reference export failed");
    Publish(aOutput/"transcript-de.json",{{"schemaVersion",1},{"language","de"},
-      {"sample_rate",16000},{"timeline","canonical-trimmed-audio"},{"cues",aTimeline},
+      {"sample_rate",16000},{"timeline","canonical-trimmed-audio"},{"sentences",aTimeline},{"cues",aTimeline},
       {"issues",aIssues},{"timing_valid",aIssues.empty()},{"speaker_identification_qualified",false}});
 
    aText.close();
    if(!aText) throw std::runtime_error("Transcript write failed");
    fs::rename(aOutput / "transcript.txt.partial",aOutput / "transcript.txt");
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"segment_count",uOutput},{"technical_segment_count",uCount},{"reconstruction_revision",5},{"segmentation","sentence-oriented-span-boundaries-v1"},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
+      {"segment_count",uOutput},{"technical_segment_count",uCount},{"reconstruction_revision",6},{"segmentation","sentence-oriented-span-boundaries-v1"},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",true},
       {"correction",aManifest}});
    }
 }
