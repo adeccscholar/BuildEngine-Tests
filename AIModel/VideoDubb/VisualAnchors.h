@@ -57,6 +57,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
          if(!pDesc || !(pDesc->flags&AV_PIX_FMT_FLAG_PLANAR) || (pDesc->flags&AV_PIX_FMT_FLAG_RGB) ||
             pDesc->comp[0].depth!=8 || !a.data[0] || a.width<=0 || a.height<=0)
             throw std::runtime_error("Unsupported luminance format");
+         if(a.linesize[0]<a.width) throw std::runtime_error("Invalid luminance stride");
          std::array<int,32*18> aCurrent{};
          double flChange=0;
          for(int y=0;y<18;++y) for(int x=0;x<32;++x) {
@@ -64,7 +65,6 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
             aCurrent[iIndex]=a.data[0][(y*a.height/18)*a.linesize[0]+x*a.width/32];
             flChange+=std::abs(aCurrent[iIndex]-aPrevious[iIndex]);
             }
-         if(a.linesize[0]<=0) throw std::runtime_error("Unsupported negative luminance stride");
          cv::Mat aLuma(a.height,a.width,CV_8UC1,a.data[0],static_cast<std::size_t>(a.linesize[0]));
          cv::Mat aImage;
          cv::resize(aLuma,aImage,cv::Size(320,180),0,0,cv::INTER_AREA);
