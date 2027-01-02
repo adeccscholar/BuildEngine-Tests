@@ -16,6 +16,16 @@ The COVID-19 pandemic gave me, as a business consultant, both additional time to
 
 That infrastructure also became the foundation for our technical live sessions. VideoDubb is a continuation of the same commitment: using technology to remove barriers to learning and participation, this time across languages.
 
+### Teaching is more than presenting slides
+
+I have never been particularly fond of the conventional webinar format: a PowerPoint presentation being read aloud, accompanied by a small webcam image showing little more than the speaker's head. It may be convenient, but it does not reflect how I want to teach software development.
+
+Programming is a creative and intellectual process. To explain it, I believe we need to write code live, explore alternatives, encounter problems, make mistakes and demonstrate how we arrive at a solution. A prepared presentation can support this process, but it cannot replace it.
+
+Communication also involves the whole person. Body language, gestures, movement, facial expressions and pauses contribute to understanding. When I move between the podium, the development environment and the whiteboard, these changes serve a didactic purpose. They allow me to move between abstraction, discussion and concrete implementation.
+
+This is why our video production environment uses different camera compositions rather than reducing the speaker to a talking head. It is also why translating our videos requires more than replacing an audio track. The translated explanation must remain connected to the visible actions, the live coding and the development of ideas. This creates a genuine engineering requirement for audiovisual analysis and synchronization, including the use of OpenCV.
+
 I host two live technical sessions every week on Twitch, combining live coding, lectures and discussions on modern C++, C and C++ university course topics, databases and general IT challenges. So far, Twitch accounts for 538 videos, more than 70,000 live viewers and more than 100,000 views including VOD, despite a retention period of just 15 days and our supposedly rather boring technical subjects. Across two YouTube channels, 262 videos have generated 45,000 views, most without advertising. These figures describe platform audiences and views, not necessarily distinct individuals or distinct recordings.
 
 Until now, this work has largely been limited to a German-speaking audience. The scale of the existing material and the continuing production of new videos explain why I want a powerful, reusable production system rather than a collection of individual translations. My ambition is to make this knowledge accessible internationally.
