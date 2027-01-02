@@ -918,6 +918,83 @@ void AnalyzeReferenceProfile(std::filesystem::path const& aCatalog,
    if(!bComplete) throw std::runtime_error("Reference set incomplete; see reference-report.json");
    }
 
+/** \brief Build an experimental multi-reference embedding candidate.
+\details Uses first German takes for fitting and second takes for held-out cosine evaluation.
+\param aProfile Speaker reference directory.
+\param aModelsRoot Managed Qwen model root.
+\throw std::exception On invalid or insufficient references.
+*/
+void OptimizeReferenceProfile(std::filesystem::path const& aProfile,
+                              std::filesystem::path const& aModelsRoot) {
+   namespace prep=videodubb::preparation;
+   auto const aReport=prep::Load(aProfile/"analysis"/"reference-report.json");
+   auto const aModels=adecc::voice::profiles::ResolveModelPair(aModelsRoot);
+   adecc::voice::VoiceSession aSession(prep::Utf8(aModels.aTalker),prep::Utf8(aModels.aCodec),"Vulkan1");
+   std::vector<std::vector<float>> vecFit,vecTest;
+   json aFit=json::array(),aTest=json::array();
+   for(auto const& aEntry:aReport.at("recordings")) {
+      if(aEntry.value("status",std::string{})!="analyzed" ||
+         aEntry.value("purpose",std::string{})!="profile_candidate" ||
+         aEntry.value("language",std::string{})!="de" ||
+         !aEntry.contains("text_comparison") ||
+         aEntry.at("text_comparison").at("wer").get<double>()>0.15) continue;
+      auto const strName=aEntry.at("file").get<std::string>();
+      auto const aName=std::filesystem::path(strName);
+      auto const strHash=aEntry.at("sha256").get<std::string>();
+      if(prep::Fingerprint(aProfile/"references"/aName)!=strHash) throw std::runtime_error("Reference changed");
+      auto const aPCM=aProfile/"analysis"/aName.stem()/strHash/"pcm";
+      auto const aManifest=prep::Load(aPCM/"manifest.json");
+      std::vector<float> vecPCM;
+      for(std::size_t u=0;u<aManifest.at("segment_count").get<std::size_t>();++u) {
+         auto const aSegment=videodubb::ReadSegment(aPCM,u);
+         if(vecPCM.size()+aSegment.vecSamples.size()>16000u*120u)
+            throw std::runtime_error("Reference exceeds 120 seconds");
+         vecPCM.insert(vecPCM.end(),aSegment.vecSamples.begin(),aSegment.vecSamples.end());
+         }
+      if(vecPCM.empty()) continue;
+      AVChannelLayout aMono=AV_CHANNEL_LAYOUT_MONO;
+      SwrContext* pRaw=nullptr;
+      int const iAlloc=swr_alloc_set_opts2(&pRaw,&aMono,AV_SAMPLE_FMT_FLT,24000,
+         &aMono,AV_SAMPLE_FMT_FLT,16000,0,nullptr);
+      std::unique_ptr<SwrContext,SwrDeleter> upSwr(pRaw);
+      Check(iAlloc,"Allocate reference resampler");
+      Check(swr_init(upSwr.get()),"Initialize reference resampler");
+      int const iCapacity=swr_get_out_samples(upSwr.get(),static_cast<int>(vecPCM.size()));
+      if(iCapacity<=0) throw std::runtime_error("Invalid reference resampling capacity");
+      std::vector<float> vecAudio(iCapacity);
+      auto const* pInput=reinterpret_cast<uint8_t const*>(vecPCM.data());
+      auto* pOutput=reinterpret_cast<uint8_t*>(vecAudio.data());
+      int const iProduced=swr_convert(upSwr.get(),&pOutput,iCapacity,&pInput,static_cast<int>(vecPCM.size()));
+      Check(iProduced,"Resample reference");
+      vecAudio.resize(iProduced);
+      auto aReference=aSession.Extract(vecAudio);
+      if(strName.ends_with("-take-01.mp4")) {
+         vecFit.push_back(std::move(aReference.vecEmbedding)); aFit.push_back(strName);
+         }
+      else if(strName.ends_with("-take-02.mp4")) {
+         vecTest.push_back(std::move(aReference.vecEmbedding)); aTest.push_back(strName);
+         }
+      }
+   auto aCandidate=videodubb::CombineReferenceEmbeddings(vecFit);
+   auto const vecMean=aCandidate.at("embedding").get<std::vector<float>>();
+   json aScores=json::array();
+   for(std::size_t u=0;u<vecTest.size();++u) {
+      auto const& vec=vecTest[u];
+      if(vec.size()!=vecMean.size()) throw std::runtime_error("Evaluation dimension mismatch");
+      double const flNorm=std::sqrt(std::inner_product(vec.begin(),vec.end(),vec.begin(),0.0));
+      if(!std::isfinite(flNorm)||flNorm<=0) throw std::runtime_error("Invalid evaluation embedding");
+      aScores.push_back({{"file",aTest[u]},{"cosine",std::inner_product(vec.begin(),vec.end(),vecMean.begin(),0.0)/flNorm}});
+      }
+   aCandidate["fit_files"]=aFit;
+   aCandidate["held_out_scores"]=aScores;
+   aCandidate["talker_sha256"]=prep::Fingerprint(aModels.aTalker);
+   aCandidate["codec_sha256"]=prep::Fingerprint(aModels.aCodec);
+   aCandidate["native_abi"]=std::string(qt_version());
+   aCandidate["reference_report_sha256"]=prep::Fingerprint(aProfile/"analysis"/"reference-report.json");
+   aCandidate["schemaVersion"]=1;
+   prep::Publish(aProfile/"analysis"/"embedding-candidate.json",aCandidate);
+   }
+
 }
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
@@ -926,6 +1003,11 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       whisper_log_set(videodubb::NativeLog, nullptr);
       llama_log_set(videodubb::NativeLog, nullptr);
       av_log_set_level(AV_LOG_WARNING);
+
+      if(iArgc==4 && std::wstring_view(aArgv[1])==L"optimize-reference-profile") {
+         OptimizeReferenceProfile(aArgv[2],aArgv[3]);
+         return 0;
+         }
 
       if(iArgc==3 && std::wstring_view(aArgv[1])==L"analyze-reference-profile") {
          auto const aCatalog=std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path() / "reference-catalog.json";
