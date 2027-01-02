@@ -1,0 +1,71 @@
+# VideoDubb — architecture and operations manual
+
+## Purpose and constraints
+Native C++23 audiovisual dubbing for technical presentations. BCC64X, Win64x, dynamic libraries, BuildEngine-managed dependencies, no new production scripts. Preserve source meaning, German word order, original timing and immutable media. English may use idiomatic syntax. Do not equate acoustic similarity with verified identity or visual change with gesture recognition.
+
+## Build and installation
+From BuildEngine-Tests, using the existing configured Release build:
+```bat
+git pull --ff-only origin main
+cmake --build ../build/Test/AIModel/VideoDubb/Release/cmake
+cmake --install ../build/Test/AIModel/VideoDubb/Release/cmake
+```
+The installation contains VideoDubb.exe, runtime DLLs, AIModels.xml, reference-catalog.json, SpeakerRecordingGuide.md and knowledge files. Model artifacts are managed separately by AIModelComposer. Vulkan1 is the configured production GPU; verify with devices before running.
+
+## Commands and examples
+```bat
+VideoDubb.exe devices
+VideoDubb.exe inspect "E:\Test\Video\lecture.mp4"
+VideoDubb.exe prepare "E:\Test\Video\lecture.mp4" "E:\Test\Video\prepared"
+VideoDubb.exe run-german "E:\Test\Video\lecture.mp4" "E:\Test\Video\work"
+VideoDubb.exe run-voice "E:\Test\Video\lecture.mp4" "E:\Test\Video\work" "D:\local\AIModels" "D:\local\AISpeakers" speaker-001 Vulkan1
+VideoDubb.exe diagnose-acoustic "E:\Test\Video\work"
+```
+run-german stops after reconstruction. run-voice requires a confirmed speaker and an existing compatible enrolled voice profile. A candidate embedding is not automatically enrolled. run uses the existing non-Qwen synthesis backend.
+
+## Pipeline and data contracts
+| Stage | Input | Output and responsibility |
+|---|---|---|
+| 00-preparation | Original MP4 | Trimmed MP4, rebased PCM, WAV, acoustic analysis and hashes |
+| 01-pcm | Prepared audio | 16 kHz mono s16le chunks and manifest |
+| 02-activity | PCM | Energy-based activity observations |
+| source-prosody | PCM | 40 ms windows, 20 ms hop, RMS, F0, periodicity |
+| visual-anchors.json | Trimmed MP4 | 10 Hz luminance-change candidates, video PTS |
+| 03-transcript | PCM, Whisper | Disjoint acoustic windows, spans, tokens, probabilities |
+| 04-assembly | Transcript, knowledge | Technical evidence and assembled records |
+| 05-correction | Assembly, Qwen | Bounded local edits and inference checkpoints |
+| 06-reconstruction | Correction | German sentences, provenance, manuscript and subtitles |
+| 07-translation | German records | English translation and coverage checks |
+| 08-speech-plan | Translation | Speech planning |
+| 09-synthesis | Translation, optional voice profile | Synthesized clips |
+| 10-synchronization | Clips | Scheduled audio and acoustic diagnostics |
+| 11-video | Trimmed video, audio | Muxed video |
+| 12-subtitles | Translation, synchronization | Production subtitles |
+
+Manifests record completeness and stage-specific revisions. Changed upstream stages invalidate dependent stages; independent source analyses can be reused. Do not delete the entire workspace to retry a downstream stage. Keep archived stages for provenance. German timeline uses 16 kHz samples; video observations use microseconds. Neither raw video PTS nor audio sample positions alone prove exact cross-stream alignment.
+
+## German recognition and correction
+Whisper uses a technical initial prompt and non-overlapping acoustic windows. Terminology normalization and Qwen review preserve order, permit local recognition repairs and meaningless filler removal, and reject numeric edits. Valid words with ambiguous technical meanings require context. Review technical-provenance.json, transcript-de.json, manuscript-de.txt and subtitles-de.srt/vtt. Token timing is estimated; invalid or overlapping cues are reported. Full sentence-level semantic verification and qualified diarization remain open.
+
+## Speaker references
+Read SpeakerRecordingGuide.md before recording. Use Wirecast MP4, fixed microphone and camera, 48 kHz audio, consistent gain. Shared reference-catalog.json defines 23 filenames across 15 examples. Place recordings under D:\local\AISpeakers\speaker-001\references. Keep consent and actual transcript deviations separately documented.
+```bat
+VideoDubb.exe analyze-reference-profile "D:\local\AISpeakers\speaker-001"
+VideoDubb.exe optimize-reference-profile "D:\local\AISpeakers\speaker-001" "D:\local\AIModels"
+```
+The first command extracts PCM, acoustic observations, visual change candidates and Whisper text for scripted examples. It compares normalized words using Levenshtein distance / expected word count (WER). Punctuation and ASCII case are ignored; Unicode case folding is not yet implemented. Exact normalized agreement is not manual verification. Free speech has no fixed expected transcript. Missing files and failed analyses appear in reference-report.json; incomplete sets return an error after processing available files.
+
+The second command uses German profile-candidate recordings with WER <= 0.15. First takes fit the candidate, second takes evaluate it; English, free whiteboard and expression comparison material are excluded. FFmpeg resamples 16 kHz PCM to 24 kHz float for Qwen reference extraction. The cosine medoid and normalized mean of embeddings above an experimental 0.8 similarity threshold form a candidate. At least two consistent embeddings are required. The held-out cosine scores are reported separately. These thresholds are experimental, not calibrated identity or intelligibility metrics. The candidate is saved as analysis/embedding-candidate.json with model hashes and ABI. Existing voices/<speaker-id>.json is never overwritten. The candidate is not yet connected to production synthesis or approved enrollment. No neural fine-tuning is performed.
+
+## Quality and troubleshooting
+- Missing model: use AIModelComposer and verify the configured model root.
+- Unsupported video pixel format: visual analysis currently requires planar 8-bit luminance; do not silently substitute unsupported frames.
+- Incomplete reference set: inspect analysis/reference-report.json, add missing MP4 files and rerun.
+- Poor WER: listen to the original, verify actual transcript, inspect terminology; do not automatically rewrite the reference text.
+- Low embedding similarity: inspect recording quality, speaker consistency and model compatibility. Do not lower thresholds merely to accept all takes.
+- Translation coverage incomplete: inspect 07-translation/global-review.json before synthesis.
+- Timing and loudness issues: inspect acoustic-quality.json and speech-quality.json; compare original and synthesized audio.
+- Runtime or ABI changes: preserve existing profiles and use exact model hashes. Do not silently replace a confirmed voice.
+
+## Remaining qualification
+Native compilation and runtime tests are required. Full semantic gesture and mouth tracking, continuous expressive synthesis, independent speaker verification, approved multi-reference enrollment, synthetic English pronunciation evaluation and audiovisual alignment remain future work. See ProductionQuality.md for the roadmap and SpeakerRecordingGuide.md for all reference texts.
