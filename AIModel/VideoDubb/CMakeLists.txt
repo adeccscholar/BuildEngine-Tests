@@ -35,4 +35,4 @@ ai_install_config(VideoDubb)
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../knowledge/technical-seed.json" "${CMAKE_CURRENT_SOURCE_DIR}/knowledge/initial-terminology.json" DESTINATION knowledge)
 
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/reference-catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/SpeakerRecordingGuide.md" DESTINATION .)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/reference-catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/SpeakerRecordingGuide.md" "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${CMAKE_CURRENT_SOURCE_DIR}/ProductionQuality.md" DESTINATION .)
