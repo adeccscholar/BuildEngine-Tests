@@ -84,9 +84,8 @@ struct WhisperDeleter {
    void operator()(whisper_context* pContext) const noexcept { whisper_free(pContext); }
    };
 
-/** \brief Transcribe extracted audio with bounded adjacent context.
-\details Midpoint ownership assigns each recognized span to its core segment.
-Only contiguous neighbors contribute overlap. Checkpoints retain source sample coordinates.
+/** \brief Transcribe disjoint, quiet-boundary audio windows.
+\details PCM storage boundaries are independent of recognition windows. Source coordinates are retained.
 \param aInput Completed extraction directory.
 \param aOutput New transcript directory.
 \param aModel Local Whisper model.
@@ -95,7 +94,7 @@ Only contiguous neighbors contribute overlap. Checkpoints retain source sample c
 \param iDevice Whisper GPU ordinal or -1 for CPU.
 \param strDevice Requested GGML device name.
 \throw std::exception On validation, inference or persistence failure.
-\note Midpoint ownership is heuristic; boundary duplicates and omissions require qualification.
+\note Energy-based quiet detection is not qualified voice activity detection.
 */
 inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
                        fs::path const& aModel, std::string const& strLanguage,
@@ -128,26 +127,80 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
    aParams.print_realtime = false;
    aParams.print_timestamps = false;
    aParams.print_special = false;
-   constexpr std::size_t uOverlap = 32000;
-   AudioSegment aPrevious;
-   auto aCurrent = ReadSegment(aInput, 0);
-   int64_t iTotal = 0;
-   auto const aBegin = std::chrono::steady_clock::now();
-   auto aHeartbeat = aBegin;
-   for(std::size_t uId = 0; uId < uCount; ++uId) {
-      AudioSegment aNext;
-      if(uId + 1 < uCount) aNext = ReadSegment(aInput, uId + 1);
-      std::vector<float> vecWindow;
-      auto iOrigin = aCurrent.iStart;
-      if(!aPrevious.vecSamples.empty() && aPrevious.iEnd == aCurrent.iStart) {
-         auto const uSize = std::min(uOverlap, aPrevious.vecSamples.size());
-         vecWindow.insert(vecWindow.end(), aPrevious.vecSamples.end() - uSize, aPrevious.vecSamples.end());
-         iOrigin = aPrevious.iEnd - static_cast<int64_t>(uSize);
+   // Scan the continuous PCM stream, including storage boundaries, for quiet runs.
+   // Storage chunks are not recognition windows.
+   constexpr int64_t iTarget=30*16000, iMinimum=15*16000, iMaximum=60*16000;
+   constexpr int64_t iQuietMinimum=2400;
+   constexpr double flQuietRms=0.00316227766;
+   std::vector<int64_t> vecCuts{0};
+   std::vector<int64_t> vecPauses;
+   int64_t iTotal=0,iQuietStart=-1;
+   double flFrameEnergy=0;
+   int iFrameSamples=0;
+   auto CloseQuiet=[&](int64_t iEnd) {
+      if(iQuietStart>=0 && iEnd-iQuietStart>=iQuietMinimum)
+         vecPauses.push_back(iQuietStart+(iEnd-iQuietStart)/2);
+      iQuietStart=-1;
+      };
+   for(std::size_t u=0;u<uCount;++u) {
+      auto const aAudio=ReadSegment(aInput,u);
+      if(aAudio.iStart!=iTotal) throw std::runtime_error("Non-contiguous PCM timeline");
+      for(float fl:aAudio.vecSamples) {
+         flFrameEnergy+=static_cast<double>(fl)*fl;
+         ++iFrameSamples; ++iTotal;
+         if(iFrameSamples==320) {
+            auto const iFrameStart=iTotal-320;
+            if(flFrameEnergy/320<=flQuietRms*flQuietRms) {
+               if(iQuietStart<0) iQuietStart=iFrameStart;
+               }
+            else CloseQuiet(iFrameStart);
+            flFrameEnergy=0; iFrameSamples=0;
+            }
          }
-      vecWindow.insert(vecWindow.end(), aCurrent.vecSamples.begin(), aCurrent.vecSamples.end());
-      if(!aNext.vecSamples.empty() && aCurrent.iEnd == aNext.iStart) {
-         auto const uSize = std::min(uOverlap, aNext.vecSamples.size());
-         vecWindow.insert(vecWindow.end(), aNext.vecSamples.begin(), aNext.vecSamples.begin() + uSize);
+      }
+   CloseQuiet(iTotal-iFrameSamples);
+   while(iTotal-vecCuts.back()>iMaximum) {
+      auto const iStart=vecCuts.back();
+      auto aFirst=std::lower_bound(vecPauses.begin(),vecPauses.end(),iStart+iMinimum);
+      auto aLast=std::upper_bound(aFirst,vecPauses.end(),iStart+iMaximum);
+      if(aFirst==aLast)
+         throw std::runtime_error("No qualified quiet boundary within 60 seconds at sample "+std::to_string(iStart));
+      auto const aBest=std::min_element(aFirst,aLast,[&](int64_t iA,int64_t iB) {
+         return std::abs(iA-iStart-iTarget)<std::abs(iB-iStart-iTarget);
+         });
+      vecCuts.push_back(*aBest);
+      }
+   // Prefer another natural boundary for a long final window.
+   if(iTotal-vecCuts.back()>45*16000) {
+      auto const iStart=vecCuts.back();
+      auto aFirst=std::lower_bound(vecPauses.begin(),vecPauses.end(),iStart+iMinimum);
+      auto aLast=std::upper_bound(aFirst,vecPauses.end(),iTotal-iMinimum);
+      if(aFirst!=aLast) vecCuts.push_back(*std::min_element(aFirst,aLast,[&](int64_t iA,int64_t iB) {
+         return std::abs(iA-iStart-iTarget)<std::abs(iB-iStart-iTarget);
+         }));
+      }
+   vecCuts.push_back(iTotal);
+   auto const uWindows=vecCuts.size()-1;
+   Publish(aOutput/"acoustic-segments.json",{{"sample_rate",16000},{"cuts",vecCuts},
+      {"quiet_rms",flQuietRms},{"minimum_quiet_samples",iQuietMinimum},
+      {"classification","energy-only"},{"overlap_samples",0}});
+   aParams.token_timestamps=true;
+   std::size_t uStorage=0;
+   auto aStorage=ReadSegment(aInput,uStorage);
+   auto const aBegin=std::chrono::steady_clock::now();
+   auto aHeartbeat=aBegin;
+   for(std::size_t uId=0;uId<uWindows;++uId) {
+      auto const iOrigin=vecCuts[uId];
+      auto const iLimit=vecCuts[uId+1];
+      std::vector<float> vecWindow;
+      vecWindow.reserve(static_cast<std::size_t>(iLimit-iOrigin));
+      auto iPosition=iOrigin;
+      while(iPosition<iLimit) {
+         if(iPosition==aStorage.iEnd) aStorage=ReadSegment(aInput,++uStorage);
+         auto const iTo=std::min(iLimit,aStorage.iEnd);
+         vecWindow.insert(vecWindow.end(),aStorage.vecSamples.begin()+(iPosition-aStorage.iStart),
+            aStorage.vecSamples.begin()+(iTo-aStorage.iStart));
+         iPosition=iTo;
          }
       double flEnergy = 0.0, flPeak = 0.0;
       for(float flSample : vecWindow) {
@@ -167,30 +220,36 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
       for(int i = 0; !bDigitalSilence && i < whisper_full_n_segments(upContext.get()); ++i) {
          auto const iStart = std::clamp(Map(whisper_full_get_segment_t0(upContext.get(), i)), iOrigin, iOrigin + iWindowSize);
          auto const iEnd = std::clamp(Map(whisper_full_get_segment_t1(upContext.get(), i)), iStart, iOrigin + iWindowSize);
-         auto const iMid = iStart + (iEnd - iStart) / 2;
-         if(iEnd <= iStart || iMid < aCurrent.iStart || iMid >= aCurrent.iEnd) continue;
+         if(iEnd <= iStart) continue;
          auto const* szText = whisper_full_get_segment_text(upContext.get(), i);
          if(!szText) throw std::runtime_error("Missing Whisper segment text");
          aSpans.push_back({{"id", std::to_string(uId) + ":" + std::to_string(i)},
             {"start_sample", iStart}, {"end_sample", iEnd}, {"text", szText}});
+         json aTokens=json::array();
+         for(int j=0;j<whisper_full_n_tokens(upContext.get(),i);++j) {
+            auto const aToken=whisper_full_get_token_data(upContext.get(),i,j);
+            if(aToken.id>=whisper_token_eot(upContext.get())) continue;
+            auto const* szToken=whisper_full_get_token_text(upContext.get(),i,j);
+            aTokens.push_back({{"text",szToken?szToken:""},{"probability",aToken.p},
+               {"start_sample",aToken.t0<0?json(nullptr):json(std::clamp(Map(aToken.t0),iOrigin,iLimit))},
+               {"end_sample",aToken.t1<0?json(nullptr):json(std::clamp(Map(aToken.t1),iOrigin,iLimit))}});
+            }
+         aSpans.back()["tokens"]=std::move(aTokens);
          }
       Publish(aOutput / ("segment-" + std::to_string(uId) + ".json"),
-         {{"id", uId}, {"start_sample", aCurrent.iStart}, {"end_sample", aCurrent.iEnd},
+         {{"id", uId}, {"start_sample", iOrigin}, {"end_sample", iLimit},
           {"language_id", bDigitalSilence ? -1 : whisper_full_lang_id(upContext.get())}, {"audio_activity", {{"rms",flRms},{"peak",flPeak},{"digital_silence",bDigitalSilence}}}, {"spans", std::move(aSpans)}});
-      iTotal += static_cast<int64_t>(aCurrent.vecSamples.size());
       auto const aNow = std::chrono::steady_clock::now();
-      if(aNow - aHeartbeat >= std::chrono::seconds(10) || uId + 1 == uCount) {
-         std::cerr << "Transcription: " << uId + 1 << "/" << uCount << '\n';
+      if(aNow - aHeartbeat >= std::chrono::seconds(10) || uId + 1 == uWindows) {
+         std::cerr << "Transcription: " << uId + 1 << "/" << uWindows << '\n';
          aHeartbeat = aNow;
          }
-      aPrevious = std::move(aCurrent);
-      aCurrent = std::move(aNext);
       }
    double const flSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - aBegin).count();
    Publish(aOutput / "manifest.json", {{"schemaVersion", 1}, {"complete", true},
-      {"extraction", aManifest}, {"segment_count", uCount}, {"model", strModel},
+      {"extraction", aManifest}, {"segment_count", uWindows}, {"transcription_revision",2}, {"model", strModel},
       {"whisper_version", whisper_version()}, {"language", strLanguage}, {"gpu_requested", iDevice >= 0}, {"device_requested", strDevice}, {"gpu_ordinal", iDevice},
-      {"threads", iThreads}, {"overlap_samples", uOverlap}, {"audio_samples", iTotal},
+      {"threads", iThreads}, {"overlap_samples", 0}, {"audio_samples", iTotal},
       {"elapsed_seconds", flSeconds}, {"real_time_factor", flSeconds / (static_cast<double>(iTotal) / 16000.0)}});
    }
 }
