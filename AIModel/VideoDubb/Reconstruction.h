@@ -248,11 +248,54 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
          }
       }
    Flush(std::max(iEnd,iLastSpeech));
+   // Export the immutable German reference before any target-language work.
+   json aTimeline=json::array();
+   std::ofstream aSrt(aOutput/"subtitles-de.srt",std::ios::binary);
+   std::ofstream aVtt(aOutput/"subtitles-de.vtt",std::ios::binary);
+   std::ofstream aManuscript(aOutput/"manuscript-de.txt",std::ios::binary);
+   aVtt << "WEBVTT\n\n";
+   auto Timestamp=[](int64_t iSample,char chSeparator) {
+      auto const iMs=iSample/16;
+      std::ostringstream aStream;
+      aStream << std::setfill('0') << std::setw(2) << iMs/3600000 << ':'
+         << std::setw(2) << iMs/60000%60 << ':' << std::setw(2) << iMs/1000%60
+         << chSeparator << std::setw(3) << iMs%1000;
+      return aStream.str();
+      };
+   std::size_t uCue=0;
+   int64_t iPrior=0;
+   json aIssues=json::array();
+   for(std::size_t u=0;u<uOutput;++u) {
+      auto const aRecord=ReadRecord(aOutput/("segment-"+std::to_string(u)+".json"));
+      auto const& aSegment=aRecord.at("segment");
+      for(auto const& aSpan:aSegment.at("spans")) {
+         auto const strText=aSpan.at("text").get<std::string>();
+         if(strText.find_first_not_of(" \t\r\n")==std::string::npos) continue;
+         auto const iFrom=aSpan.at("start_sample").get<int64_t>();
+         auto const iTo=aSpan.at("end_sample").get<int64_t>();
+         aTimeline.push_back({{"id",uCue},{"segment_id",u},{"span_id",aSpan.at("id")},
+            {"start_sample",iFrom},{"end_sample",iTo},{"text",strText},
+            {"speaker_id",nullptr},{"timing_precision","whisper_span"}});
+         aManuscript << strText << ' ';
+         if(SentenceEnd(strText)) aManuscript << '\n';
+         if(iFrom<iPrior || iTo<=iFrom || iFrom<0)
+            aIssues.push_back({{"span_id",aSpan.at("id")},{"kind","invalid_or_overlapping_cue"}});
+         iPrior=std::max(iPrior,iTo);
+         aSrt << ++uCue << '\n' << Timestamp(iFrom,',') << " --> " << Timestamp(iTo,',') << '\n' << strText << "\n\n";
+         aVtt << Timestamp(iFrom,'.') << " --> " << Timestamp(iTo,'.') << '\n' << strText << "\n\n";
+         }
+      }
+   aSrt.close(); aVtt.close(); aManuscript.close();
+   if(!aSrt || !aVtt || !aManuscript) throw std::runtime_error("German reference export failed");
+   Publish(aOutput/"transcript-de.json",{{"schemaVersion",1},{"language","de"},
+      {"sample_rate",16000},{"timeline","canonical-trimmed-audio"},{"cues",aTimeline},
+      {"issues",aIssues},{"timing_valid",aIssues.empty()},{"speaker_identification_qualified",false}});
+
    aText.close();
    if(!aText) throw std::runtime_error("Transcript write failed");
    fs::rename(aOutput / "transcript.txt.partial",aOutput / "transcript.txt");
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"segment_count",uOutput},{"technical_segment_count",uCount},{"reconstruction_revision",4},{"segmentation","sentence-oriented-span-boundaries-v1"},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
+      {"segment_count",uOutput},{"technical_segment_count",uCount},{"reconstruction_revision",5},{"segmentation","sentence-oriented-span-boundaries-v1"},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
       {"correction",aManifest}});
    }
 }
