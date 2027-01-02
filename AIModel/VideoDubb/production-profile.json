@@ -1,0 +1,101 @@
+{
+   "schemaVersion": 1,
+   "id": "adecc-scholar",
+   "background_independent": true,
+   "unknown_shot_policy": "retain_unknown",
+   "shots": [
+      {
+         "id": "standing-podium",
+         "person": {
+            "posture": "standing",
+            "framing": "medium"
+         },
+         "synchronization": {
+            "mouth": 1,
+            "gesture": 1,
+            "body_motion": 0.5,
+            "speech_pauses": 1
+         }
+      },
+      {
+         "id": "standing-detail",
+         "person": {
+            "posture": "standing",
+            "framing": "medium"
+         },
+         "synchronization": {
+            "mouth": 1,
+            "gesture": 1,
+            "body_motion": 0.5,
+            "speech_pauses": 1
+         }
+      },
+      {
+         "id": "room-wide",
+         "person": {
+            "posture": "standing",
+            "framing": "wide"
+         },
+         "synchronization": {
+            "mouth": 0.2,
+            "gesture": 1,
+            "body_motion": 1,
+            "speech_pauses": 1
+         }
+      },
+      {
+         "id": "seated-large",
+         "person": {
+            "posture": "seated",
+            "framing": "large"
+         },
+         "synchronization": {
+            "mouth": 1,
+            "gesture": 1,
+            "body_motion": 0.2,
+            "speech_pauses": 1
+         }
+      },
+      {
+         "id": "seated-code",
+         "person": {
+            "posture": "seated",
+            "framing": "inset"
+         },
+         "synchronization": {
+            "mouth": 0.2,
+            "gesture": 0.2,
+            "body_motion": 0.1,
+            "speech_pauses": 1
+         }
+      },
+      {
+         "id": "standing-whiteboard",
+         "person": {
+            "posture": "standing",
+            "framing": "wide"
+         },
+         "synchronization": {
+            "mouth": 0.5,
+            "gesture": 1,
+            "body_motion": 1,
+            "speech_pauses": 1
+         }
+      },
+      {
+         "id": "whiteboard-inset",
+         "person": {
+            "posture": "unknown",
+            "framing": "inset"
+         },
+         "synchronization": {
+            "mouth": 0.2,
+            "gesture": 0.3,
+            "body_motion": 0.1,
+            "speech_pauses": 1
+         }
+      }
+   ],
+   "reference": "shots-and-transitions.mp4",
+   "qualified": false
+}
