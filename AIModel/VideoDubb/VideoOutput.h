@@ -181,7 +181,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    struct Slot {
       int64_t iStart, iEnd, iDuration = 0, iPlaced = 0, iBudget = 0;
       fs::path aWave;
-      double flActiveRms=0, flPeak=0, flGain=1;
+      double flActiveRms=0, flPeak=0, flGain=1, flTempo=1;
       };
    std::vector<Slot> vecSlots;
    int64_t iTotalTimeline = 0;
@@ -223,14 +223,31 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       return true;
       };
    if(!Schedule(1.20)) throw std::runtime_error("No feasible speech schedule within tempo 1.20 and drift 8 seconds");
-   double flLow = 1.0, flHigh = 1.20;
-   for(int i = 0; i < 32; ++i) {
-      double const flMid = (flLow+flHigh)/2;
-      if(Schedule(flMid)) flHigh = flMid;
-      else flLow = flMid;
+   // Keep the feasible maximum-tempo schedule, then spend local slack
+   // on natural speech rather than accelerating every clip globally.
+   for(auto& aSlot:vecSlots) {
+      if(!aSlot.iDuration) continue;
+      aSlot.flTempo=1.20;
       }
-   double const flTempo = std::min(1.20,flHigh+0.002);
-   if(!Schedule(flTempo)) throw std::runtime_error("Speech schedule failed");
+   for(std::size_t u=0;u<vecSlots.size();++u) {
+      auto& aSlot=vecSlots[u];
+      if(!aSlot.iDuration) continue;
+      int64_t iLimit=std::min(iTotalTimeline,aSlot.iEnd+iDrift);
+      for(std::size_t v=u+1;v<vecSlots.size();++v)
+         if(vecSlots[v].iDuration) {
+            iLimit=std::min(iLimit,vecSlots[v].iPlaced);
+            break;
+            }
+      auto const iAvailable=iLimit-aSlot.iPlaced-iMargin;
+      if(iAvailable>0) {
+         double const flCandidate=std::clamp(double(aSlot.iDuration)/iAvailable,1.0,1.20);
+         auto const iBudget=static_cast<int64_t>(std::ceil(aSlot.iDuration/flCandidate))+iMargin;
+         if(iBudget<=iLimit-aSlot.iPlaced) {
+            aSlot.flTempo=flCandidate;
+            aSlot.iBudget=iBudget;
+            }
+         }
+      }
    int64_t iNext = iTotalTimeline;
    for(auto aIt = vecSlots.rbegin(); aIt != vecSlots.rend(); ++aIt) {
       auto& aSlot = *aIt;
@@ -244,7 +261,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    for(std::size_t u = 0; u < vecSlots.size(); ++u) {
       auto& aSlot = vecSlots[u];
       if(!aSlot.iDuration) continue;
-      auto vec = Fit(aSlot.aWave,aSlot.iBudget,flTempo);
+      auto vec = Fit(aSlot.aWave,aSlot.iBudget,aSlot.flTempo);
       if(static_cast<int64_t>(vec.size()) > aSlot.iBudget)
          throw std::runtime_error("Filtered speech exceeds planned budget; segment "+std::to_string(u));
       double flEnergy=0;
@@ -351,7 +368,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       Publish(aOutput/("segment-"+std::to_string(uId)+".json"),
          {{"id",uId},{"start_sample",aSlot.iStart},{"end_sample",aSlot.iEnd},
           {"placed_start_sample",aSlot.iDuration?json(aSlot.iPlaced):json(nullptr)},
-          {"speech_samples",iActual},{"tempo",aSlot.iDuration?flTempo:1.0},{"silent",!aSlot.iDuration},{"active_rms",aSlot.flActiveRms},{"peak",aSlot.flPeak},{"gain",aSlot.flGain}});
+          {"speech_samples",iActual},{"tempo",aSlot.flTempo},{"silent",!aSlot.iDuration},{"active_rms",aSlot.flActiveRms},{"peak",aSlot.flPeak},{"gain",aSlot.flGain}});
       }
    while(iPosition < iTotalTimeline) Write(0);
    auto const iTotal = iPosition;
@@ -364,7 +381,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    aOutputFile.Finish();
    fs::rename(aTemp,aOutput/"english.m4a");
    Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",uCount},
-      {"level_revision",1},{"reference_active_rms",flReference},{"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo",flTempo},{"max_drift_seconds",8},{"file","english.m4a"}});
+      {"level_revision",2},{"reference_active_rms",flReference},{"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo_mode","local"},{"max_drift_seconds",8},{"file","english.m4a"}});
    }
 
 /** \brief Remux original streams and append the synchronized English AAC track.
