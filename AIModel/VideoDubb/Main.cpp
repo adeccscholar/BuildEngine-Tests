@@ -338,7 +338,8 @@ void Extract(std::filesystem::path const& aPath, std::filesystem::path const& aO
       {"sample_rate", 16000}, {"channels", 1}, {"format", "s16le"},
       {"time_base", {{"num", 1}, {"den", 16000}}}, {"segment_seconds", uSeconds},
       {"source_time_base", {{"num", pStream->time_base.num}, {"den", pStream->time_base.den}}},
-      {"rebase_first_audio_frame",bRebaseFirstAudioFrame}});
+      {"rebase_first_audio_frame",bRebaseFirstAudioFrame},
+      {"audio_origin_sample",bRebaseFirstAudioFrame?json(iFirstFramePosition):json(nullptr)}});
    }
 
 int ParseNumber(wchar_t const* szValue, int iMin, int iMax) {
@@ -787,6 +788,24 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    Stage(aReconstruction,[&] { videodubb::Reconstruct(aCorrection,aReconstruction); });
    videodubb::AnalyzeSentenceProsody(aReconstruction,aRoot/"source-prosody",
                                      aRoot/"sentence-prosody.json");
+   {
+      auto const aVisualReport=videodubb::ReadRecord(aVisual);
+      auto const aOrigin=aPCMManifest.value("audio_origin_sample",json(nullptr));
+      json aFrames=json::array();
+      if(aOrigin.is_number_integer()) {
+         auto const iOrigin=aOrigin.get<int64_t>();
+         for(auto const& aFrame:aVisualReport.at("frames")) {
+            auto aObservation=aFrame;
+            aObservation["audio_sample"]=av_rescale_q(aFrame.at("pts_us").get<int64_t>(),
+               AVRational{1,1000000},AVRational{1,16000})-iOrigin;
+            aFrames.push_back(std::move(aObservation));
+            }
+         }
+      videodubb::Publish(aRoot/"audiovisual-timeline.json",
+         {{"schemaVersion",1},{"complete",true},{"sample_rate",16000},
+          {"audio_origin_sample",aOrigin},{"mapping_available",aOrigin.is_number_integer()},
+          {"frames",aFrames},{"semantic_alignment_qualified",false}});
+      }
    if(bGermanOnly) {
       std::cerr << "German reference: " << aReconstruction.string() << '\n';
       return;
