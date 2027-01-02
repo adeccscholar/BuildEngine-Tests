@@ -473,12 +473,21 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
                   throw std::runtime_error("Unexpected markup in coverage repair");
                auto const aCandidateQuality=TranslationQuality(strSource,strCandidate,strPrevious,strPreviousSource);
                aAttempts.push_back({{"coverage_target",strCandidate},{"quality",aCandidateQuality}});
-               if(!aCandidateQuality.at("flags").empty()) throw std::runtime_error("Coverage repair quality flags");
-               auto const aCheck=Ask("Check whether the English passage conveys every factual assertion in the German passage without added facts. Return only JSON boolean true or false.",{{"german",strSource},{"english",strCandidate}},"boolean");
+               // A lexical repetition alone is not evidence of duplicated meaning.
+               // Require explicit bilingual verification before accepting it.
+               auto const& aFlags=aCandidateQuality.at("flags");
+               bool const bRepetitionOnly=aFlags.size()==1 && aFlags.at(0)=="internal_repetition";
+               if(!aFlags.empty() && !bRepetitionOnly) throw std::runtime_error("Coverage repair quality flags");
+               auto const aCheck=Ask("Check whether the English passage conveys every factual assertion in the German passage without added facts or unintended duplicated speech. Repeated wording is permitted only when it represents distinct assertions or intentional repetition in the German source. Return only JSON boolean true or false.",{{"german",strSource},{"english",strCandidate}},"boolean");
                aAttempts.push_back({{"coverage_check",aCheck}});
                if(aCheck.at("finish_reason")!="stop" || ParseCorrection(aCheck.at("content").get<std::string>())!=true)
                   throw std::runtime_error("Coverage verification failed");
-               strTarget=std::move(strCandidate); aQuality=aCandidateQuality; strStatus="review"; --uFailed;
+               strTarget=std::move(strCandidate); aQuality=aCandidateQuality;
+               if(bRepetitionOnly) {
+                  aQuality["verified_flags"]=aQuality.at("flags");
+                  aQuality["flags"]=json::array();
+                  }
+               strStatus="review"; --uFailed;
                }
             catch(std::exception const& aError) {
                aAttempts.push_back({{"coverage_error",aError.what()}});
