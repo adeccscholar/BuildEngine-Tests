@@ -23,6 +23,7 @@
 #include "Reconstruction.h"
 #include "Prosody.h"
 #include "VisualAnchors.h"
+#include "ReferenceEvaluation.h"
 #include "Translation.h"
 #include "SpeechPlan.h"
 #include "SpeechOutput.h"
@@ -831,7 +832,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
 \throw std::exception On invalid catalog or failed media analysis.
 */
 void AnalyzeReferenceProfile(std::filesystem::path const& aCatalog,
-                             std::filesystem::path const& aProfile) {
+                             std::filesystem::path const& aProfile, std::filesystem::path const& aConfig) {
    namespace fs=std::filesystem;
    namespace prep=videodubb::preparation;
    auto const aDefinition=prep::Load(aCatalog);
@@ -841,6 +842,8 @@ void AnalyzeReferenceProfile(std::filesystem::path const& aCatalog,
    if(!fs::is_directory(aReferences)) throw std::runtime_error("Missing speaker references directory");
    auto const aAnalysis=aProfile/"analysis";
    fs::create_directories(aAnalysis);
+   auto const aWhisper=videodubb::ResolveModel("whisper-large-v3-turbo",aConfig);
+   auto const strWhisperHash=prep::Fingerprint(aWhisper);
    json aResults=json::array();
    bool bComplete=true;
    for(auto const& aExample:aDefinition.at("examples")) {
@@ -878,6 +881,25 @@ void AnalyzeReferenceProfile(std::filesystem::path const& aCatalog,
                aEntry["acoustic"]=videodubb::ReadRecord(aWork/"prosody"/"manifest.json");
                aEntry["expected_text"]=aExample.at("text");
                aEntry["text_verified"]=false;
+               if(aExample.at("text").is_string()) {
+                  auto const aTranscript=aWork/("transcript-r3-"+strWhisperHash);
+                  if(!fs::exists(aTranscript/"manifest.json")) {
+                     if(fs::exists(aTranscript)) fs::remove_all(aTranscript);
+                     videodubb::Transcribe(aWork/"pcm",aTranscript,aWhisper,
+                        aExample.at("language").get<std::string>(),8,videodubb::ResolveDevice("Vulkan1"),"Vulkan1");
+                     }
+                  auto const aManifest=videodubb::ReadRecord(aTranscript/"manifest.json");
+                  std::string strActual;
+                  for(std::size_t u=0;u<aManifest.at("segment_count").get<std::size_t>();++u) {
+                     auto const aSegment=videodubb::ReadRecord(aTranscript/("segment-"+std::to_string(u)+".json"));
+                     for(auto const& aSpan:aSegment.at("spans")) {
+                        strActual+=' ';
+                        strActual+=aSpan.at("text").get<std::string>();
+                        }
+                     }
+                  aEntry["text_comparison"]=videodubb::CompareReference(aExample.at("text").get<std::string>(),strActual);
+                  aEntry["text_verified"]=aEntry["text_comparison"].at("exact_normalized_match");
+                  }
                aEntry["status"]="analyzed";
                }
             catch(std::exception const& aError) {
@@ -907,12 +929,12 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
 
       if(iArgc==3 && std::wstring_view(aArgv[1])==L"analyze-reference-profile") {
          auto const aCatalog=std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path() / "reference-catalog.json";
-         AnalyzeReferenceProfile(aCatalog,aArgv[2]);
+         AnalyzeReferenceProfile(aCatalog,aArgv[2],aCatalog.parent_path()/"AIModels.xml");
          return 0;
          }
 
       if(iArgc==4 && std::wstring_view(aArgv[1])==L"analyze-reference-profile") {
-         AnalyzeReferenceProfile(aArgv[2],aArgv[3]);
+         AnalyzeReferenceProfile(aArgv[2],aArgv[3],std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path()/"AIModels.xml");
          return 0;
          }
 
