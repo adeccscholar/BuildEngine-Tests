@@ -824,6 +824,78 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    std::cerr << "Pipeline complete\n";
    }
 
+/** \brief Analyze the MP4 reference recordings assigned to a speaker.
+\details Keeps original media unchanged and caches observations by media fingerprint.
+\param aCatalog Shared reference catalog.
+\param aProfile Speaker directory containing references.
+\throw std::exception On invalid catalog or failed media analysis.
+*/
+void AnalyzeReferenceProfile(std::filesystem::path const& aCatalog,
+                             std::filesystem::path const& aProfile) {
+   namespace fs=std::filesystem;
+   namespace prep=videodubb::preparation;
+   auto const aDefinition=prep::Load(aCatalog);
+   if(aDefinition.at("schemaVersion")!=1 || aDefinition.at("recording_format")!="mp4")
+      throw std::runtime_error("Unsupported reference catalog");
+   auto const aReferences=aProfile/"references";
+   if(!fs::is_directory(aReferences)) throw std::runtime_error("Missing speaker references directory");
+   auto const aAnalysis=aProfile/"analysis";
+   fs::create_directories(aAnalysis);
+   json aResults=json::array();
+   bool bComplete=true;
+   for(auto const& aExample:aDefinition.at("examples")) {
+      for(auto const& aFile:aExample.at("files")) {
+         auto const strName=aFile.get<std::string>();
+         auto const aName=fs::path(strName);
+         if(aName.has_parent_path() || aName.extension()!=".mp4" || aName.filename()!=aName)
+            throw std::runtime_error("Invalid reference filename");
+         auto const aMedia=aReferences/aName;
+         json aEntry={{"example_id",aExample.at("id")},{"file",strName},
+            {"purpose",aExample.at("purpose")},{"language",aExample.at("language")}};
+         if(!fs::is_regular_file(aMedia)) {
+            aEntry["status"]="missing";
+            bComplete=false;
+            }
+         else {
+            try {
+               auto const strHash=prep::Fingerprint(aMedia);
+               auto const aWork=aAnalysis/aName.stem()/strHash;
+               fs::create_directories(aWork);
+               auto const aInfo=Inspect(aMedia);
+               int iAudio=-1;
+               bool bVideo=false;
+               for(auto const& aStream:aInfo.at("streams")) {
+                  if(aStream.at("type")=="audio" && iAudio<0) iAudio=aStream.at("index").get<int>();
+                  if(aStream.at("type")=="video") bVideo=true;
+                  }
+               if(iAudio<0 || !bVideo) throw std::runtime_error("Reference requires audio and video");
+               ExtractReusable(aMedia,aWork/"pcm",iAudio,30);
+               videodubb::AnalyzeProsody(aWork/"pcm",aWork/"prosody");
+               if(!fs::exists(aWork/"visual.json"))
+                  videodubb::AnalyzeVisualAnchors(aMedia,aWork/"visual.json");
+               aEntry["sha256"]=strHash;
+               aEntry["media"]=aInfo;
+               aEntry["acoustic"]=videodubb::ReadRecord(aWork/"prosody"/"manifest.json");
+               aEntry["expected_text"]=aExample.at("text");
+               aEntry["text_verified"]=false;
+               aEntry["status"]="analyzed";
+               }
+            catch(std::exception const& aError) {
+               aEntry["status"]="failed";
+               aEntry["error"]=aError.what();
+               bComplete=false;
+               }
+            }
+         aResults.push_back(aEntry);
+         std::cerr << strName << ": " << aEntry.at("status").get<std::string>() << '\n';
+         }
+      }
+   prep::Publish(aAnalysis/"reference-report.json",{{"schemaVersion",1},
+      {"complete",bComplete},{"catalog_sha256",prep::Fingerprint(aCatalog)},
+      {"speaker_identity_verified",false},{"voice_profile_enrolled",false},{"recordings",aResults}});
+   if(!bComplete) throw std::runtime_error("Reference set incomplete; see reference-report.json");
+   }
+
 }
 
 int wmain(int iArgc, wchar_t* aArgv[]) {
@@ -832,6 +904,11 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       whisper_log_set(videodubb::NativeLog, nullptr);
       llama_log_set(videodubb::NativeLog, nullptr);
       av_log_set_level(AV_LOG_WARNING);
+
+      if(iArgc==4 && std::wstring_view(aArgv[1])==L"analyze-reference-profile") {
+         AnalyzeReferenceProfile(aArgv[2],aArgv[3]);
+         return 0;
+         }
 
       if(iArgc==3 && std::wstring_view(aArgv[1])==L"diagnose-acoustic") {
          auto const aRoot=std::filesystem::path(aArgv[2]);
