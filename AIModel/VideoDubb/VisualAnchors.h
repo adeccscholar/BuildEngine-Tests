@@ -4,6 +4,9 @@
 #include <libavcodec/avcodec.h>
 #include <libavutil/pixdesc.h>
 #include <array>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
+#include <opencv2/video/tracking.hpp>
 
 namespace videodubb {
 /** \brief Extract timestamped visual change candidates.
@@ -35,6 +38,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
    std::unique_ptr<AVPacket,decltype(FreePacket)> upPacket(av_packet_alloc(),FreePacket);
    if(!upFrame || !upPacket) throw std::runtime_error("Cannot allocate video buffers");
    std::array<int,32*18> aPrevious{};
+   cv::Mat aPreviousImage;
    bool bPrevious=false;
    int64_t iLast=-100000;
    json aFrames=json::array();
@@ -58,8 +62,23 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
             aCurrent[iIndex]=a.data[0][(y*a.height/18)*a.linesize[0]+x*a.width/32];
             flChange+=std::abs(aCurrent[iIndex]-aPrevious[iIndex]);
             }
+         if(a.linesize[0]<=0) throw std::runtime_error("Unsupported negative luminance stride");
+         cv::Mat aLuma(a.height,a.width,CV_8UC1,a.data[0],static_cast<std::size_t>(a.linesize[0]));
+         cv::Mat aImage;
+         cv::resize(aLuma,aImage,cv::Size(320,180),0,0,cv::INTER_AREA);
+         json aMotion=nullptr;
+         if(!aPreviousImage.empty()) {
+            cv::Mat aFlow,aX,aY,aMagnitude;
+            cv::calcOpticalFlowFarneback(aPreviousImage,aImage,aFlow,0.5,3,15,3,5,1.2,0);
+            std::vector<cv::Mat> vecPlanes;
+            cv::split(aFlow,vecPlanes);
+            cv::magnitude(vecPlanes[0],vecPlanes[1],aMagnitude);
+            aMotion={{"mean_flow_pixels",cv::mean(aMagnitude)[0]},
+               {"moving_fraction",double(cv::countNonZero(aMagnitude>1.0))/aMagnitude.total()}};
+            }
+         aPreviousImage=aImage;
          aFrames.push_back({{"pts_us",iTime},{"mean_luma_change",bPrevious?json(flChange/(32*18*255)):json(nullptr)},
-            {"scene_change_candidate",bPrevious && flChange/(32*18*255)>0.20}});
+            {"optical_flow",aMotion},{"scene_change_candidate",bPrevious && flChange/(32*18*255)>0.20}});
          aPrevious=aCurrent; bPrevious=true; iLast=iTime;
          }
       };
@@ -74,7 +93,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
    if(iRead!=AVERROR_EOF || avcodec_send_packet(upCodec.get(),nullptr)<0) throw std::runtime_error("Video read failed");
    Drain();
    if(aFrames.empty()) throw std::runtime_error("No visual observations");
-   Publish(aOutput,{{"schemaVersion",1},{"complete",true},{"timeline","trimmed-video-pts"},
+   Publish(aOutput,{{"schemaVersion",2},{"complete",true},{"timeline","video-pts"},{"motion_backend","opencv-farneback"},{"person_qualified",false},
       {"gesture_qualified",false},{"mouth_qualified",false},{"frames",aFrames}});
    }
 }
