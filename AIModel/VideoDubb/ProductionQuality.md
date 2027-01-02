@@ -1,0 +1,41 @@
+# VideoDubb production quality
+
+Native C++ production pipeline for hundreds of videos. Preserve the immutable source audio timeline, token provenance, speaker turns and meaningful pauses. German corrections preserve word order and meaning; local ASR repairs may split or join incorrectly recognized words, remove meaningless hesitation sounds and repair punctuation. English translation may reorder words within semantic timing constraints.
+
+## Current implementation
+Technical vocabulary hints are supplied to German Whisper recognition. Confirmed aliases are reusable across productions in Terminology.h. Recognition revision 3 invalidates previous recognition results. The fixed prompt is an initial implementation, not a dynamic knowledge selector. Ambiguous valid words (Google/GNU, Pass/Path, PNG/DNG, GUI/ImGui, GT/JT, LS/Alisdair) require contextual and preferably acoustic verification; do not globally substitute them. Preserve the intended August 28 date. Do not paraphrase German speech merely for style.
+
+## Next implementation milestones
+- External versioned global, project and production vocabulary, catalog import, context-ranked prompts, alternate recognition of uncertain passages, and validated candidate promotion.
+- Sentence-level grammar and semantic review with ordered local edits and immutable source references; preserve meaningful repetition and pauses.
+- Speaker identification with unknown temporary voices; multiple reference recordings and held-out similarity tests.
+- Time-dependent F0, energy, articulation rate and pause contours; visual gesture, mouth and whiteboard event anchors.
+- English semantic alignment to source anchors, expressive synthesis and joint timing optimization. Do not claim exact lip synchronization or perfect speaker identity.
+- Quality reports for recognition, semantic fidelity, pause deviation, pitch, energy, speaker similarity and visual alignment. No new Python production dependencies.
+
+## Speaker reference recording protocol
+Record each passage separately in a quiet room with identical microphone position, no music, no automatic gain or noise gate if possible. Prefer lossless mono WAV at 48 kHz, 24-bit. Speak naturally; do not read headings. Leave two seconds of silence at each end. Record two takes, keep exact spoken transcripts and mark deviations. Keep English references separate from German identity enrollment until cross-language tests establish their benefit. Hold out at least one take for evaluation. Multi-reference enrollment is a target, not yet implemented.
+
+### DE-01 Neutral explanation
+Eine Bibliothek ist mehr als eine Sammlung von Funktionen. Sie beschreibt eine Schnittstelle zwischen verschiedenen Verantwortungsbereichen. Wenn wir eine Anwendung entwickeln, müssen wir deshalb wissen, welche Voraussetzungen gelten und welche Garantien uns gegeben werden. Erst dann können wir entscheiden, ob eine bestimmte Komponente zu unserer Architektur passt. Das gilt für kleine Programme genauso wie für große verteilte Systeme.
+
+### DE-02 Enthusiasm
+Schaut euch das an! Genau an dieser Stelle wird es spannend. Wir haben die gleiche Aufgabe, die gleichen Daten und plötzlich eine völlig andere Möglichkeit, das Problem zu lösen. Das ist für mich das Faszinierende an moderner Softwareentwicklung. Wir müssen nicht immer mehr Code schreiben. Manchmal genügt es, die richtige Abstraktion zu finden, und auf einmal wird das ganze System verständlicher.
+
+### DE-03 Serious warning
+Das dürfen wir nicht unterschätzen. Wenn eine Sicherheitslücke bekannt wird, reicht es nicht, sie lediglich in einer Liste zu dokumentieren. Wir müssen beurteilen, welche Auswirkungen sie auf unsere Anwendung hat. Wer trägt die Verantwortung? Welche Komponenten sind betroffen? Und wie schnell können wir reagieren? Diese Fragen müssen wir beantworten, bevor der Ernstfall eintritt.
+
+### DE-04 Calm whiteboard explanation
+Wir beginnen hier links mit einer Menge von Zuständen. Jeder Zustand beschreibt eine mögliche Situation unseres Systems. Jetzt zeichne ich eine Verbindung zu diesem zweiten Zustand. Diese Verbindung steht für einen Übergang. Wenn die Voraussetzung erfüllt ist, gehen wir weiter. Ist sie nicht erfüllt, bleiben wir zunächst an dieser Stelle. Betrachtet jetzt bitte den Unterschied zwischen diesen beiden Wegen.
+
+### DE-05 Contrast and questions
+Warum funktioniert das hier, aber dort nicht? Die Antwort liegt nicht unbedingt im Compiler. Vielleicht ist es die Konfiguration, vielleicht eine Abhängigkeit. Nein, wir sollten nicht raten. Wir prüfen zuerst die Voraussetzungen, dann die tatsächlichen Ergebnisse. Und wenn beides übereinstimmt, haben wir einen nachvollziehbaren Beweis für unsere Entscheidung.
+
+### DE-06 Technical vocabulary and numbers
+Wir verwenden C++Builder, Clang, LLVM, GNU Make, CMake und Ninja. Die BuildEngine verwaltet Bibliotheken wie Boost, OpenSSL, PostgreSQL, ImGui und raylib. Drei Worker benötigen zwölf Sekunden, vier Worker dagegen neun Komma fünf Sekunden. Am achtundzwanzigsten August begann der erste Test. Eine reproduzierbare Konfiguration ist wichtiger als ein zufällig erfolgreicher Build.
+
+### DE-07 Reflective and warm
+Ich freue mich, dass ihr heute wieder dabei seid. Nicht alles, was wir ausprobieren, funktioniert beim ersten Versuch. Das gehört dazu. Gerade aus den schwierigen Situationen lernen wir oft am meisten. Und wenn wir gemeinsam verstehen, warum etwas funktioniert, dann haben wir mehr erreicht, als wenn wir nur ein fertiges Ergebnis präsentieren.
+
+### EN-01 Cross-language evaluation
+Today I would like to show you how a small change in our architecture can make a significant difference. First, consider the two components on the left. They share the same interface, but they have different responsibilities. Why does that matter? Because we need to understand the behavior of the entire system, not just the individual functions. This is where software engineering becomes particularly interesting.
