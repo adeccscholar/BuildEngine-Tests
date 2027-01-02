@@ -8,6 +8,14 @@
 #include <utility>
 
 namespace videodubb {
+/// \brief Preferred spelling hints for German technical speech recognition.
+inline constexpr char szGermanTechnicalPrompt[] =
+   "Technischer Vortrag: C++Builder, Embarcadero, BuildEngine, adecc Scholar, DeckKernel, "
+   "Clang, LLVM, GCC, GNU Make, Borland Make, MinGW, CMake, Ninja, GetIt, NuGet, vcpkg, "
+   "CRA, NIS2, SBOM, CVE, SHA, Winres, Graphviz, ImGui, DNG, PNG, TAO, ACE, bzip2, "
+   "raylib, Leptonica, Adobe Anti-Grain Geometry, Khronos Vulkan Loader, "
+   "Alisdair Meredith, JT, Mangling, Executable, MIT licensing.";
+
 inline std::string NormalizeTerminology(std::string strText) {
          std::istringstream aWords(strText);
          std::vector<std::string> vecWords;
@@ -31,6 +39,48 @@ inline std::string NormalizeTerminology(std::string strText) {
                }
             };
          for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
+            {"Gettet","GetIt"},
+            {"C-Lenken","Clang"},
+            {"C-Leng","Clang"},
+            {"C-Lang","Clang"},
+            {"CIMEG","CMake"},
+            {"Zimek","CMake"},
+            {"GNUMEG","GNU Make"},
+            {"GNU-Meg","GNU Make"},
+            {"Borland-Meg","Borland Make"},
+            {"Ming-Way","MinGW"},
+            {"Mink-Way","MinGW"},
+            {"Mink-W-artige","MinGW-artige"},
+            {"C++ Bilder","C++Builder"},
+            {"C++-Böder","C++Builder"},
+            {"C++-Bild","C++Builder"},
+            {"Usahn-Stück","Husarenstück"},
+            {"MIT-Leistungs","MIT licensing"},
+            {"Bildarchitekturen","Build-Architekturen"},
+            {"WinRest","Winres"},
+            {"SR-Key","SHA-Key"},
+            {"Mengling","Mangling"},
+            {"Mengenling","Mangling"},
+            {"Graphis","Graphviz"},
+            {"Exeggutable","Executable"},
+            {"Bild-Tools-Datei","Build-Tools-Datei"},
+            {"Bildengine","BuildEngine"},
+            {"Bild-Engine","BuildEngine"},
+            {"Adobe Antiqueren-Gematrie","Adobe Anti-Grain Geometry"},
+            {"BZIP 2","bzip2"},
+            {"Relip","raylib"},
+            {"Kronos Vulkan Loder","Khronos Vulkan Loader"},
+            {"Lektoniker","Leptonica"},
+            {"VCBKG","vcpkg"},
+            {"Alistair Merides","Alisdair Meredith"},
+            {"Bild-Skript","Build-Skript"},
+            {"Zoom-Fernsehktum","zum Fernsehturm"},
+            {"die Parallelbibliotheken übersetzen","die parallel Bibliotheken übersetzen"},
+            {"ausgewachsener Ziel","ausgewachsener Clang"},
+            {"Zielen-Bibliothek","Clang-Bibliothek"},
+            {"von reinen Zielen","von reinen Clang"},
+            {"Ziellängen","Clang"},
+            {"Mark K","CRA"},
             {"Zielleng","Clang"},{"C-link","Clang"},{"ADEC","adecc"},{"Puki-XML","pugixml"},{"C-Make","CMake"},{"Brodly","Brotli"},{"Z-Lib","zlib"},{"Lib-Archiv","libarchive"},{"Get-It","GetIt"},{"M-Pagadero","Embarcadero"},{"C++ Builder","C++Builder"},{"C++-Bilder","C++Builder"},{"CIMIC","CMake"},
             {"Empagadero","Embarcadero"},{"Adek-Schular","adecc Scholar"},{"Deck-Körnel","DeckKernel"},
             {"Adecc Scholar","adecc Scholar"},{"ADECC Scholar","adecc Scholar"},{"adecc scholar","adecc Scholar"},
@@ -41,7 +91,7 @@ inline std::string NormalizeTerminology(std::string strText) {
             Replace(svFrom,svTo);
          if(bTechnical) {
             for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
-               {"Cash","Cache"},{"cash","cache"},{"CIMEG","CMake"},{"CMEG","CMake"},
+               {"Meg","Make"},{"Nougat","NuGet"},{"TAU","TAO"},{"Cash","Cache"},{"cash","cache"},{"CIMEG","CMake"},{"CMEG","CMake"},
                {"Puki XML","pugixml"},{"GNU-Meg","GNU Make"},{"Bildengine","BuildEngine"},
                {"Build engine","BuildEngine"},{"Build Engine","BuildEngine"},{"build engine","BuildEngine"},
                {"M-Pagadero","Embarcadero"},{"Include-Fade","Include-Pfade"}})
