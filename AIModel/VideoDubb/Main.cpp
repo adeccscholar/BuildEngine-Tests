@@ -22,6 +22,7 @@
 #include "Progress.h"
 #include "Reconstruction.h"
 #include "Prosody.h"
+#include "SentenceProsody.h"
 #include "VisualAnchors.h"
 #include "ReferenceEvaluation.h"
 #include "Translation.h"
@@ -784,6 +785,8 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       videodubb::correction::Correct(aAssembly,aCorrection,aModel,"Vulkan1");
       });
    Stage(aReconstruction,[&] { videodubb::Reconstruct(aCorrection,aReconstruction); });
+   videodubb::AnalyzeSentenceProsody(aReconstruction,aRoot/"source-prosody",
+                                     aRoot/"sentence-prosody.json");
    if(bGermanOnly) {
       std::cerr << "German reference: " << aReconstruction.string() << '\n';
       return;
