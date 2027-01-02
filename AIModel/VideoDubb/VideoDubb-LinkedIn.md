@@ -1,6 +1,12 @@
 # From a LinkedIn conversation to a native C++ AI production system
 
-On December 30, I published a LinkedIn article in English with AI assistance. It helped me participate in an international technical discussion, and Bjarne Stroustrup reacted again. The article was about the freedom BuildEngine gives me to integrate libraries and create complex applications. That experience raised a question: why should my videos remain limited by language?
+On December 30, 2026, I responded to an article by Ben Schwenk reaffirming the commitment to Delphi and C++Builder and discussing the need for batch-capable tooling to integrate AI more effectively.
+
+I wanted to extend that argument in two directions. First, C++Builder already provides a route to automated builds through CMake. BuildEngine is our practical demonstration of how far this can be taken, integrating complex native libraries and their dependencies in a reproducible environment. Second, batch capability is not merely a requirement for AI agents. It is fundamental to professional software development, continuous integration and repeatable build and validation processes.
+
+AI helped me participate in that international discussion, not by writing my argument for me, but by helping me structure my own thoughts clearly and translate them into English. Bjarne Stroustrup reacted again. That experience made me consider another language barrier: my technical videos.
+
+I wanted to make those videos accessible to an international audience through accurate subtitles and alternative audio tracks, without losing the character of the original presentation. VideoDubb therefore has two equally important purposes: it is a showcase for C++Builder and the libraries provided by BuildEngine, and it addresses a real, recurring requirement in my own video production.
 
 I wanted more than subtitles or a translated voice. In a technical presentation, a pause, a gesture towards a whiteboard and a change of camera can carry meaning. Preserving that relationship is a real engineering challenge.
 
