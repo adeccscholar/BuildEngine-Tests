@@ -694,7 +694,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
                return aManifest.at("assembly").at("segment_count").get<std::size_t>();
             throw std::runtime_error("Missing segment_count in stage manifest: " + aPath.string());
             }();
-         if(aPath.filename()=="03-transcript" && aManifest.value("transcription_revision",0)!=2)
+         if(aPath.filename()=="03-transcript" && aManifest.value("transcription_revision",0)!=3)
             throw std::runtime_error("Acoustic segmentation revision changed; regenerate transcription and downstream stages");
          if(aPath.filename()=="05-correction" && aManifest.value("correction_revision",0)!=2)
             throw std::runtime_error("German correction revision changed");
