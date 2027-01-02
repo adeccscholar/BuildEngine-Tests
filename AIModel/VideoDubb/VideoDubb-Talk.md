@@ -2,7 +2,13 @@
 ## Volker Hillmann | adecc Scholar | January 2027
 
 ### 1. The conversation that started it
-On December 30, 2026, I published a LinkedIn article in English with AI assistance. It helped me participate in an international technical conversation, and Bjarne Stroustrup reacted again. The subject was the freedom BuildEngine gives me to integrate libraries quickly and construct complex applications. I wanted that same freedom for my videos: not merely to translate words, but to make technical explanations accessible across languages.
+On December 30, 2026, I responded to an article by Ben Schwenk reaffirming the commitment to Delphi and C++Builder and discussing the need for batch-capable tooling to integrate AI more effectively.
+
+I wanted to extend that argument in two directions. First, C++Builder already provides a route to automated builds through CMake. BuildEngine is our practical demonstration of how far this can be taken, integrating complex native libraries and their dependencies in a reproducible environment. Second, batch capability is not merely a requirement for AI agents. It is fundamental to professional software development, continuous integration and repeatable build and validation processes.
+
+AI helped me participate in that international discussion, not by writing my argument for me, but by helping me structure my own thoughts clearly and translate them into English. Bjarne Stroustrup reacted again. That experience made me consider another language barrier: my technical videos.
+
+I wanted to make those videos accessible to an international audience through accurate subtitles and alternative audio tracks, without losing the character of the original presentation. VideoDubb therefore has two equally important purposes: it is a showcase for C++Builder and the libraries provided by BuildEngine, and it addresses a real, recurring requirement in my own video production.
 
 ### 2. A real application, not another code generation demonstration
 AI is not limited to writing text or source code. It can become a component of a real engineering system. Python is valuable, but it is not a prerequisite for AI applications. C++ is a foundational language in much of the infrastructure on which AI depends. Our application is native C++23, built with C++Builder and BCC64X on Windows Win64x, using dynamic libraries managed by BuildEngine. Local inference and openly available model weights give us control over data, repeatability, hardware utilization and operating costs; they do not make compute free or remove model licensing obligations.
