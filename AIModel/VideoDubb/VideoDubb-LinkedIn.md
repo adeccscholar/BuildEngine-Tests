@@ -54,6 +54,16 @@ This is precisely the freedom BuildEngine was designed to provide. We can combin
 
 Python is an important language, but it is not a prerequisite for AI applications. C++ is already foundational to much of the underlying infrastructure. We can use local inference and openly available models directly in C++Builder, retaining control over data, quality, hardware and recurring costs.
 
+### Local knowledge and continuous improvement
+
+My technical presentations are not isolated pieces of content. They are connected to years of work as an author, software architect and library developer. My book manuscripts, including *C++ neu denken*, *Die Struktur der Information* and my architecture manifesto, the adecc-core-lib libraries, BuildEngine's structured technical information and specialized projects such as CORBA integration using variadic templates and CMake scripts can form a local knowledge base.
+
+This knowledge can help speech recognition anticipate specialized vocabulary, support contextual correction of German transcripts and improve the consistency of technical translations. It can also help distinguish project-specific terminology from superficially plausible but incorrect alternatives.
+
+The aim is a continuous local improvement process: reviewed corrections, terminology, technical documentation and evaluation examples become reusable knowledge for future productions. Local retrieval and contextual prompting can improve results without changing model weights. Where appropriate, targeted model adaptation or fine-tuning can be evaluated separately, using curated examples and independent validation. Neither retrieval nor correction automatically trains a model.
+
+This creates a connection between my books, libraries, projects and presentations while retaining control over unpublished material, model selection and quality. The architecture should distinguish verified knowledge from model-generated suggestions and preserve the original meaning of each presentation.
+
 Our goal is a repeatable production process for hundreds of videos: recognize speech in acoustically separated windows, reconstruct sentences, correct German without changing its rhythm, translate into natural English, synthesize speech and align it with the original performance. The output should include not only video, but also audio tracks, manuscripts, transcripts, subtitles and quality evidence.
 
 We are also exploring reusable speaker references, independent evaluation and configurable camera compositions. The first OpenCV integration measures motion; reliable person tracking, semantic gesture alignment and continuous emotion transfer are still ahead of us. That distinction matters: an ambitious architecture is not the same as a qualified result.
