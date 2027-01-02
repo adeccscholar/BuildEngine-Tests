@@ -34,3 +34,5 @@ adecc_test_install(VideoDubb RUNTIME_CLOSURE PACKAGE_ROOTS "${LLAMA_PACKAGE}" ${
 ai_install_config(VideoDubb)
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../knowledge/technical-seed.json" "${CMAKE_CURRENT_SOURCE_DIR}/knowledge/initial-terminology.json" DESTINATION knowledge)
+
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/reference-catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/SpeakerRecordingGuide.md" DESTINATION .)
