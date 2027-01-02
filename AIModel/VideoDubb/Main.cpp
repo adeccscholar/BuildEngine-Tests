@@ -548,6 +548,23 @@ struct VoiceBackendOptions {
    std::string strDevice;
 };
 
+/** \brief Retain an existing output under a unique archive name.
+\param aPath Existing output.
+\returns Archive path.
+\throw std::filesystem::filesystem_error On rename failure.
+*/
+std::filesystem::path Archive(std::filesystem::path const& aPath) {
+      auto aArchive=aPath;
+      for(std::size_t u=1;;++u) {
+         aArchive=aPath;
+         aArchive += ".interrupted-"+std::to_string(u);
+         if(!std::filesystem::exists(aArchive)) break;
+         }
+      std::filesystem::rename(aPath,aArchive);
+      std::cerr << "Retained " << aArchive.string() << '\n';
+      return aArchive;
+   }
+
 /** \brief Execute the available dubbing stages in a persistent workspace.
 \details Completed stages are reused. Existing incomplete stages are never overwritten.
 \param aMedia Original media file.
@@ -555,18 +572,6 @@ struct VoiceBackendOptions {
 \param aExecutable Executable path for configuration and knowledge lookup.
 \throw std::exception On invalid workspace or stage failure.
 */
-fs::path Archive(fs::path const& aPath) {
-      auto aArchive=aPath;
-      for(std::size_t u=1;;++u) {
-         aArchive=aPath;
-         aArchive += ".interrupted-"+std::to_string(u);
-         if(!fs::exists(aArchive)) break;
-         }
-      fs::rename(aPath,aArchive);
-      std::cerr << "Retained " << aArchive.string() << '\n';
-      return aArchive;
-   }
-
 void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path const& aRoot,
                  std::filesystem::path const& aExecutable,
                  std::optional<VoiceBackendOptions> const& aVoice=std::nullopt) {
