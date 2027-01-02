@@ -555,6 +555,18 @@ struct VoiceBackendOptions {
 \param aExecutable Executable path for configuration and knowledge lookup.
 \throw std::exception On invalid workspace or stage failure.
 */
+fs::path Archive(fs::path const& aPath) {
+      auto aArchive=aPath;
+      for(std::size_t u=1;;++u) {
+         aArchive=aPath;
+         aArchive += ".interrupted-"+std::to_string(u);
+         if(!fs::exists(aArchive)) break;
+         }
+      fs::rename(aPath,aArchive);
+      std::cerr << "Retained " << aArchive.string() << '\n';
+      return aArchive;
+   }
+
 void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path const& aRoot,
                  std::filesystem::path const& aExecutable,
                  std::optional<VoiceBackendOptions> const& aVoice=std::nullopt) {
@@ -649,17 +661,6 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aReconstruction = aRoot / "06-reconstruction";
    auto const aTranslation = aRoot / "07-translation";
    auto const aSpeech = aRoot / "08-speech-plan";
-   auto Archive = [](fs::path const& aPath) {
-      auto aArchive=aPath;
-      for(std::size_t u=1;;++u) {
-         aArchive=aPath;
-         aArchive += ".interrupted-"+std::to_string(u);
-         if(!fs::exists(aArchive)) break;
-         }
-      fs::rename(aPath,aArchive);
-      std::cerr << "Retained " << aArchive.string() << '\n';
-      return aArchive;
-      };
    fs::path aPreviousTranslation;
    bool bRebuilt=false;
    auto Stage = [&](fs::path const& aPath, auto&& aAction) {
