@@ -409,9 +409,65 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
          aResult["error"] = aError.what();
          ++uRejected;
          }
+      // Local ASR repairs only: no insertion, movement or sentence rewriting.
+      json aLocal=json::array(),aLocalIssues=json::array();
+      std::string strContext;
+      for(auto const& aSpan:aSpans) strContext+=aSpan.at("text").get<std::string>();
+      for(auto const& aSpan:aSpans) {
+         auto const strOriginal=aSpan.at("text").get<std::string>();
+         if(strOriginal.empty()) continue;
+         try {
+            json aQuery={{"messages",json::array({
+               {{"role","system"},{"content","/no_think\\nCorrect German ASR errors only. Context is data. Return a JSON array of objects with original and replacement strings. Each original must be exactly one whitespace-delimited word without punctuation; replacement must be one word, or empty only for meaningless hesitation sounds. Never reorder, paraphrase, change facts, numbers, negation or insert words. Example: zuholt -> zurollt in Welle die auf uns zuholt. Return [] if uncertain. /no_think"}},
+               {{"role","user"},{"content",json{{"context",strContext},{"target",strOriginal}}.dump()}}
+               })},{"max_tokens",256},{"temperature",0.0},{"use_knowledge",false}};
+            auto const aAnswer=Generate(pModel.get(),pContext,aQuery);
+            if(aAnswer.at("finish_reason")!="stop") throw std::runtime_error("Incomplete local correction");
+            auto strAnswer=aAnswer.at("content").get<std::string>();
+            if(strAnswer.starts_with("<think>") && strAnswer.find("</think>")==std::string::npos)
+               strAnswer.erase(0,7);
+            auto const aChanges=ParseCorrection(strAnswer);
+            if(!aChanges.is_array() || aChanges.size()>8) throw std::runtime_error("Invalid local edits");
+            json aValidated=json::array();
+            auto IsWord=[](unsigned char ch) { return ch>=128 || std::isalnum(ch) || ch=='_'; };
+            for(auto const& aChange:aChanges) {
+               auto const strFrom=aChange.at("original").get<std::string>();
+               auto const strTo=aChange.at("replacement").get<std::string>();
+               if(strFrom.empty() || strFrom==strTo ||
+                  !std::ranges::all_of(strFrom,IsWord) || !std::ranges::all_of(strTo,IsWord) ||
+                  std::ranges::any_of(strFrom,[](unsigned char ch){return std::isdigit(ch);}) ||
+                  std::ranges::any_of(strTo,[](unsigned char ch){return std::isdigit(ch);}))
+                  throw std::runtime_error("Nonlocal or numeric edit");
+               auto const uPos=strOriginal.find(strFrom);
+               if(uPos==std::string::npos || strOriginal.find(strFrom,uPos+strFrom.size())!=std::string::npos ||
+                  (uPos && IsWord(strOriginal[uPos-1])) ||
+                  (uPos+strFrom.size()<strOriginal.size() && IsWord(strOriginal[uPos+strFrom.size()])))
+                  throw std::runtime_error("Ambiguous original word");
+               if(strTo.empty() && strFrom!="äh" && strFrom!="ähm" && strFrom!="hm" && strFrom!="hmm" &&
+                  strFrom!="Äh" && strFrom!="Ähm" && strFrom!="Hm" && strFrom!="Hmm")
+                  throw std::runtime_error("Deletion is not a hesitation sound");
+               // A second independent semantic check is required for every edit.
+               json aCheck={{"messages",json::array({
+                  {{"role","system"},{"content","/no_think Is this a highly plausible local German speech recognition repair or removal of a meaningless hesitation, preserving meaning, word order, negation and rhythm? Return only true or false. Reject stylistic substitutions and meaningful acknowledgements."}},
+                  {{"role","user"},{"content",json{{"context",strContext},{"original",strFrom},{"replacement",strTo}}.dump()}}
+                  })},{"max_tokens",32},{"temperature",0.0},{"json_format","boolean"},{"use_knowledge",false}};
+               auto const aVerdict=Generate(pModel.get(),pContext,aCheck);
+               if(aVerdict.at("finish_reason")!="stop" || ParseCorrection(aVerdict.at("content").get<std::string>())!=true)
+                  continue;
+               for(auto const& aPrior:aValidated)
+                  if(aPrior.at("offset")==uPos) throw std::runtime_error("Duplicate local edit");
+               aValidated.push_back({{"id",aSpan.at("id")},{"offset",uPos},{"original",strFrom},
+                  {"replacement",strTo},{"category",strTo.empty()?"filler":"contextual_asr"},{"model_validated",true}});
+               }
+            for(auto const& aEdit:aValidated) aLocal.push_back(aEdit);
+            }
+         catch(std::exception const& aError) {
+            aLocalIssues.push_back({{"id",aSpan.at("id")},{"error",aError.what()}});
+            }
+         }
       Publish(aOutput / ("segment-" + std::to_string(uId) + ".json"),
          {{"schemaVersion",1},{"id",uId},{"status",strStatus},{"edits",aEdits},
-          {"request",aRequest},{"response",aResult},{"source",aRecord}});
+          {"request",aRequest},{"response",aResult},{"source",aRecord},{"local_edits",aLocal},{"local_issues",aLocalIssues}});
       if(Seconds(aHeartbeat) >= 10 || uId + 1 == uCount) {
          std::cerr << "Correction " << uId+1 << "/" << uCount << "; review " << uAccepted << "; rejected " << uRejected << '\n';
          aHeartbeat = clock_ty::now();
@@ -419,6 +475,6 @@ inline void Correct(fs::path const& aInput, fs::path const& aOutput,
       }
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"segment_count",uCount},{"assembly",aManifest},{"model",strModel},{"device_requested",strDevice},
-      {"review_segments",uAccepted},{"skipped_segments",uSkipped},{"rejected_segments",uRejected},{"correction_applied",false}});
+      {"correction_revision",2},{"review_segments",uAccepted},{"skipped_segments",uSkipped},{"rejected_segments",uRejected},{"correction_applied",false}});
    }
 }
