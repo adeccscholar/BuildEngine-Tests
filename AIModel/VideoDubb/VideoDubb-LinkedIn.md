@@ -26,6 +26,20 @@ Communication also involves the whole person. Body language, gestures, movement,
 
 This is why our video production environment uses different camera compositions rather than reducing the speaker to a talking head. It is also why translating our videos requires more than replacing an audio track. The translated explanation must remain connected to the visible actions, the live coding and the development of ideas. This creates a genuine engineering requirement for audiovisual analysis and synchronization, including the use of OpenCV.
 
+### The value of the journey, including our mistakes
+
+I consider mistakes an essential part of learning. Nobody should regard themselves as infallible or present themselves as such. In my live coding sessions, I want people to see not only successful solutions, but also the mistakes, doubts and corrections that lead to them.
+
+This is one of my concerns about AI-generated solutions. A convincing answer can create the impression of understanding, even when the person receiving it cannot explain, evaluate or take responsibility for it. Even a correct answer can deprive us of a valuable learning experience if it replaces the process of discovery.
+
+Consider reading a novel. A summary may tell us what happens, but it cannot replace the experience of reading it: the emotional journey, the development of tension, the uncertainty and the images created by our own imagination. Knowing the outcome is not the same as experiencing the story.
+
+Something similar applies to software development. Receiving a finished solution is not the same as understanding a problem, exploring alternatives and discovering why a particular solution works.
+
+If we allow AI to replace these intellectual and creative processes, we risk losing far more than jobs. We risk weakening our capacity for independent judgement, imagination and discovery.
+
+This concern also connects VideoDubb to the ideas behind my book, *Die Antwort klingt richtig* (literally, *The Answer Sounds Right*). My aim is not to reject AI, but to use it in ways that extend human capabilities without surrendering the processes through which we learn, understand and create.
+
 I host two live technical sessions every week on Twitch, combining live coding, lectures and discussions on modern C++, C and C++ university course topics, databases and general IT challenges. So far, Twitch accounts for 538 videos, more than 70,000 live viewers and more than 100,000 views including VOD, despite a retention period of just 15 days and our supposedly rather boring technical subjects. Across two YouTube channels, 262 videos have generated 45,000 views, most without advertising. These figures describe platform audiences and views, not necessarily distinct individuals or distinct recordings.
 
 Until now, this work has largely been limited to a German-speaking audience. The scale of the existing material and the continuing production of new videos explain why I want a powerful, reusable production system rather than a collection of individual translations. My ambition is to make this knowledge accessible internationally.
