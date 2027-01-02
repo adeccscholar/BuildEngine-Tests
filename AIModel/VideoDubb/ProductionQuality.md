@@ -47,10 +47,10 @@ German review revision 3 accepts bounded contiguous phrase repairs with token ev
 Record a continuous 3–5 minute fixed-camera video, 1080p or higher, preferably 50 fps (30 acceptable), with face, hands and board visible. Use the embedded 48 kHz audio; clap visibly at beginning and end for synchronization checks. Explain a state machine, point to individual states, write a transition, pause to think, change position, emphasize a contrast and finish with a summary. Keep the original MP4 unchanged. Audio is extracted internally from each reference video. The video is a held-out audiovisual alignment test.
 
 ## Catalog-driven reference analysis
-SpeakerRecordingGuide.md is the human-readable preparation guide; reference-catalog.json defines the shared examples and exact MP4 filenames. Copy the catalog to the AISpeakers root. Place recordings in <speaker-id>/references. Run:
+SpeakerRecordingGuide.md is the human-readable preparation guide; reference-catalog.json defines the shared examples and exact MP4 filenames. The CMake install deploys the catalog and recording guide beside VideoDubb.exe. The default command resolves the installed catalog; an explicit catalog path remains supported. Place recordings in <speaker-id>/references. Run:
 
 ```bat
-VideoDubb.exe analyze-reference-profile "D:\local\AISpeakers\reference-catalog.json" "D:\local\AISpeakers\speaker-001"
+VideoDubb.exe analyze-reference-profile "D:\local\AISpeakers\speaker-001"
 ```
 
 The native command inspects each MP4, extracts PCM, measures prosody and generates visual change candidates. Results are stored under analysis/<recording-stem>/<media-sha256>/ and reference-report.json. Missing and failed recordings are reported; incomplete sets return an error after processing available files. The expected transcript is recorded but not verified by ASR yet. No multi-reference neural enrollment, speaker identity verification, semantic gesture analysis or emotion transfer is claimed. English and free whiteboard references are evaluation material. Actual speaker consent and recording transcript deviations must be documented separately.
