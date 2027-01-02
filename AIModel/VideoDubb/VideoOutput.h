@@ -118,7 +118,7 @@ inline std::vector<float> Fit(fs::path const& aPath, int64_t iBudget, double flP
       };
    double flRemaining = flTempo;
    while(flRemaining > 2.0) { Add("atempo","2.0"); flRemaining /= 2.0; }
-   if(flRemaining > 1.0) {
+   if(std::abs(flRemaining-1.0)>0.000001) {
       std::ostringstream aText;
       aText.imbue(std::locale::classic());
       aText << std::setprecision(12) << flRemaining;
@@ -168,6 +168,44 @@ inline std::vector<float> Fit(fs::path const& aPath, int64_t iBudget, double flP
    return vecSamples;
    }
 
+/** \brief Reduce long low-energy pauses without removing active samples.
+\details Uses 20 ms RMS windows. Retains pause edges and at least 600 ms
+of internal silence; does not classify linguistic or speaker boundaries.
+\param vecAudio Mono 48 kHz samples.
+\returns Number of removed samples.
+*/
+inline std::size_t CompactPauses(std::vector<float>& vecAudio) {
+   constexpr std::size_t uWindow=960, uMinimum=48000, uKeep=28800;
+   std::vector<float> vecResult;
+   vecResult.reserve(vecAudio.size());
+   std::size_t uCursor=0,uQuiet=0;
+   bool bQuiet=false;
+   auto Flush=[&](std::size_t uEnd) {
+      if(!bQuiet) return;
+      if(uEnd-uQuiet>=uMinimum) {
+         auto const uLeft=uQuiet+uKeep/2;
+         auto const uRight=uEnd-uKeep/2;
+         vecResult.insert(vecResult.end(),vecAudio.begin()+uCursor,vecAudio.begin()+uLeft);
+         uCursor=uRight;
+         }
+      bQuiet=false;
+      };
+   for(std::size_t u=0;u<vecAudio.size();u+=uWindow) {
+      auto const uEnd=std::min(u+uWindow,vecAudio.size());
+      double flEnergy=0;
+      for(auto v=u;v<uEnd;++v) flEnergy+=double(vecAudio[v])*vecAudio[v];
+      if(flEnergy/double(uEnd-u)<0.000001) {
+         if(!bQuiet) { uQuiet=u; bQuiet=true; }
+         }
+      else Flush(u);
+      }
+   Flush(vecAudio.size());
+   vecResult.insert(vecResult.end(),vecAudio.begin()+uCursor,vecAudio.end());
+   auto const uRemoved=vecAudio.size()-vecResult.size();
+   vecAudio.swap(vecResult);
+   return uRemoved;
+   }
+
 /** \brief Produce a continuous AAC track with absolute source sample positions.
 \details Missing translations become explicit silent slots. No source audio is altered.
 \param aInput Synthesis directory.
@@ -182,6 +220,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       int64_t iStart, iEnd, iDuration = 0, iPlaced = 0, iBudget = 0;
       fs::path aWave;
       double flActiveRms=0, flPeak=0, flGain=1, flTempo=1;
+      std::size_t uPauseRemoved=0;
       };
    std::vector<Slot> vecSlots;
    int64_t iTotalTimeline = 0;
@@ -240,7 +279,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
             }
       auto const iAvailable=iLimit-aSlot.iPlaced-iMargin;
       if(iAvailable>0) {
-         double const flCandidate=std::clamp(double(aSlot.iDuration)/iAvailable,1.0,1.20);
+         double const flCandidate=std::clamp(double(aSlot.iDuration)/iAvailable,0.90,1.20);
          auto const iBudget=static_cast<int64_t>(std::ceil(aSlot.iDuration/flCandidate))+iMargin;
          if(iBudget<=iLimit-aSlot.iPlaced) {
             aSlot.flTempo=flCandidate;
@@ -262,6 +301,9 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       auto& aSlot = vecSlots[u];
       if(!aSlot.iDuration) continue;
       auto vec = Fit(aSlot.aWave,aSlot.iBudget,aSlot.flTempo);
+      // Compact only when needed to fit the nominal slot; otherwise retain pauses.
+      if(static_cast<int64_t>(vec.size())>aSlot.iEnd-aSlot.iStart)
+         aSlot.uPauseRemoved=CompactPauses(vec);
       if(static_cast<int64_t>(vec.size()) > aSlot.iBudget)
          throw std::runtime_error("Filtered speech exceeds planned budget; segment "+std::to_string(u));
       double flEnergy=0;
@@ -368,7 +410,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       Publish(aOutput/("segment-"+std::to_string(uId)+".json"),
          {{"id",uId},{"start_sample",aSlot.iStart},{"end_sample",aSlot.iEnd},
           {"placed_start_sample",aSlot.iDuration?json(aSlot.iPlaced):json(nullptr)},
-          {"speech_samples",iActual},{"tempo",aSlot.flTempo},{"silent",!aSlot.iDuration},{"active_rms",aSlot.flActiveRms},{"peak",aSlot.flPeak},{"gain",aSlot.flGain}});
+          {"speech_samples",iActual},{"tempo",aSlot.flTempo},{"silent",!aSlot.iDuration},{"active_rms",aSlot.flActiveRms},{"peak",aSlot.flPeak},{"gain",aSlot.flGain},{"pause_removed_samples",aSlot.uPauseRemoved}});
       }
    while(iPosition < iTotalTimeline) Write(0);
    auto const iTotal = iPosition;
@@ -381,7 +423,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    aOutputFile.Finish();
    fs::rename(aTemp,aOutput/"english.m4a");
    Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",uCount},
-      {"level_revision",2},{"reference_active_rms",flReference},{"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo_mode","local"},{"max_drift_seconds",8},{"file","english.m4a"}});
+      {"level_revision",3},{"reference_active_rms",flReference},{"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo_mode","local"},{"max_drift_seconds",8},{"file","english.m4a"}});
    }
 
 /** \brief Remux original streams and append the synchronized English AAC track.
@@ -557,7 +599,8 @@ inline void DiagnoseAcoustic(fs::path const& aSpeech, fs::path const& aSync, fs:
       if(iStart<iCursor || iLength<=0) throw std::runtime_error("Invalid acoustic timeline");
       Add("placement_gap",u,iCursor,iStart);
       auto const flTempo=aSlot.at("tempo").get<double>();
-      auto const vecAudio=Fit(aSpeech/(strName+".wav"),iLength+48000,flTempo);
+      auto vecAudio=Fit(aSpeech/(strName+".wav"),iLength+aSlot.value("pause_removed_samples",int64_t{0})+48000,flTempo);
+      if(aSlot.value("pause_removed_samples",int64_t{0})>0) CompactPauses(vecAudio);
       constexpr std::size_t uWindow=4800;
       std::size_t uQuietStart=0;
       bool bQuiet=false;
