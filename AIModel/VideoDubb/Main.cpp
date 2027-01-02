@@ -905,6 +905,12 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       llama_log_set(videodubb::NativeLog, nullptr);
       av_log_set_level(AV_LOG_WARNING);
 
+      if(iArgc==3 && std::wstring_view(aArgv[1])==L"analyze-reference-profile") {
+         auto const aCatalog=std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path() / "reference-catalog.json";
+         AnalyzeReferenceProfile(aCatalog,aArgv[2]);
+         return 0;
+         }
+
       if(iArgc==4 && std::wstring_view(aArgv[1])==L"analyze-reference-profile") {
          AnalyzeReferenceProfile(aArgv[2],aArgv[3]);
          return 0;
