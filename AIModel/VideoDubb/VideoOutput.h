@@ -483,4 +483,57 @@ inline void Diagnose(fs::path const& aTranslation, fs::path const& aSpeech, fs::
       }
    Publish(aReport,{{"schemaVersion",1},{"segments",aRows}});
    }
+/** \brief Inspect measured speech gaps in an existing synchronized timeline.
+\details Reports placement gaps and low-energy intervals inside synthesized clips.
+\param aSpeech Completed synthesis directory.
+\param aSync Completed synchronization directory.
+\param aReport New diagnostic report.
+\throw std::exception On invalid media or timeline.
+\note Thresholds are provisional; silence alone does not establish missing content.
+*/
+inline void DiagnoseAcoustic(fs::path const& aSpeech, fs::path const& aSync, fs::path const& aReport) {
+   auto const aManifest=ReadRecord(aSync/"manifest.json");
+   if(aManifest.at("complete")!=true || aManifest.at("sample_rate")!=48000)
+      throw std::runtime_error("Invalid synchronization manifest");
+   auto const uCount=aManifest.at("segment_count").get<std::size_t>();
+   json aIssues=json::array();
+   int64_t iCursor=0;
+   auto Add=[&](std::string const& strKind,std::size_t uId,int64_t iStart,int64_t iEnd) {
+      if(iEnd-iStart<96000) return;
+      aIssues.push_back({{"kind",strKind},{"id",uId},{"start_seconds",iStart/48000.0},
+         {"end_seconds",iEnd/48000.0},{"duration_seconds",(iEnd-iStart)/48000.0},
+         {"severity",iEnd-iStart>=192000?"critical":"warning"}});
+      };
+   for(std::size_t u=0;u<uCount;++u) {
+      auto const strName="segment-"+std::to_string(u);
+      auto const aSlot=ReadRecord(aSync/(strName+".json"));
+      if(aSlot.at("silent")==true) continue;
+      auto const iStart=aSlot.at("placed_start_sample").get<int64_t>();
+      auto const iLength=aSlot.at("speech_samples").get<int64_t>();
+      if(iStart<iCursor || iLength<=0) throw std::runtime_error("Invalid acoustic timeline");
+      Add("placement_gap",u,iCursor,iStart);
+      auto const flTempo=aSlot.at("tempo").get<double>();
+      auto const vecAudio=Fit(aSpeech/(strName+".wav"),iLength+48000,flTempo);
+      constexpr std::size_t uWindow=4800;
+      std::size_t uQuietStart=0;
+      bool bQuiet=false;
+      for(std::size_t v=0;v<vecAudio.size();v+=uWindow) {
+         auto const uEnd=std::min(v+uWindow,vecAudio.size());
+         double flEnergy=0;
+         for(auto w=v;w<uEnd;++w) flEnergy+=double(vecAudio[w])*vecAudio[w];
+         bool const bSilent=flEnergy/double(uEnd-v)<0.00001;
+         if(bSilent && !bQuiet) { uQuietStart=v; bQuiet=true; }
+         if(!bSilent && bQuiet) {
+            Add("clip_low_energy",u,iStart+uQuietStart,iStart+v);
+            bQuiet=false;
+            }
+         }
+      if(bQuiet) Add("clip_low_energy",u,iStart+uQuietStart,iStart+vecAudio.size());
+      iCursor=iStart+iLength;
+      }
+   Add("trailing_gap",uCount,iCursor,aManifest.at("sample_count").get<int64_t>());
+   Publish(aReport,{{"schemaVersion",1},{"sample_rate",48000},{"warning_seconds",2},
+      {"critical_seconds",4},{"issues",aIssues}});
+   }
+
 }
