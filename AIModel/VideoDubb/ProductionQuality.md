@@ -39,3 +39,9 @@ Ich freue mich, dass ihr heute wieder dabei seid. Nicht alles, was wir ausprobie
 
 ### EN-01 Cross-language evaluation
 Today I would like to show you how a small change in our architecture can make a significant difference. First, consider the two components on the left. They share the same interface, but they have different responsibilities. Why does that matter? Because we need to understand the behavior of the entire system, not just the individual functions. This is where software engineering becomes particularly interesting.
+
+## Incremental implementation
+German review revision 3 accepts bounded contiguous phrase repairs with token evidence and contextual filler removal, retaining source order. It is not yet a full sentence-level validator. Source prosody (20 ms hop, 40 ms frame, F0, RMS, periodicity) is now computed before German recognition and reused independently. Visual analysis decodes the canonical trimmed video using FFmpeg and stores 10 Hz luminance-change and scene-change candidates, keyed by source hash. It does not identify gestures, faces, mouth motion or semantic anchors. Actual emotion transfer and visual alignment in synthesis remain open; the measurements are prerequisites, not proof of transfer.
+
+## Whiteboard audiovisual reference
+Record a continuous 3–5 minute fixed-camera video, 1080p or higher, preferably 50 fps (30 acceptable), with face, hands and board visible. Record simultaneous lossless 48 kHz mono audio; clap visibly at beginning and end for synchronization checks. Explain a state machine, point to individual states, write a transition, pause to think, change position, emphasize a contrast and finish with a summary. Keep the original video and WAV unchanged. Separate audio references remain the primary speaker enrollment material. The video is a held-out audiovisual alignment test.
