@@ -16,7 +16,7 @@ inline void AnalyzeShots(fs::path const& aVisual, fs::path const& aProfile,
                          fs::path const& aOutput) {
    auto const aSource=ReadRecord(aVisual);
    auto const aConfig=ReadRecord(aProfile);
-   if(aSource.at("schemaVersion")!=4 || aSource.at("complete")!=true ||
+   if(aSource.at("schemaVersion")!=5 || aSource.at("complete")!=true ||
       aConfig.at("schemaVersion")!=1 || aConfig.at("unknown_shot_policy")!="retain_unknown")
       throw std::runtime_error("Incompatible shot analysis input");
    auto const& aGeometry=aConfig.at("geometry");

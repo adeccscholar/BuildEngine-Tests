@@ -43,3 +43,5 @@ install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../knowledge/technical-seed.json" "${
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/reference-catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/SpeakerRecordingGuide.md" "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${CMAKE_CURRENT_SOURCE_DIR}/ProductionQuality.md" DESTINATION .)
 
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/production-profile.json" DESTINATION .)
+
+install(CODE "if(NOT EXISTS \"\${CMAKE_INSTALL_PREFIX}/terminology-rules.json\")\n file(INSTALL DESTINATION \"\${CMAKE_INSTALL_PREFIX}\" TYPE FILE FILES \"${CMAKE_CURRENT_SOURCE_DIR}/terminology-rules.json\")\nendif()")

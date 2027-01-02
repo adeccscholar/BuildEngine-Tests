@@ -1,0 +1,472 @@
+{
+   "schemaVersion": 1,
+   "technical_context": [
+      "cache",
+      "buildengine",
+      "build",
+      "download",
+      "paket",
+      "pakete",
+      "speicher",
+      "dateien",
+      "compiler",
+      "package",
+      "memory",
+      "bibliotheken",
+      "libraries",
+      "cmake",
+      "repository"
+   ],
+   "rules": [
+      {
+         "from": "Gettet",
+         "to": "GetIt",
+         "technical_only": false
+      },
+      {
+         "from": "C-Lenken",
+         "to": "Clang",
+         "technical_only": false
+      },
+      {
+         "from": "C-Leng",
+         "to": "Clang",
+         "technical_only": false
+      },
+      {
+         "from": "C-Lang",
+         "to": "Clang",
+         "technical_only": false
+      },
+      {
+         "from": "CIMEG",
+         "to": "CMake",
+         "technical_only": false
+      },
+      {
+         "from": "Zimek",
+         "to": "CMake",
+         "technical_only": false
+      },
+      {
+         "from": "GNUMEG",
+         "to": "GNU Make",
+         "technical_only": false
+      },
+      {
+         "from": "GNU-Meg",
+         "to": "GNU Make",
+         "technical_only": false
+      },
+      {
+         "from": "Borland-Meg",
+         "to": "Borland Make",
+         "technical_only": false
+      },
+      {
+         "from": "Ming-Way",
+         "to": "MinGW",
+         "technical_only": false
+      },
+      {
+         "from": "Mink-Way",
+         "to": "MinGW",
+         "technical_only": false
+      },
+      {
+         "from": "Mink-W-artige",
+         "to": "MinGW-artige",
+         "technical_only": false
+      },
+      {
+         "from": "C++ Bilder",
+         "to": "C++Builder",
+         "technical_only": false
+      },
+      {
+         "from": "C++-Böder",
+         "to": "C++Builder",
+         "technical_only": false
+      },
+      {
+         "from": "C++-Bild",
+         "to": "C++Builder",
+         "technical_only": false
+      },
+      {
+         "from": "Usahn-Stück",
+         "to": "Husarenstück",
+         "technical_only": false
+      },
+      {
+         "from": "MIT-Leistungs",
+         "to": "MIT licensing",
+         "technical_only": false
+      },
+      {
+         "from": "Bildarchitekturen",
+         "to": "Build-Architekturen",
+         "technical_only": false
+      },
+      {
+         "from": "WinRest",
+         "to": "Winres",
+         "technical_only": false
+      },
+      {
+         "from": "SR-Key",
+         "to": "SHA-Key",
+         "technical_only": false
+      },
+      {
+         "from": "Mengling",
+         "to": "Mangling",
+         "technical_only": false
+      },
+      {
+         "from": "Mengenling",
+         "to": "Mangling",
+         "technical_only": false
+      },
+      {
+         "from": "Graphis",
+         "to": "Graphviz",
+         "technical_only": false
+      },
+      {
+         "from": "Exeggutable",
+         "to": "Executable",
+         "technical_only": false
+      },
+      {
+         "from": "Bild-Tools-Datei",
+         "to": "Build-Tools-Datei",
+         "technical_only": false
+      },
+      {
+         "from": "Bildengine",
+         "to": "BuildEngine",
+         "technical_only": false
+      },
+      {
+         "from": "Bild-Engine",
+         "to": "BuildEngine",
+         "technical_only": false
+      },
+      {
+         "from": "Adobe Antiqueren-Gematrie",
+         "to": "Adobe Anti-Grain Geometry",
+         "technical_only": false
+      },
+      {
+         "from": "BZIP 2",
+         "to": "bzip2",
+         "technical_only": false
+      },
+      {
+         "from": "Relip",
+         "to": "raylib",
+         "technical_only": false
+      },
+      {
+         "from": "Kronos Vulkan Loder",
+         "to": "Khronos Vulkan Loader",
+         "technical_only": false
+      },
+      {
+         "from": "Lektoniker",
+         "to": "Leptonica",
+         "technical_only": false
+      },
+      {
+         "from": "VCBKG",
+         "to": "vcpkg",
+         "technical_only": false
+      },
+      {
+         "from": "Alistair Merides",
+         "to": "Alisdair Meredith",
+         "technical_only": false
+      },
+      {
+         "from": "Bild-Skript",
+         "to": "Build-Skript",
+         "technical_only": false
+      },
+      {
+         "from": "Zoom-Fernsehktum",
+         "to": "zum Fernsehturm",
+         "technical_only": false
+      },
+      {
+         "from": "die Parallelbibliotheken übersetzen",
+         "to": "die parallel Bibliotheken übersetzen",
+         "technical_only": false
+      },
+      {
+         "from": "ausgewachsener Ziel",
+         "to": "ausgewachsener Clang",
+         "technical_only": false
+      },
+      {
+         "from": "Zielen-Bibliothek",
+         "to": "Clang-Bibliothek",
+         "technical_only": false
+      },
+      {
+         "from": "von reinen Zielen",
+         "to": "von reinen Clang",
+         "technical_only": false
+      },
+      {
+         "from": "Ziellängen",
+         "to": "Clang",
+         "technical_only": false
+      },
+      {
+         "from": "Mark K",
+         "to": "CRA",
+         "technical_only": false
+      },
+      {
+         "from": "Zielleng",
+         "to": "Clang",
+         "technical_only": false
+      },
+      {
+         "from": "C-link",
+         "to": "Clang",
+         "technical_only": false
+      },
+      {
+         "from": "ADEC",
+         "to": "adecc",
+         "technical_only": false
+      },
+      {
+         "from": "Puki-XML",
+         "to": "pugixml",
+         "technical_only": false
+      },
+      {
+         "from": "C-Make",
+         "to": "CMake",
+         "technical_only": false
+      },
+      {
+         "from": "Brodly",
+         "to": "Brotli",
+         "technical_only": false
+      },
+      {
+         "from": "Z-Lib",
+         "to": "zlib",
+         "technical_only": false
+      },
+      {
+         "from": "Lib-Archiv",
+         "to": "libarchive",
+         "technical_only": false
+      },
+      {
+         "from": "Get-It",
+         "to": "GetIt",
+         "technical_only": false
+      },
+      {
+         "from": "M-Pagadero",
+         "to": "Embarcadero",
+         "technical_only": false
+      },
+      {
+         "from": "C++ Builder",
+         "to": "C++Builder",
+         "technical_only": false
+      },
+      {
+         "from": "C++-Bilder",
+         "to": "C++Builder",
+         "technical_only": false
+      },
+      {
+         "from": "CIMIC",
+         "to": "CMake",
+         "technical_only": false
+      },
+      {
+         "from": "Empagadero",
+         "to": "Embarcadero",
+         "technical_only": false
+      },
+      {
+         "from": "Adek-Schular",
+         "to": "adecc Scholar",
+         "technical_only": false
+      },
+      {
+         "from": "Deck-Körnel",
+         "to": "DeckKernel",
+         "technical_only": false
+      },
+      {
+         "from": "Adecc Scholar",
+         "to": "adecc Scholar",
+         "technical_only": false
+      },
+      {
+         "from": "ADECC Scholar",
+         "to": "adecc Scholar",
+         "technical_only": false
+      },
+      {
+         "from": "adecc scholar",
+         "to": "adecc Scholar",
+         "technical_only": false
+      },
+      {
+         "from": "AdeccScholar",
+         "to": "adeccScholar",
+         "technical_only": false
+      },
+      {
+         "from": "ADECCScholar",
+         "to": "adeccScholar",
+         "technical_only": false
+      },
+      {
+         "from": "Deck Kernel",
+         "to": "DeckKernel",
+         "technical_only": false
+      },
+      {
+         "from": "Deck kernel",
+         "to": "DeckKernel",
+         "technical_only": false
+      },
+      {
+         "from": "deck kernel",
+         "to": "DeckKernel",
+         "technical_only": false
+      },
+      {
+         "from": "Deck-Kernel",
+         "to": "DeckKernel",
+         "technical_only": false
+      },
+      {
+         "from": "Deckkernel",
+         "to": "DeckKernel",
+         "technical_only": false
+      },
+      {
+         "from": "Adecc",
+         "to": "adecc",
+         "technical_only": false
+      },
+      {
+         "from": "ADECC",
+         "to": "adecc",
+         "technical_only": false
+      },
+      {
+         "from": "1TBB",
+         "to": "oneTBB",
+         "technical_only": false
+      },
+      {
+         "from": "OneTBB",
+         "to": "oneTBB",
+         "technical_only": false
+      },
+      {
+         "from": "One TBB",
+         "to": "oneTBB",
+         "technical_only": false
+      },
+      {
+         "from": "S-BOM",
+         "to": "SBOM",
+         "technical_only": false
+      },
+      {
+         "from": "S-Bomb",
+         "to": "SBOM",
+         "technical_only": false
+      },
+      {
+         "from": "Meg",
+         "to": "Make",
+         "technical_only": true
+      },
+      {
+         "from": "Nougat",
+         "to": "NuGet",
+         "technical_only": true
+      },
+      {
+         "from": "TAU",
+         "to": "TAO",
+         "technical_only": true
+      },
+      {
+         "from": "Cash",
+         "to": "Cache",
+         "technical_only": true
+      },
+      {
+         "from": "cash",
+         "to": "cache",
+         "technical_only": true
+      },
+      {
+         "from": "CIMEG",
+         "to": "CMake",
+         "technical_only": true
+      },
+      {
+         "from": "CMEG",
+         "to": "CMake",
+         "technical_only": true
+      },
+      {
+         "from": "Puki XML",
+         "to": "pugixml",
+         "technical_only": true
+      },
+      {
+         "from": "GNU-Meg",
+         "to": "GNU Make",
+         "technical_only": true
+      },
+      {
+         "from": "Bildengine",
+         "to": "BuildEngine",
+         "technical_only": true
+      },
+      {
+         "from": "Build engine",
+         "to": "BuildEngine",
+         "technical_only": true
+      },
+      {
+         "from": "Build Engine",
+         "to": "BuildEngine",
+         "technical_only": true
+      },
+      {
+         "from": "build engine",
+         "to": "BuildEngine",
+         "technical_only": true
+      },
+      {
+         "from": "M-Pagadero",
+         "to": "Embarcadero",
+         "technical_only": true
+      },
+      {
+         "from": "Include-Fade",
+         "to": "Include-Pfade",
+         "technical_only": true
+      }
+   ]
+}

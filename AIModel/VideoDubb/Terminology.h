@@ -6,6 +6,10 @@
 #include <cctype>
 #include <initializer_list>
 #include <utility>
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+#include <nlohmann/json.hpp>
 
 namespace videodubb {
 /// \brief Preferred spelling hints for German technical speech recognition.
@@ -16,6 +20,25 @@ inline constexpr char szGermanTechnicalPrompt[] =
    "raylib, Leptonica, Adobe Anti-Grain Geometry, Khronos Vulkan Loader, "
    "Alisdair Meredith, JT, Mangling, Executable, MIT licensing.";
 
+inline nlohmann::json aTerminologyRules;
+
+inline void LoadTerminologyRules(std::filesystem::path const& aPath) {
+   std::ifstream aInput(aPath);
+   if(!aInput) throw std::runtime_error("Cannot open terminology rules");
+   auto aRules=nlohmann::json::parse(aInput);
+   if(aRules.at("schemaVersion")!=1 || !aRules.at("rules").is_array() ||
+      !aRules.at("technical_context").is_array())
+      throw std::runtime_error("Invalid terminology rules schema");
+   for(auto const& aWord:aRules.at("technical_context"))
+      if(!aWord.is_string()) throw std::runtime_error("Invalid terminology context");
+   for(auto const& aRule:aRules.at("rules")) {
+      if(aRule.at("from").get<std::string>().empty() ||
+         !aRule.at("to").is_string() || !aRule.at("technical_only").is_boolean())
+         throw std::runtime_error("Invalid terminology replacement");
+      }
+   aTerminologyRules=std::move(aRules);
+   }
+
 inline std::string NormalizeTerminology(std::string strText) {
          std::istringstream aWords(strText);
          std::vector<std::string> vecWords;
@@ -25,10 +48,8 @@ inline std::string NormalizeTerminology(std::string strText) {
             }
          bool bTechnical=false;
          for(auto const& strWord:vecWords)
-            if(strWord=="cache" || strWord=="buildengine" || strWord=="build" || strWord=="download" ||
-               strWord=="paket" || strWord=="pakete" || strWord=="speicher" || strWord=="dateien" ||
-               strWord=="compiler" || strWord=="package" || strWord=="memory" || strWord=="bibliotheken" ||
-               strWord=="libraries" || strWord=="cmake" || strWord=="repository") bTechnical=true;
+            for(auto const& aWord:aTerminologyRules.at("technical_context"))
+               if(aWord.get<std::string>()==strWord) bTechnical=true;
          auto IsWord=[](unsigned char ch) { return ch>=128 || std::isalnum(ch) || ch=='_'; };
          auto Replace=[&](std::string_view svFrom,std::string_view svTo) {
             for(std::size_t u=0;(u=strText.find(svFrom,u))!=std::string::npos;) {
@@ -38,65 +59,9 @@ inline std::string NormalizeTerminology(std::string strText) {
                strText.replace(u,svFrom.size(),svTo); u+=svTo.size();
                }
             };
-         for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
-            {"Gettet","GetIt"},
-            {"C-Lenken","Clang"},
-            {"C-Leng","Clang"},
-            {"C-Lang","Clang"},
-            {"CIMEG","CMake"},
-            {"Zimek","CMake"},
-            {"GNUMEG","GNU Make"},
-            {"GNU-Meg","GNU Make"},
-            {"Borland-Meg","Borland Make"},
-            {"Ming-Way","MinGW"},
-            {"Mink-Way","MinGW"},
-            {"Mink-W-artige","MinGW-artige"},
-            {"C++ Bilder","C++Builder"},
-            {"C++-Böder","C++Builder"},
-            {"C++-Bild","C++Builder"},
-            {"Usahn-Stück","Husarenstück"},
-            {"MIT-Leistungs","MIT licensing"},
-            {"Bildarchitekturen","Build-Architekturen"},
-            {"WinRest","Winres"},
-            {"SR-Key","SHA-Key"},
-            {"Mengling","Mangling"},
-            {"Mengenling","Mangling"},
-            {"Graphis","Graphviz"},
-            {"Exeggutable","Executable"},
-            {"Bild-Tools-Datei","Build-Tools-Datei"},
-            {"Bildengine","BuildEngine"},
-            {"Bild-Engine","BuildEngine"},
-            {"Adobe Antiqueren-Gematrie","Adobe Anti-Grain Geometry"},
-            {"BZIP 2","bzip2"},
-            {"Relip","raylib"},
-            {"Kronos Vulkan Loder","Khronos Vulkan Loader"},
-            {"Lektoniker","Leptonica"},
-            {"VCBKG","vcpkg"},
-            {"Alistair Merides","Alisdair Meredith"},
-            {"Bild-Skript","Build-Skript"},
-            {"Zoom-Fernsehktum","zum Fernsehturm"},
-            {"die Parallelbibliotheken übersetzen","die parallel Bibliotheken übersetzen"},
-            {"ausgewachsener Ziel","ausgewachsener Clang"},
-            {"Zielen-Bibliothek","Clang-Bibliothek"},
-            {"von reinen Zielen","von reinen Clang"},
-            {"Ziellängen","Clang"},
-            {"Mark K","CRA"},
-            {"Zielleng","Clang"},{"C-link","Clang"},{"ADEC","adecc"},{"Puki-XML","pugixml"},{"C-Make","CMake"},{"Brodly","Brotli"},{"Z-Lib","zlib"},{"Lib-Archiv","libarchive"},{"Get-It","GetIt"},{"M-Pagadero","Embarcadero"},{"C++ Builder","C++Builder"},{"C++-Bilder","C++Builder"},{"CIMIC","CMake"},
-            {"Empagadero","Embarcadero"},{"Adek-Schular","adecc Scholar"},{"Deck-Körnel","DeckKernel"},
-            {"Adecc Scholar","adecc Scholar"},{"ADECC Scholar","adecc Scholar"},{"adecc scholar","adecc Scholar"},
-            {"AdeccScholar","adeccScholar"},{"ADECCScholar","adeccScholar"},
-            {"Deck Kernel","DeckKernel"},{"Deck kernel","DeckKernel"},{"deck kernel","DeckKernel"},{"Deck-Kernel","DeckKernel"},{"Deckkernel","DeckKernel"},
-            {"Adecc","adecc"},{"ADECC","adecc"},
-            {"1TBB","oneTBB"},{"OneTBB","oneTBB"},{"One TBB","oneTBB"},{"S-BOM","SBOM"},{"S-Bomb","SBOM"}})
-            Replace(svFrom,svTo);
-         if(bTechnical) {
-            for(auto const& [svFrom,svTo]:std::initializer_list<std::pair<std::string_view,std::string_view>>{
-               {"Meg","Make"},{"Nougat","NuGet"},{"TAU","TAO"},{"Cash","Cache"},{"cash","cache"},{"CIMEG","CMake"},{"CMEG","CMake"},
-               {"Puki XML","pugixml"},{"GNU-Meg","GNU Make"},{"Bildengine","BuildEngine"},
-               {"Build engine","BuildEngine"},{"Build Engine","BuildEngine"},{"build engine","BuildEngine"},
-               {"M-Pagadero","Embarcadero"},{"Include-Fade","Include-Pfade"}})
-               Replace(svFrom,svTo);
-            }
+         for(auto const& aRule:aTerminologyRules.at("rules"))
+            if(!aRule.at("technical_only").get<bool>() || bTechnical)
+               Replace(aRule.at("from").get<std::string>(),aRule.at("to").get<std::string>());
          return strText;
          }
 }

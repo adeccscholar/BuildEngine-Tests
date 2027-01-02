@@ -6,6 +6,7 @@ extern "C" {
 #include <libavutil/pixdesc.h>
 }
 #include <array>
+#include <chrono>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/video/tracking.hpp>
@@ -18,7 +19,15 @@ namespace videodubb {
 \param aOutput Output JSON path.
 \throw std::runtime_error On unsupported video or decoding failure.
 */
-inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput) {
+inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput,
+                                 json const& aSettings=json{{"sample_interval_us",100000},{"flow_width",320},{"flow_height",180},{"scene_threshold",0.20},{"motion_threshold",1.0},{"grid_columns",4},{"grid_rows",3}}) {
+   auto const aStarted=std::chrono::steady_clock::now();
+   auto const iInterval=aSettings.at("sample_interval_us").get<int64_t>();
+   int const iWidth=aSettings.at("flow_width").get<int>(),iHeight=aSettings.at("flow_height").get<int>();
+   int const iColumns=aSettings.at("grid_columns").get<int>(),iRows=aSettings.at("grid_rows").get<int>();
+   double const flScene=aSettings.at("scene_threshold").get<double>(),flMotion=aSettings.at("motion_threshold").get<double>();
+   if(iInterval<10000 || iInterval>10000000 || iWidth<32 || iWidth>1920 || iHeight<32 || iHeight>1080 || iColumns<1 || iColumns>32 || iRows<1 || iRows>32 || iColumns>iWidth || iRows>iHeight || !(flScene>0 && flScene<=1) || !(flMotion>0 && flMotion<=100))
+      throw std::runtime_error("Invalid visual analysis settings");
    AVFormatContext* pRaw=nullptr;
    auto const strPath=aSource.u8string();
    if(avformat_open_input(&pRaw,reinterpret_cast<char const*>(strPath.c_str()),nullptr,nullptr)<0)
@@ -43,7 +52,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
    std::array<int,32*18> aPrevious{};
    cv::Mat aPreviousImage;
    bool bPrevious=false;
-   int64_t iLast=-100000;
+   int64_t iLast=-iInterval;
    json aFrames=json::array();
    auto Drain=[&] {
       for(;;) {
@@ -53,7 +62,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
          auto const& a=*upFrame;
          if(a.best_effort_timestamp==AV_NOPTS_VALUE) continue;
          auto const iTime=av_rescale_q(a.best_effort_timestamp,pStream->time_base,AVRational{1,1000000});
-         if(iTime<0 || iTime-iLast<100000) continue;
+         if(iTime<0 || iTime-iLast<iInterval) continue;
          auto const* pDesc=av_pix_fmt_desc_get(static_cast<AVPixelFormat>(a.format));
          if(!pDesc || !(pDesc->flags&AV_PIX_FMT_FLAG_PLANAR) || (pDesc->flags&AV_PIX_FMT_FLAG_RGB) ||
             pDesc->comp[0].depth!=8 || !a.data[0] || a.width<=0 || a.height<=0)
@@ -68,8 +77,8 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
             }
          cv::Mat aLuma(a.height,a.width,CV_8UC1,a.data[0],static_cast<std::size_t>(a.linesize[0]));
          cv::Mat aImage;
-         cv::resize(aLuma,aImage,cv::Size(320,180),0,0,cv::INTER_AREA);
-         bool const bSceneChange=bPrevious && flChange/(32*18*255)>0.20;
+         cv::resize(aLuma,aImage,cv::Size(iWidth,iHeight),0,0,cv::INTER_AREA);
+         bool const bSceneChange=bPrevious && flChange/(32*18*255)>flScene;
          json aPeople=json::array();
          json aMotion=nullptr;
          if(!aPreviousImage.empty() && !bSceneChange) {
@@ -79,7 +88,18 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
             cv::split(aFlow,vecPlanes);
             cv::magnitude(vecPlanes[0],vecPlanes[1],aMagnitude);
             aMotion={{"mean_flow_pixels",cv::mean(aMagnitude)[0]},
-               {"moving_fraction",double(cv::countNonZero(aMagnitude>1.0))/aMagnitude.total()}};
+               {"moving_fraction",double(cv::countNonZero(aMagnitude>flMotion))/aMagnitude.total()}};
+            json aGrid=json::array();
+            for(int iRow=0;iRow<iRows;++iRow)
+               for(int iColumn=0;iColumn<iColumns;++iColumn) {
+                  int const iX=iColumn*iWidth/iColumns,iY=iRow*iHeight/iRows;
+                  auto const aCell=aMagnitude(cv::Rect(iX,iY,
+                     (iColumn+1)*iWidth/iColumns-iX,(iRow+1)*iHeight/iRows-iY));
+                  aGrid.push_back({{"row",iRow},{"column",iColumn},
+                     {"mean_flow_pixels",cv::mean(aCell)[0]},
+                     {"moving_fraction",double(cv::countNonZero(aCell>flMotion))/aCell.total()}});
+                  }
+            aMotion["grid"]=std::move(aGrid);
             for(auto& aPerson:aPeople) {
                int const iX=static_cast<int>(aPerson.at("x").get<double>()*aMagnitude.cols);
                int const iY=static_cast<int>(aPerson.at("y").get<double>()*aMagnitude.rows);
@@ -109,7 +129,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
    if(iRead!=AVERROR_EOF || avcodec_send_packet(upCodec.get(),nullptr)<0) throw std::runtime_error("Video read failed");
    Drain();
    if(aFrames.empty()) throw std::runtime_error("No visual observations");
-   Publish(aOutput,{{"schemaVersion",4},{"complete",true},{"timeline","video-pts"},{"motion_backend","opencv-farneback"},{"person_detector",nullptr},{"person_detection_available",false},{"person_qualified",false},
+   Publish(aOutput,{{"schemaVersion",5},{"settings",aSettings},{"elapsed_ms",std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-aStarted).count()},{"complete",true},{"timeline","video-pts"},{"motion_backend","opencv-farneback"},{"person_detector",nullptr},{"person_detection_available",false},{"person_qualified",false},
       {"gesture_qualified",false},{"mouth_qualified",false},{"frames",aFrames}});
    }
 }

@@ -703,7 +703,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             throw std::runtime_error("Acoustic segmentation revision changed; regenerate transcription and downstream stages");
          if(aPath.filename()=="05-correction" && aManifest.value("correction_revision",0)!=3)
             throw std::runtime_error("German correction revision changed");
-         if(aPath.filename() == "06-reconstruction" && aManifest.value("reconstruction_revision",0) != 6)
+         if(aPath.filename() == "06-reconstruction" && (aManifest.value("reconstruction_revision",0) != 7 || aManifest.value("terminology_rules",json(nullptr))!=videodubb::aTerminologyRules))
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
          if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 20)
             throw std::runtime_error("Old translation quality revision; regenerate stages 07-12 and archive production and speech-quality.json");
@@ -771,11 +771,13 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aVisual=aRoot/"visual-anchors.json";
    auto const aVisualKey=videodubb::preparation::Fingerprint(aEffectiveSource);
    auto const aVisualIdentity=aRoot/"visual-anchors-source.json";
+   auto const aVisualSettings=videodubb::ReadRecord(aHome/"production-profile.json").at("visual_analysis");
    if(!fs::exists(aVisual) || !fs::exists(aVisualIdentity) ||
       videodubb::ReadRecord(aVisualIdentity).value("sha256",std::string{})!=aVisualKey ||
-      videodubb::ReadRecord(aVisualIdentity).value("revision",0)!=4) {
-      videodubb::AnalyzeVisualAnchors(aEffectiveSource,aVisual);
-      videodubb::Publish(aVisualIdentity,{{"sha256",aVisualKey},{"revision",4}});
+      videodubb::ReadRecord(aVisualIdentity).value("revision",0)!=5 ||
+      videodubb::ReadRecord(aVisualIdentity).value("settings",json(nullptr))!=aVisualSettings) {
+      videodubb::AnalyzeVisualAnchors(aEffectiveSource,aVisual,aVisualSettings);
+      videodubb::Publish(aVisualIdentity,{{"sha256",aVisualKey},{"revision",5},{"settings",aVisualSettings}});
       }
    videodubb::AnalyzeShots(aVisual,aHome/"production-profile.json",aRoot/"shot-analysis.json");
    Stage(aTranscript,[&] {
@@ -899,8 +901,8 @@ void AnalyzeReferenceProfile(std::filesystem::path const& aCatalog,
                if(iAudio<0 || !bVideo) throw std::runtime_error("Reference requires audio and video");
                ExtractReusable(aMedia,aWork/"pcm",iAudio,30);
                videodubb::AnalyzeProsody(aWork/"pcm",aWork/"prosody");
-               if(!fs::exists(aWork/"visual-r4.json"))
-                  videodubb::AnalyzeVisualAnchors(aMedia,aWork/"visual-r4.json");
+               if(!fs::exists(aWork/"visual-r5.json"))
+                  videodubb::AnalyzeVisualAnchors(aMedia,aWork/"visual-r5.json");
                aEntry["sha256"]=strHash;
                aEntry["media"]=aInfo;
                aEntry["acoustic"]=videodubb::ReadRecord(aWork/"prosody"/"manifest.json");
@@ -1028,6 +1030,7 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       whisper_log_set(videodubb::NativeLog, nullptr);
       llama_log_set(videodubb::NativeLog, nullptr);
       av_log_set_level(AV_LOG_WARNING);
+      videodubb::LoadTerminologyRules(std::filesystem::absolute(std::filesystem::path(aArgv[0])).parent_path()/"terminology-rules.json");
 
       if(iArgc==4 && std::wstring_view(aArgv[1])==L"optimize-reference-profile") {
          OptimizeReferenceProfile(aArgv[2],aArgv[3]);

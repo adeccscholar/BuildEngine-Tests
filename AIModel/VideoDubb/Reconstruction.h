@@ -359,7 +359,7 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
    if(!aText) throw std::runtime_error("Transcript write failed");
    fs::rename(aOutput / "transcript.txt.partial",aOutput / "transcript.txt");
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"segment_count",uOutput},{"technical_segment_count",uCount},{"reconstruction_revision",6},{"segmentation","sentence-oriented-span-boundaries-v1"},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",true},
+      {"segment_count",uOutput},{"technical_segment_count",uCount},{"reconstruction_revision",7},{"terminology_rules",aTerminologyRules},{"segmentation","sentence-oriented-span-boundaries-v1"},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",true},
       {"correction",aManifest}});
    }
 }
