@@ -8,6 +8,16 @@ I wanted to extend that argument in two directions. First, C++Builder already pr
 
 AI helped me participate in that international discussion, not by writing my argument for me, but by helping me structure my own thoughts clearly and translate them into English. Bjarne Stroustrup reacted again. That experience made me consider another language barrier: my technical videos.
 
+### Knowledge sharing as a professional responsibility
+
+For me, these live sessions are not a hobby. As software architects and experienced professionals, we have a responsibility towards students, learners and colleagues who want to continue their education. Everything we know has been built on the knowledge, experience and generosity of others. We stand on their shoulders, and I believe we have an obligation to pass that knowledge on.
+
+Professional commercial training has its place, but access to foundational knowledge should not depend on the ability to pay for expensive courses. Knowledge should be freely accessible.
+
+The COVID-19 pandemic gave me, as a business consultant, both additional time to pursue this commitment and a practical reason to develop our technical communication infrastructure. Software architecture emerges through discussion: sometimes with a pen and squared paper, sometimes on a napkin, sometimes in front of a flip chart. Remote collaboration needed to preserve that spontaneous, interactive way of working. We therefore needed sophisticated video production capabilities and interactive whiteboards, not merely video conferencing.
+
+That infrastructure also became the foundation for our technical live sessions. VideoDubb is a continuation of the same commitment: using technology to remove barriers to learning and participation, this time across languages.
+
 I host two live technical sessions every week on Twitch, combining live coding, lectures and discussions on modern C++, C and C++ university course topics, databases and general IT challenges. So far, Twitch accounts for 538 videos, more than 70,000 live viewers and more than 100,000 views including VOD, despite a retention period of just 15 days and our supposedly rather boring technical subjects. Across two YouTube channels, 262 videos have generated 45,000 views, most without advertising. These figures describe platform audiences and views, not necessarily distinct individuals or distinct recordings.
 
 Until now, this work has largely been limited to a German-speaking audience. The scale of the existing material and the continuing production of new videos explain why I want a powerful, reusable production system rather than a collection of individual translations. My ambition is to make this knowledge accessible internationally.
