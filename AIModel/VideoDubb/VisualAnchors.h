@@ -1,8 +1,10 @@
 #pragma once
 #include "Transcription.h"
+extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/pixdesc.h>
+}
 #include <array>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
