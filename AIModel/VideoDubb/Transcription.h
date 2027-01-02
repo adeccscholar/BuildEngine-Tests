@@ -1,6 +1,7 @@
 #pragma once
 #include "../ResourceMonitor.h"
 #include <whisper.h>
+#include "Terminology.h"
 #include <nlohmann/json.hpp>
 #include <filesystem>
 #include <fstream>
@@ -185,6 +186,7 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
       {"quiet_rms",flQuietRms},{"minimum_quiet_samples",iQuietMinimum},
       {"classification","energy-only"},{"overlap_samples",0}});
    aParams.token_timestamps=true;
+   if(strLanguage=="de") aParams.initial_prompt=szGermanTechnicalPrompt;
    std::size_t uStorage=0;
    auto aStorage=ReadSegment(aInput,uStorage);
    auto const aBegin=std::chrono::steady_clock::now();
@@ -247,7 +249,7 @@ inline void Transcribe(fs::path const& aInput, fs::path const& aOutput,
       }
    double const flSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - aBegin).count();
    Publish(aOutput / "manifest.json", {{"schemaVersion", 1}, {"complete", true},
-      {"extraction", aManifest}, {"segment_count", uWindows}, {"transcription_revision",2}, {"model", strModel},
+      {"extraction", aManifest}, {"segment_count", uWindows}, {"transcription_revision",3}, {"model", strModel},
       {"whisper_version", whisper_version()}, {"language", strLanguage}, {"gpu_requested", iDevice >= 0}, {"device_requested", strDevice}, {"gpu_ordinal", iDevice},
       {"threads", iThreads}, {"overlap_samples", 0}, {"audio_samples", iTotal},
       {"elapsed_seconds", flSeconds}, {"real_time_factor", flSeconds / (static_cast<double>(iTotal) / 16000.0)}});
