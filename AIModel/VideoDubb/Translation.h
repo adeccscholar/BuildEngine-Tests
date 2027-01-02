@@ -73,6 +73,17 @@ inline json TranslationQuality(std::string const& strSource, std::string const& 
       };
    json aFlags = json::array();
    if(vecTarget.empty()) aFlags.push_back("no_target_words");
+   // URLs are identifiers, not translated speech. Never introduce new ones.
+   for(std::size_t u=0;(u=strTarget.find("http",u))!=std::string::npos;) {
+      if(strTarget.compare(u,7,"http://")!=0 && strTarget.compare(u,8,"https://")!=0) { ++u; continue; }
+      auto const uEnd=strTarget.find_first_of(" \t\r\n",u);
+      auto const strUrl=strTarget.substr(u,uEnd==std::string::npos?uEnd:uEnd-u);
+      if(strSource.find(strUrl)==std::string::npos) {
+         aFlags.push_back("invented_url");
+         break;
+         }
+      u=uEnd==std::string::npos?strTarget.size():uEnd;
+      }
    std::size_t uGerman=0,uEnglish=0;
    for(auto const& strWord:vecTarget) {
       if(strWord=="und" || strWord=="der" || strWord=="die" || strWord=="das" ||
@@ -641,6 +652,6 @@ inline void Translate(fs::path const& aInput, fs::path const& aOutput,
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
       {"source_language","de"},{"target_language","en"},{"sample_rate",16000},
       {"segment_count",uCount},{"rejected_segments",uFailed},{"model",strModel},
-      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",19},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
+      {"device_requested",strDevice},{"neighbor_context",false},{"quality_revision",20},{"german_repetition_candidates",aGermanRepeats.size()},{"global_repaired",uGlobalRepaired},{"global_unresolved",uGlobalUnresolved},{"german_boundary_trimmed",uBoundaryTrimmed},{"retried_segments",uRetried},{"reviewed_segments",uReviewed},{"punctuated_segments",uPunctuated},{"coverage_complete",uFailed == 0},{"unresolved_issues",aIssues},{"reconstruction",aManifest}});
    }
 }
