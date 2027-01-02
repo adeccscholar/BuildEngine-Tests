@@ -5,6 +5,7 @@
 #include <sstream>
 #include <vector>
 #include <algorithm>
+#include <string_view>
 
 namespace videodubb {
 /** \brief Measure PCM activity without changing the source timeline.
@@ -86,6 +87,9 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
          }
       return vec;
       };
+   // Preserve the corrected technical records as provenance. Only complete
+   // span boundaries are eligible for linguistic regrouping.
+   std::vector<json> vecTechnical;
    for(std::size_t uId = 0; uId < uCount; ++uId) {
       auto const aRecord = ReadRecord(aInput / ("segment-"+std::to_string(uId)+".json"));
       auto const& aSource = aRecord.at("source");
@@ -187,15 +191,68 @@ inline void Reconstruct(fs::path const& aInput, fs::path const& aOutput) {
          }
       aPrevious = aKept;
       aSegment["spans"] = std::move(aKept);
-      Publish(aOutput / ("segment-"+std::to_string(uId)+".json"),
-         {{"id",uId},{"trimmed_boundary_prefixes",aTrimmed},{"removed_overlapping_duplicates",aRemoved},{"segment",aSegment},{"review_proposals",aRecord.at("edits")},
-          {"flags",aSource.at("flags")},{"correction_status",aRecord.at("status")}});
+      vecTechnical.push_back({{"id",uId},{"trimmed_boundary_prefixes",aTrimmed},
+         {"removed_overlapping_duplicates",aRemoved},{"segment",aSegment},
+         {"review_proposals",aRecord.at("edits")},{"flags",aSource.at("flags")},
+         {"correction_status",aRecord.at("status")}});
       }
+   Publish(aOutput/"technical-provenance.json",vecTechnical);
+   auto SentenceEnd=[](std::string const& strText) {
+      auto const uEnd=strText.find_last_not_of(" \t\r\n\"')]");
+      if(uEnd==std::string::npos) return false;
+      char const ch=strText[uEnd];
+      if(ch=='?' || ch=='!') return true;
+      if(ch!='.') return false;
+      auto const uStart=strText.find_last_of(" \t\r\n",uEnd);
+      auto const svWord=std::string_view(strText).substr(
+         uStart==std::string::npos?0:uStart+1,uEnd-(uStart==std::string::npos?0:uStart+1)+1);
+      return svWord.size()>2 && svWord!="bzw." && svWord!="usw." &&
+         svWord!="ca." && svWord!="Dr." && svWord!="Prof." &&
+         svWord!="Nr." && svWord!="ggf." && svWord!="etc.";
+      };
+   std::size_t uOutput=0;
+   json aSpans=json::array(),aOrigins=json::array();
+   int64_t iStart=0,iEnd=0,iLastSpeech=0;
+   bool bSentence=false;
+   auto Flush=[&](int64_t iBoundary) {
+      if(iBoundary<=iStart) return;
+      Publish(aOutput/("segment-"+std::to_string(uOutput)+".json"),
+         {{"id",uOutput},{"segment",{{"id",uOutput},{"start_sample",iStart},
+            {"end_sample",iBoundary},{"spans",aSpans}}},
+          {"source_segments",aOrigins},{"sentence_boundary",bSentence},
+          {"speaker_id",nullptr},{"speaker_verified",false},
+          {"review_proposals",json::array()},{"flags",json::array()},
+          {"correction_status","review"}});
+      ++uOutput;
+      iStart=iBoundary;
+      aSpans=json::array();
+      aOrigins=json::array();
+      bSentence=false;
+      };
+   for(auto const& aTechnical:vecTechnical) {
+      auto const& aSegment=aTechnical.at("segment");
+      iEnd=std::max(iEnd,aSegment.at("end_sample").get<int64_t>());
+      for(auto const& aSpan:aSegment.at("spans")) {
+         auto const iSpanStart=aSpan.at("start_sample").get<int64_t>();
+         auto const iSpanEnd=aSpan.at("end_sample").get<int64_t>();
+         // Never invent word timestamps or cut inside a transcribed span.
+         if(!aSpans.empty() && bSentence && iSpanStart>=iLastSpeech &&
+            (iLastSpeech-iStart>=30*16000LL ||
+             (iLastSpeech-iStart>=15*16000LL && iSpanStart-iLastSpeech>=8000)))
+            Flush(iLastSpeech+(iSpanStart-iLastSpeech)/2);
+         if(aOrigins.empty() || aOrigins.back()!=aTechnical.at("id"))
+            aOrigins.push_back(aTechnical.at("id"));
+         aSpans.push_back(aSpan);
+         iLastSpeech=std::max(iLastSpeech,iSpanEnd);
+         bSentence=SentenceEnd(aSpan.at("text").get<std::string>());
+         }
+      }
+   Flush(std::max(iEnd,iLastSpeech));
    aText.close();
    if(!aText) throw std::runtime_error("Transcript write failed");
    fs::rename(aOutput / "transcript.txt.partial",aOutput / "transcript.txt");
    Publish(aOutput / "manifest.json",{{"schemaVersion",1},{"complete",true},
-      {"segment_count",uCount},{"reconstruction_revision",3},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
+      {"segment_count",uOutput},{"technical_segment_count",uCount},{"reconstruction_revision",4},{"segmentation","sentence-oriented-span-boundaries-v1"},{"trimmed_boundary_prefixes",uTrimmed},{"removed_overlapping_duplicates",uDuplicates},{"confirmed_edits",uApplied},{"model_proposals_applied",false},
       {"correction",aManifest}});
    }
 }
