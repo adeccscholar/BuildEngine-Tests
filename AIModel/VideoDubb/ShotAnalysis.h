@@ -16,7 +16,7 @@ inline void AnalyzeShots(fs::path const& aVisual, fs::path const& aProfile,
                          fs::path const& aOutput) {
    auto const aSource=ReadRecord(aVisual);
    auto const aConfig=ReadRecord(aProfile);
-   if(aSource.at("schemaVersion")!=3 || aSource.at("complete")!=true ||
+   if(aSource.at("schemaVersion")!=4 || aSource.at("complete")!=true ||
       aConfig.at("schemaVersion")!=1 || aConfig.at("unknown_shot_policy")!="retain_unknown")
       throw std::runtime_error("Incompatible shot analysis input");
    auto const& aGeometry=aConfig.at("geometry");
@@ -33,7 +33,8 @@ inline void AnalyzeShots(fs::path const& aVisual, fs::path const& aProfile,
    for(auto const& aFrame:aSource.at("frames")) {
       auto const& aPeople=aFrame.at("person_candidates");
       std::string strFraming="unknown";
-      std::string strReason="no_person_candidate";
+      std::string strReason=aSource.at("person_detection_available").get<bool>()?
+         "no_person_candidate":"person_detector_unavailable";
       json aCandidates=json::array();
       if(aPeople.size()>1) strReason="multiple_person_candidates";
       else if(aPeople.size()==1) {

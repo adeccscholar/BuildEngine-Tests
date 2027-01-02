@@ -9,7 +9,7 @@ extern "C" {
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/video/tracking.hpp>
-#include <opencv2/objdetect.hpp>
+
 
 namespace videodubb {
 /** \brief Extract timestamped visual change candidates.
@@ -42,8 +42,6 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
    if(!upFrame || !upPacket) throw std::runtime_error("Cannot allocate video buffers");
    std::array<int,32*18> aPrevious{};
    cv::Mat aPreviousImage;
-   cv::HOGDescriptor aDetector;
-   aDetector.setSVMDetector(cv::HOGDescriptor::getDefaultPeopleDetector());
    bool bPrevious=false;
    int64_t iLast=-100000;
    json aFrames=json::array();
@@ -72,26 +70,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
          cv::Mat aImage;
          cv::resize(aLuma,aImage,cv::Size(320,180),0,0,cv::INTER_AREA);
          bool const bSceneChange=bPrevious && flChange/(32*18*255)>0.20;
-         cv::Mat aDetectionImage;
-         int const iDetectionWidth=std::min(a.width,640);
-         int const iDetectionHeight=std::max(1,static_cast<int>(
-            std::lround(double(a.height)*iDetectionWidth/a.width)));
-         cv::resize(aLuma,aDetectionImage,cv::Size(iDetectionWidth,iDetectionHeight),0,0,cv::INTER_AREA);
-         std::vector<cv::Rect> vecPeople;
-         std::vector<double> vecWeights;
-         if(iDetectionWidth>=64 && iDetectionHeight>=128)
-            aDetector.detectMultiScale(aDetectionImage,vecPeople,vecWeights,0.0,
-               cv::Size(8,8),cv::Size(8,8),1.05,2.0,false);
          json aPeople=json::array();
-         for(std::size_t u=0;u<vecPeople.size();++u) {
-            auto const aBox=vecPeople[u]&cv::Rect(0,0,iDetectionWidth,iDetectionHeight);
-            if(aBox.empty()) continue;
-            aPeople.push_back({{"x",double(aBox.x)/iDetectionWidth},
-               {"y",double(aBox.y)/iDetectionHeight},
-               {"width",double(aBox.width)/iDetectionWidth},
-               {"height",double(aBox.height)/iDetectionHeight},
-               {"detector_score",vecWeights.at(u)},{"motion",nullptr}});
-            }
          json aMotion=nullptr;
          if(!aPreviousImage.empty() && !bSceneChange) {
             cv::Mat aFlow,aX,aY,aMagnitude;
@@ -130,7 +109,7 @@ inline void AnalyzeVisualAnchors(fs::path const& aSource,fs::path const& aOutput
    if(iRead!=AVERROR_EOF || avcodec_send_packet(upCodec.get(),nullptr)<0) throw std::runtime_error("Video read failed");
    Drain();
    if(aFrames.empty()) throw std::runtime_error("No visual observations");
-   Publish(aOutput,{{"schemaVersion",3},{"complete",true},{"timeline","video-pts"},{"motion_backend","opencv-farneback"},{"person_detector","opencv-hog-default-people"},{"person_qualified",false},
+   Publish(aOutput,{{"schemaVersion",4},{"complete",true},{"timeline","video-pts"},{"motion_backend","opencv-farneback"},{"person_detector",nullptr},{"person_detection_available",false},{"person_qualified",false},
       {"gesture_qualified",false},{"mouth_qualified",false},{"frames",aFrames}});
    }
 }

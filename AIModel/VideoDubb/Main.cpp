@@ -773,9 +773,9 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aVisualIdentity=aRoot/"visual-anchors-source.json";
    if(!fs::exists(aVisual) || !fs::exists(aVisualIdentity) ||
       videodubb::ReadRecord(aVisualIdentity).value("sha256",std::string{})!=aVisualKey ||
-      videodubb::ReadRecord(aVisualIdentity).value("revision",0)!=3) {
+      videodubb::ReadRecord(aVisualIdentity).value("revision",0)!=4) {
       videodubb::AnalyzeVisualAnchors(aEffectiveSource,aVisual);
-      videodubb::Publish(aVisualIdentity,{{"sha256",aVisualKey},{"revision",3}});
+      videodubb::Publish(aVisualIdentity,{{"sha256",aVisualKey},{"revision",4}});
       }
    videodubb::AnalyzeShots(aVisual,aHome/"production-profile.json",aRoot/"shot-analysis.json");
    Stage(aTranscript,[&] {
@@ -899,8 +899,8 @@ void AnalyzeReferenceProfile(std::filesystem::path const& aCatalog,
                if(iAudio<0 || !bVideo) throw std::runtime_error("Reference requires audio and video");
                ExtractReusable(aMedia,aWork/"pcm",iAudio,30);
                videodubb::AnalyzeProsody(aWork/"pcm",aWork/"prosody");
-               if(!fs::exists(aWork/"visual-r3.json"))
-                  videodubb::AnalyzeVisualAnchors(aMedia,aWork/"visual-r3.json");
+               if(!fs::exists(aWork/"visual-r4.json"))
+                  videodubb::AnalyzeVisualAnchors(aMedia,aWork/"visual-r4.json");
                aEntry["sha256"]=strHash;
                aEntry["media"]=aInfo;
                aEntry["acoustic"]=videodubb::ReadRecord(aWork/"prosody"/"manifest.json");
