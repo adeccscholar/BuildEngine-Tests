@@ -212,7 +212,18 @@ inline std::size_t CompactPauses(std::vector<float>& vecAudio) {
 \param aOutput New synchronization directory.
 \throw std::exception On invalid timeline or encoder failure.
 */
-inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
+inline void Synchronize(fs::path const& aInput, fs::path const& aOutput,
+                        fs::path const& aTimeline={}) {
+   std::vector<int64_t> vecAnchors;
+   if(!aTimeline.empty()) {
+      auto const aVisual=ReadRecord(aTimeline);
+      if(aVisual.at("complete")==true && aVisual.at("mapping_available")==true)
+         for(auto const& aFrame:aVisual.at("frames"))
+            if(aFrame.value("scene_change_candidate",false))
+               vecAnchors.push_back(aFrame.at("audio_sample").get<int64_t>()*3);
+      }
+   std::sort(vecAnchors.begin(),vecAnchors.end());
+   vecAnchors.erase(std::unique(vecAnchors.begin(),vecAnchors.end()),vecAnchors.end());
    auto const aManifest = ReadRecord(aInput/"manifest.json");
    if(aManifest.at("complete") != true) throw std::runtime_error("Incomplete synthesis");
    auto const uCount = aManifest.at("segment_count").get<std::size_t>();
@@ -295,6 +306,51 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
       aSlot.iPlaced = std::max(aSlot.iPlaced,std::min(aSlot.iStart,iLatest));
       iNext = aSlot.iPlaced;
       }
+   // Coordinate descent on feasible start positions. Preserve ordering, budgets
+   // and the existing drift constraints. Scene candidates are soft anchors.
+   auto Cost=[&](Slot const& aSlot,int64_t iPosition) {
+      double const flStart=double(iPosition-aSlot.iStart)/48000;
+      double const flEnd=double(iPosition+aSlot.iBudget-iMargin-aSlot.iEnd)/48000;
+      double flCost=flStart*flStart+flEnd*flEnd;
+      auto const iNominalEnd=aSlot.iEnd;
+      auto const iPlacedEnd=iPosition+aSlot.iBudget-iMargin;
+      auto Cross=[&](int64_t iFrom,int64_t iTo) {
+         auto const aFirst=std::upper_bound(vecAnchors.begin(),vecAnchors.end(),std::min(iFrom,iTo));
+         auto const aLast=std::upper_bound(vecAnchors.begin(),vecAnchors.end(),std::max(iFrom,iTo));
+         return double(aLast-aFirst);
+         };
+      return flCost+2.0*(Cross(aSlot.iStart,iPosition)+Cross(iNominalEnd,iPlacedEnd));
+      };
+   std::vector<std::size_t> vecActive;
+   for(std::size_t u=0;u<vecSlots.size();++u)
+      if(vecSlots[u].iDuration) vecActive.push_back(u);
+   double flBefore=0;
+   for(auto u:vecActive) flBefore+=Cost(vecSlots[u],vecSlots[u].iPlaced);
+   for(int iPass=0;iPass<4;++iPass) {
+      for(std::size_t v=0;v<vecActive.size();++v) {
+         auto const uIndex=iPass%2?vecActive.size()-1-v:v;
+         auto& aSlot=vecSlots[vecActive[uIndex]];
+         int64_t const iLower=std::max({int64_t{0},aSlot.iStart-iDrift,
+            uIndex?vecSlots[vecActive[uIndex-1]].iPlaced+vecSlots[vecActive[uIndex-1]].iBudget:int64_t{0}});
+         int64_t const iUpper=std::min({aSlot.iStart+iDrift,aSlot.iEnd+iDrift-aSlot.iBudget,
+            (uIndex+1<vecActive.size()?vecSlots[vecActive[uIndex+1]].iPlaced:iTotalTimeline)-aSlot.iBudget});
+         if(iLower>iUpper) throw std::runtime_error("Invalid synchronization optimization bounds");
+         auto iBest=aSlot.iPlaced;
+         double flBest=Cost(aSlot,iBest);
+         auto Consider=[&](int64_t iCandidate) {
+            iCandidate=std::clamp(iCandidate,iLower,iUpper);
+            double const flCandidate=Cost(aSlot,iCandidate);
+            if(flCandidate<flBest) { iBest=iCandidate; flBest=flCandidate; }
+            };
+         Consider(iLower); Consider(iUpper);
+         Consider(aSlot.iStart);
+         Consider(aSlot.iStart+(aSlot.iEnd-aSlot.iStart-aSlot.iBudget+iMargin)/2);
+         for(auto i=iLower;i<=iUpper;i+=4800) Consider(i);
+         aSlot.iPlaced=iBest;
+         }
+      }
+   double flAfter=0;
+   for(auto u:vecActive) flAfter+=Cost(vecSlots[u],vecSlots[u].iPlaced);
    if(!fs::create_directory(aOutput)) throw std::runtime_error("Output directory must be new");
    // Filter every clip before opening AAC. Keep memory bounded to one clip.
    for(std::size_t u = 0; u < vecSlots.size(); ++u) {
@@ -423,7 +479,7 @@ inline void Synchronize(fs::path const& aInput, fs::path const& aOutput) {
    aOutputFile.Finish();
    fs::rename(aTemp,aOutput/"english.m4a");
    Publish(aOutput/"manifest.json",{{"schemaVersion",1},{"complete",true},{"segment_count",uCount},
-      {"level_revision",3},{"reference_active_rms",flReference},{"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo_mode","local"},{"max_drift_seconds",8},{"file","english.m4a"}});
+      {"level_revision",4},{"optimization",{{"method","bounded-coordinate-descent"},{"scene_anchor_count",vecAnchors.size()},{"objective_before",flBefore},{"objective_after",flAfter},{"semantic_alignment_qualified",false}}},{"reference_active_rms",flReference},{"sample_rate",48000},{"sample_count",iTotal},{"silent_segments",uSilent},{"tempo_mode","local"},{"max_drift_seconds",8},{"file","english.m4a"}});
    }
 
 /** \brief Remux original streams and append the synchronized English AAC track.

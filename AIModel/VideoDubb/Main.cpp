@@ -707,7 +707,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
          if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 20)
             throw std::runtime_error("Old translation quality revision; regenerate stages 07-12 and archive production and speech-quality.json");
-         if(aPath.filename()=="10-synchronization" && aManifest.value("level_revision",0)!=3)
+         if(aPath.filename()=="10-synchronization" && aManifest.value("level_revision",0)!=4)
             throw std::runtime_error("Speech level revision changed; regenerate synchronization and downstream outputs");
          bool const bPCM = aPath.filename() == "01-pcm";
          for(std::size_t uId = 0; uId < uCount; ++uId) {
@@ -835,7 +835,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aReport = aRoot / "speech-quality.json";
    if(bRebuilt && fs::exists(aReport)) Archive(aReport);
    if(!fs::exists(aReport)) videodubb::media::Diagnose(aTranslation,aRoot / "09-synthesis",aReport);
-   Stage(aRoot / "10-synchronization",[&] { videodubb::media::Synchronize(aRoot / "09-synthesis",aRoot / "10-synchronization"); });
+   Stage(aRoot / "10-synchronization",[&] { videodubb::media::Synchronize(aRoot / "09-synthesis",aRoot / "10-synchronization",aRoot/"audiovisual-timeline.json"); });
    auto const aAcousticReport=aRoot/"acoustic-quality.json";
    if(fs::exists(aAcousticReport)) Archive(aAcousticReport);
    videodubb::media::DiagnoseAcoustic(aRoot/"09-synthesis",aRoot/"10-synchronization",aAcousticReport);
