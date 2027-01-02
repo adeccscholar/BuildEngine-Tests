@@ -1,0 +1,179 @@
+{
+   "schemaVersion": 1,
+   "recording_format": "mp4",
+   "examples": [
+      {
+         "id": "de-01",
+         "language": "de",
+         "title": "Neutral explanation",
+         "instruction": "Normale Einführung in ein Architekturkonzept.",
+         "text": "Eine Bibliothek ist mehr als eine Sammlung von Funktionen. Sie beschreibt eine Schnittstelle zwischen verschiedenen Verantwortungsbereichen. Wenn wir eine Anwendung entwickeln, müssen wir deshalb wissen, welche Voraussetzungen gelten und welche Garantien uns gegeben werden. Erst dann können wir entscheiden, ob eine bestimmte Komponente zu unserer Architektur passt. Das gilt für kleine Programme genauso wie für große verteilte Systeme.",
+         "purpose": "profile_candidate",
+         "files": [
+            "de-01-take-01.mp4",
+            "de-01-take-02.mp4"
+         ]
+      },
+      {
+         "id": "de-02",
+         "language": "de",
+         "title": "Enthusiasm",
+         "instruction": "Erkläre eine gerade entdeckte elegante Lösung.",
+         "text": "Schaut euch das an! Genau an dieser Stelle wird es spannend. Wir haben die gleiche Aufgabe, die gleichen Daten und plötzlich eine völlig andere Möglichkeit, das Problem zu lösen. Das ist für mich das Faszinierende an moderner Softwareentwicklung. Wir müssen nicht immer mehr Code schreiben. Manchmal genügt es, die richtige Abstraktion zu finden, und auf einmal wird das ganze System verständlicher.",
+         "purpose": "profile_candidate",
+         "files": [
+            "de-02-take-01.mp4",
+            "de-02-take-02.mp4"
+         ]
+      },
+      {
+         "id": "de-03",
+         "language": "de",
+         "title": "Serious warning",
+         "instruction": "Erkläre einer Geschäftsleitung ein Sicherheitsrisiko.",
+         "text": "Das dürfen wir nicht unterschätzen. Wenn eine Sicherheitslücke bekannt wird, reicht es nicht, sie lediglich in einer Liste zu dokumentieren. Wir müssen beurteilen, welche Auswirkungen sie auf unsere Anwendung hat. Wer trägt die Verantwortung? Welche Komponenten sind betroffen? Und wie schnell können wir reagieren? Diese Fragen müssen wir beantworten, bevor der Ernstfall eintritt.",
+         "purpose": "profile_candidate",
+         "files": [
+            "de-03-take-01.mp4",
+            "de-03-take-02.mp4"
+         ]
+      },
+      {
+         "id": "de-04",
+         "language": "de",
+         "title": "Calm whiteboard explanation",
+         "instruction": "Zeichne zwei Zustände und einen Übergang; zeige darauf.",
+         "text": "Wir beginnen hier links mit einer Menge von Zuständen. Jeder Zustand beschreibt eine mögliche Situation unseres Systems. Jetzt zeichne ich eine Verbindung zu diesem zweiten Zustand. Diese Verbindung steht für einen Übergang. Wenn die Voraussetzung erfüllt ist, gehen wir weiter. Ist sie nicht erfüllt, bleiben wir zunächst an dieser Stelle. Betrachtet jetzt bitte den Unterschied zwischen diesen beiden Wegen.",
+         "purpose": "profile_candidate",
+         "files": [
+            "de-04-take-01.mp4",
+            "de-04-take-02.mp4"
+         ]
+      },
+      {
+         "id": "de-05",
+         "language": "de",
+         "title": "Contrast and questions",
+         "instruction": "Widersprich einer vorschnellen Fehlerdiagnose.",
+         "text": "Warum funktioniert das hier, aber dort nicht? Die Antwort liegt nicht unbedingt im Compiler. Vielleicht ist es die Konfiguration, vielleicht eine Abhängigkeit. Nein, wir sollten nicht raten. Wir prüfen zuerst die Voraussetzungen, dann die tatsächlichen Ergebnisse. Und wenn beides übereinstimmt, haben wir einen nachvollziehbaren Beweis für unsere Entscheidung.",
+         "purpose": "profile_candidate",
+         "files": [
+            "de-05-take-01.mp4",
+            "de-05-take-02.mp4"
+         ]
+      },
+      {
+         "id": "de-06",
+         "language": "de",
+         "title": "Technical vocabulary and numbers",
+         "instruction": "Stelle technische Testergebnisse vor.",
+         "text": "Wir verwenden C++Builder, Clang, LLVM, GNU Make, CMake und Ninja. Die BuildEngine verwaltet Bibliotheken wie Boost, OpenSSL, PostgreSQL, ImGui und raylib. Drei Worker benötigen zwölf Sekunden, vier Worker dagegen neun Komma fünf Sekunden. Am achtundzwanzigsten August begann der erste Test. Eine reproduzierbare Konfiguration ist wichtiger als ein zufällig erfolgreicher Build.",
+         "purpose": "profile_candidate",
+         "files": [
+            "de-06-take-01.mp4",
+            "de-06-take-02.mp4"
+         ]
+      },
+      {
+         "id": "de-07",
+         "language": "de",
+         "title": "Reflective and warm",
+         "instruction": "Verabschiede dich persönlich von deinen Zuschauern.",
+         "text": "Ich freue mich, dass ihr heute wieder dabei seid. Nicht alles, was wir ausprobieren, funktioniert beim ersten Versuch. Das gehört dazu. Gerade aus den schwierigen Situationen lernen wir oft am meisten. Und wenn wir gemeinsam verstehen, warum etwas funktioniert, dann haben wir mehr erreicht, als wenn wir nur ein fertiges Ergebnis präsentieren.",
+         "purpose": "profile_candidate",
+         "files": [
+            "de-07-take-01.mp4",
+            "de-07-take-02.mp4"
+         ]
+      },
+      {
+         "id": "en-01",
+         "language": "en",
+         "title": "Cross-language evaluation",
+         "instruction": "Sprich natürlich Englisch; keine Akzentnachahmung.",
+         "text": "Today I would like to show you how a small change in our architecture can make a significant difference. First, consider the two components on the left. They share the same interface, but they have different responsibilities. Why does that matter? Because we need to understand the behavior of the entire system, not just the individual functions. This is where software engineering becomes particularly interesting.",
+         "purpose": "evaluation",
+         "files": [
+            "en-01-take-01.mp4",
+            "en-01-take-02.mp4"
+         ]
+      },
+      {
+         "id": "de-08-neutral",
+         "language": "de",
+         "title": "Ausdrucksvergleich",
+         "instruction": "Normale Erklärung.",
+         "text": "Das ist genau der Punkt, den ich euch zeigen möchte. Wir haben hier zwei Möglichkeiten, die auf den ersten Blick zum gleichen Ergebnis führen. Wenn wir aber genauer hinsehen, erkennen wir einen entscheidenden Unterschied. Und dieser Unterschied verändert die gesamte Architektur unseres Systems.",
+         "purpose": "expression_evaluation",
+         "files": [
+            "de-08-neutral.mp4"
+         ]
+      },
+      {
+         "id": "de-08-enthusiastic",
+         "language": "de",
+         "title": "Ausdrucksvergleich",
+         "instruction": "Du hast eine elegante Lösung entdeckt.",
+         "text": "Das ist genau der Punkt, den ich euch zeigen möchte. Wir haben hier zwei Möglichkeiten, die auf den ersten Blick zum gleichen Ergebnis führen. Wenn wir aber genauer hinsehen, erkennen wir einen entscheidenden Unterschied. Und dieser Unterschied verändert die gesamte Architektur unseres Systems.",
+         "purpose": "expression_evaluation",
+         "files": [
+            "de-08-enthusiastic.mp4"
+         ]
+      },
+      {
+         "id": "de-08-serious",
+         "language": "de",
+         "title": "Ausdrucksvergleich",
+         "instruction": "Eine falsche Entscheidung hätte Konsequenzen.",
+         "text": "Das ist genau der Punkt, den ich euch zeigen möchte. Wir haben hier zwei Möglichkeiten, die auf den ersten Blick zum gleichen Ergebnis führen. Wenn wir aber genauer hinsehen, erkennen wir einen entscheidenden Unterschied. Und dieser Unterschied verändert die gesamte Architektur unseres Systems.",
+         "purpose": "expression_evaluation",
+         "files": [
+            "de-08-serious.mp4"
+         ]
+      },
+      {
+         "id": "de-08-critical",
+         "language": "de",
+         "title": "Ausdrucksvergleich",
+         "instruction": "Du widersprichst einem Irrtum.",
+         "text": "Das ist genau der Punkt, den ich euch zeigen möchte. Wir haben hier zwei Möglichkeiten, die auf den ersten Blick zum gleichen Ergebnis führen. Wenn wir aber genauer hinsehen, erkennen wir einen entscheidenden Unterschied. Und dieser Unterschied verändert die gesamte Architektur unseres Systems.",
+         "purpose": "expression_evaluation",
+         "files": [
+            "de-08-critical.mp4"
+         ]
+      },
+      {
+         "id": "de-08-calm",
+         "language": "de",
+         "title": "Ausdrucksvergleich",
+         "instruction": "Erkläre geduldig.",
+         "text": "Das ist genau der Punkt, den ich euch zeigen möchte. Wir haben hier zwei Möglichkeiten, die auf den ersten Blick zum gleichen Ergebnis führen. Wenn wir aber genauer hinsehen, erkennen wir einen entscheidenden Unterschied. Und dieser Unterschied verändert die gesamte Architektur unseres Systems.",
+         "purpose": "expression_evaluation",
+         "files": [
+            "de-08-calm.mp4"
+         ]
+      },
+      {
+         "id": "de-08-surprised",
+         "language": "de",
+         "title": "Ausdrucksvergleich",
+         "instruction": "Das Ergebnis widerspricht deiner Erwartung.",
+         "text": "Das ist genau der Punkt, den ich euch zeigen möchte. Wir haben hier zwei Möglichkeiten, die auf den ersten Blick zum gleichen Ergebnis führen. Wenn wir aber genauer hinsehen, erkennen wir einen entscheidenden Unterschied. Und dieser Unterschied verändert die gesamte Architektur unseres Systems.",
+         "purpose": "expression_evaluation",
+         "files": [
+            "de-08-surprised.mp4"
+         ]
+      },
+      {
+         "id": "de-09",
+         "language": "de",
+         "title": "Freier Whiteboard-Vortrag",
+         "instruction": "Drei bis fünf Minuten frei erklären, zeichnen, zeigen, Position wechseln und Denkpausen lassen.",
+         "text": null,
+         "purpose": "evaluation",
+         "files": [
+            "de-09-whiteboard-free.mp4"
+         ]
+      }
+   ]
+}
