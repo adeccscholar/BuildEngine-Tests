@@ -6,6 +6,10 @@ I wanted to extend that argument in two directions. First, C++Builder already pr
 
 AI helped me participate in that international discussion, not by writing my argument for me, but by helping me structure my own thoughts clearly and translate them into English. Bjarne Stroustrup reacted again. That experience made me consider another language barrier: my technical videos.
 
+I host two live technical sessions every week on Twitch, combining live coding, lectures and discussions on modern C++, C and C++ university course topics, databases and general IT challenges. So far, Twitch accounts for 538 videos, more than 70,000 live viewers and more than 100,000 views including VOD, despite a retention period of just 15 days and our supposedly rather boring technical subjects. Across two YouTube channels, 262 videos have generated 45,000 views, most without advertising. These figures describe platform audiences and views, not necessarily distinct individuals or distinct recordings.
+
+Until now, this work has largely been limited to a German-speaking audience. The scale of the existing material and the continuing production of new videos explain why I want a powerful, reusable production system rather than a collection of individual translations. My ambition is to make this knowledge accessible internationally.
+
 I wanted to make those videos accessible to an international audience through accurate subtitles and alternative audio tracks, without losing the character of the original presentation. VideoDubb therefore has two equally important purposes: it is a showcase for C++Builder and the libraries provided by BuildEngine, and it addresses a real, recurring requirement in my own video production.
 
 I wanted more than subtitles or a translated voice. In a technical presentation, a pause, a gesture towards a whiteboard and a change of camera can carry meaning. Preserving that relationship is a real engineering challenge.
@@ -19,6 +23,14 @@ Python is an important language, but it is not a prerequisite for AI application
 Our goal is a repeatable production process for hundreds of videos: recognize speech in acoustically separated windows, reconstruct sentences, correct German without changing its rhythm, translate into natural English, synthesize speech and align it with the original performance. The output should include not only video, but also audio tracks, manuscripts, transcripts, subtitles and quality evidence.
 
 We are also exploring reusable speaker references, independent evaluation and configurable camera compositions. The first OpenCV integration measures motion; reliable person tracking, semantic gesture alignment and continuous emotion transfer are still ahead of us. That distinction matters: an ambitious architecture is not the same as a qualified result.
+
+Much of today's AI debate troubles me. Some dismiss AI altogether, while others exaggerate its capabilities and promote the idea of the replaceable programmer as a business model. Neither position captures what I consider its real potential. AI is fallible and cannot assume professional responsibility. Yet it can perform valuable tasks within systems designed, validated and maintained by people.
+
+We should look beyond AI as a tool for generating source code. We need AI inside our applications, and we need better-qualified developers who understand its capabilities, limitations and integration, not fewer developers. VideoDubb is one example. Another direction we want to explore is recognizing Magic: The Gathering cards through computer vision and AI, combining visual recognition with structured card data.
+
+As C++ developers, we are first-class passengers in this ecosystem: we can directly use and combine many of the open-source libraries that form the technological foundation of modern AI. This advantage is too often overlooked. BuildEngine makes that freedom tangible by providing a consistent native environment in which new capabilities can be composed into applications.
+
+VideoDubb is also an expression of my own imagination and creativity. The ideas, the mistakes, the discoveries and the learning are part of my work as a human developer. AI supports that process; it does not replace my curiosity, judgement or responsibility.
 
 For me, this is a much more interesting demonstration of AI than generating another piece of source code. AI becomes part of a real application, and the application becomes a continuously improving engineering process.
 
