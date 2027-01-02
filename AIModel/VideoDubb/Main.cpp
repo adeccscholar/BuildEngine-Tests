@@ -22,6 +22,7 @@
 #include "Progress.h"
 #include "Reconstruction.h"
 #include "Prosody.h"
+#include "VisualAnchors.h"
 #include "Translation.h"
 #include "SpeechPlan.h"
 #include "SpeechOutput.h"
@@ -696,7 +697,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             }();
          if(aPath.filename()=="03-transcript" && aManifest.value("transcription_revision",0)!=3)
             throw std::runtime_error("Acoustic segmentation revision changed; regenerate transcription and downstream stages");
-         if(aPath.filename()=="05-correction" && aManifest.value("correction_revision",0)!=2)
+         if(aPath.filename()=="05-correction" && aManifest.value("correction_revision",0)!=3)
             throw std::runtime_error("German correction revision changed");
          if(aPath.filename() == "06-reconstruction" && aManifest.value("reconstruction_revision",0) != 6)
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
@@ -762,6 +763,15 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
          .at("start_sample").get<int64_t>()!=0)
       throw std::runtime_error("Downstream PCM does not match canonical trimmed video");
    Stage(aActivity,[&] { videodubb::AnalyzeAudio(aPCM,aActivity); });
+   videodubb::AnalyzeProsody(aPCM,aRoot/"source-prosody");
+   auto const aVisual=aRoot/"visual-anchors.json";
+   auto const aVisualKey=videodubb::preparation::Fingerprint(aEffectiveSource);
+   auto const aVisualIdentity=aRoot/"visual-anchors-source.json";
+   if(!fs::exists(aVisual) || !fs::exists(aVisualIdentity) ||
+      videodubb::ReadRecord(aVisualIdentity).value("sha256",std::string{})!=aVisualKey) {
+      videodubb::AnalyzeVisualAnchors(aEffectiveSource,aVisual);
+      videodubb::Publish(aVisualIdentity,{{"sha256",aVisualKey}});
+      }
    Stage(aTranscript,[&] {
       auto const aModel = videodubb::ResolveModel("whisper-large-v3-turbo",aConfig);
       videodubb::Transcribe(aPCM,aTranscript,aModel,"de",8,videodubb::ResolveDevice("Vulkan1"),"Vulkan1");
@@ -786,7 +796,6 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    Stage(aSpeech,[&] { videodubb::PlanSpeech(aTranslation,aSpeech); });
    Stage(aRoot / "09-synthesis",[&] {
       if(aVoice) {
-         videodubb::AnalyzeProsody(aPCM,aRoot/"source-prosody");
          videodubb::SpeakQwen(aTranslation,aRoot/"09-synthesis",
             aVoice->aModelsRoot,aVoice->aSpeakerCatalog,
             aVoice->strSpeakerId,aVoice->strDevice,aRoot/"source-prosody");
