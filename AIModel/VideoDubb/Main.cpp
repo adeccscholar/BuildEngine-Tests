@@ -24,6 +24,7 @@
 #include "Prosody.h"
 #include "SentenceProsody.h"
 #include "VisualAnchors.h"
+#include "ShotAnalysis.h"
 #include "ReferenceEvaluation.h"
 #include "Translation.h"
 #include "SpeechPlan.h"
@@ -776,6 +777,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       videodubb::AnalyzeVisualAnchors(aEffectiveSource,aVisual);
       videodubb::Publish(aVisualIdentity,{{"sha256",aVisualKey},{"revision",3}});
       }
+   videodubb::AnalyzeShots(aVisual,aHome/"production-profile.json",aRoot/"shot-analysis.json");
    Stage(aTranscript,[&] {
       auto const aModel = videodubb::ResolveModel("whisper-large-v3-turbo",aConfig);
       videodubb::Transcribe(aPCM,aTranscript,aModel,"de",8,videodubb::ResolveDevice("Vulkan1"),"Vulkan1");
