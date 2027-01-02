@@ -574,7 +574,8 @@ std::filesystem::path Archive(std::filesystem::path const& aPath) {
 */
 void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path const& aRoot,
                  std::filesystem::path const& aExecutable,
-                 std::optional<VoiceBackendOptions> const& aVoice=std::nullopt) {
+                 std::optional<VoiceBackendOptions> const& aVoice=std::nullopt,
+                 bool bGermanOnly=false) {
    namespace fs = std::filesystem;
    auto const aSource = fs::canonical(aMedia);
    if(!fs::is_regular_file(aSource)) throw std::runtime_error("Input must be a regular file");
@@ -607,7 +608,12 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    auto const aSettingsPath = aRoot / "pipeline.json";
    if(fs::exists(aSettingsPath)) {
       auto const aPrevious=videodubb::ReadRecord(aSettingsPath);
-      if(aPrevious != aSettings) {
+      if(aPrevious != aSettings && !(bGermanOnly && [&] {
+         auto aPrior=aPrevious;
+         for(auto const* szKey:{"synthesis_backend","voice_mode","voice_prosody","speaker_id",
+            "voice_profile_sha256","voice_talker_sha256","voice_codec_sha256","voice_device"}) aPrior.erase(szKey);
+         return aPrior==aSettings;
+         }())) {
          // Migrate old path-based settings only when the existing preparation
          // explicitly confirms that its input had these exact bytes.
          bool bCompatible=false;
@@ -628,6 +634,12 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
                aPrepared.at("source_sha256").get<std::string>()==strSourceHash &&
                aPriorOptions==aNewOptions;
          }
+         if(!bCompatible && aVoice) {
+            auto aSourceOptions=aSettings;
+            for(auto const* szKey:{"synthesis_backend","voice_mode","voice_prosody","speaker_id",
+               "voice_profile_sha256","voice_talker_sha256","voice_codec_sha256","voice_device"}) aSourceOptions.erase(szKey);
+            bCompatible=aPrevious==aSourceOptions && !fs::exists(aRoot/"09-synthesis");
+            }
          if(!bCompatible)
             throw std::runtime_error("Workspace source hash or processing settings differ; use a new workspace");
          videodubb::preparation::PreserveInterrupted(aSettingsPath);
@@ -682,7 +694,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
                return aManifest.at("assembly").at("segment_count").get<std::size_t>();
             throw std::runtime_error("Missing segment_count in stage manifest: " + aPath.string());
             }();
-         if(aPath.filename() == "06-reconstruction" && aManifest.value("reconstruction_revision",0) != 4)
+         if(aPath.filename() == "06-reconstruction" && aManifest.value("reconstruction_revision",0) != 5)
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
          if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 20)
             throw std::runtime_error("Old translation quality revision; regenerate stages 07-12 and archive production and speech-quality.json");
@@ -756,6 +768,10 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
       videodubb::correction::Correct(aAssembly,aCorrection,aModel,"Vulkan1");
       });
    Stage(aReconstruction,[&] { videodubb::Reconstruct(aCorrection,aReconstruction); });
+   if(bGermanOnly) {
+      std::cerr << "German reference: " << aReconstruction.string() << '\n';
+      return;
+      }
    Stage(aTranslation,[&] {
       auto const aModel = videodubb::ResolveModel("qwen3-4b-q4-k-m",aConfig,"GGUF");
       videodubb::correction::Translate(aReconstruction,aTranslation,aModel,"Vulkan1",aPreviousTranslation);
@@ -844,6 +860,10 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
          }
          RunPipeline(aArgv[2],aArgv[3],aArgv[0],VoiceBackendOptions{
             aArgv[4],aArgv[5],strIdPath,strDevice});
+         return 0;
+      }
+      if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"run-german") {
+         RunPipeline(aArgv[2],aArgv[3],aArgv[0],std::nullopt,true);
          return 0;
       }
       if(iArgc == 4 && std::wstring_view(aArgv[1]) == L"run") {
