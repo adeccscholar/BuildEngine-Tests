@@ -956,7 +956,7 @@ void OptimizeReferenceProfile(std::filesystem::path const& aProfile,
       SwrContext* pRaw=nullptr;
       int const iAlloc=swr_alloc_set_opts2(&pRaw,&aMono,AV_SAMPLE_FMT_FLT,24000,
          &aMono,AV_SAMPLE_FMT_FLT,16000,0,nullptr);
-      std::unique_ptr<SwrContext,SwrDeleter> upSwr(pRaw);
+      std::unique_ptr<SwrContext,ResamplerDeleter> upSwr(pRaw);
       Check(iAlloc,"Allocate reference resampler");
       Check(swr_init(upSwr.get()),"Initialize reference resampler");
       int const iCapacity=swr_get_out_samples(upSwr.get(),static_cast<int>(vecPCM.size()));
