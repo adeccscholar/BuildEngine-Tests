@@ -771,6 +771,10 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
    if(bRebuilt && fs::exists(aReport)) Archive(aReport);
    if(!fs::exists(aReport)) videodubb::media::Diagnose(aTranslation,aRoot / "09-synthesis",aReport);
    Stage(aRoot / "10-synchronization",[&] { videodubb::media::Synchronize(aRoot / "09-synthesis",aRoot / "10-synchronization"); });
+   auto const aAcousticReport=aRoot/"acoustic-quality.json";
+   if(fs::exists(aAcousticReport)) Archive(aAcousticReport);
+   videodubb::media::DiagnoseAcoustic(aRoot/"09-synthesis",aRoot/"10-synchronization",aAcousticReport);
+   std::cerr << "Acoustic issues: " << videodubb::ReadRecord(aAcousticReport).at("issues").size() << '\n';
    auto const aCoverage = videodubb::ReadRecord(aTranslation / "manifest.json");
    if(!aCoverage.value("coverage_complete",false))
       std::cerr << "WARNING: unresolved translation coverage; video is not quality qualified\n";
@@ -792,6 +796,13 @@ int wmain(int iArgc, wchar_t* aArgv[]) {
       llama_log_set(videodubb::NativeLog, nullptr);
       av_log_set_level(AV_LOG_WARNING);
 
+      if(iArgc==3 && std::wstring_view(aArgv[1])==L"diagnose-acoustic") {
+         auto const aRoot=std::filesystem::path(aArgv[2]);
+         auto const aReport=aRoot/"acoustic-quality.json";
+         if(std::filesystem::exists(aReport)) Archive(aReport);
+         videodubb::media::DiagnoseAcoustic(aRoot/"09-synthesis",aRoot/"10-synchronization",aReport);
+         return 0;
+         }
       if(iArgc==4 && std::wstring_view(aArgv[1])==L"prepare") {
          PrepareMedia(aArgv[2],aArgv[3]);
          return 0;
