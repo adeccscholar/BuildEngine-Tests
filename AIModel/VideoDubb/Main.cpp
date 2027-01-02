@@ -686,7 +686,7 @@ void RunPipeline(std::filesystem::path const& aMedia, std::filesystem::path cons
             throw std::runtime_error("Reconstruction revision changed; regenerate stages 06 through 11 and speech-quality.json");
          if(aPath.filename() == "07-translation" && aManifest.value("quality_revision",0) != 20)
             throw std::runtime_error("Old translation quality revision; regenerate stages 07-12 and archive production and speech-quality.json");
-         if(aPath.filename()=="10-synchronization" && aManifest.value("level_revision",0)!=2)
+         if(aPath.filename()=="10-synchronization" && aManifest.value("level_revision",0)!=3)
             throw std::runtime_error("Speech level revision changed; regenerate synchronization and downstream outputs");
          bool const bPCM = aPath.filename() == "01-pcm";
          for(std::size_t uId = 0; uId < uCount; ++uId) {
